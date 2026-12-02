@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stapel-notifications"
-version = "0.32.0"
+version = "0.32.1"
 description = "Push and in-app notifications Django app for the Stapel framework"
 readme = "README.md"
 license = { text = "MIT" }
@@ -41,7 +41,7 @@ dependencies = [
     # item example is wrapped into its page envelope.
     # 0.99.4: request_session_id reads the verified sid claim the device row
     # is bound to.
-    "stapel-core>=0.99.4,<1.0",
+    "stapel-core>=0.100.0,<1.0",
 ]
 
 [project.urls]

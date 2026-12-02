@@ -1,6 +1,10 @@
 # Changelog
 
-## [0.32.0] — Unreleased
+## [0.32.1] — 2026-12-02
+
+Contract artifacts regenerated under stapel-core 0.100.0; floor raised.
+
+## [0.32.0] — 2026-12-02
 
 Minor. Migration `0015` (four new tables, one nullable-default column; safe
 on a populated 0.31 database). Runs on stapel-core >= 0.99.4 (the declared
