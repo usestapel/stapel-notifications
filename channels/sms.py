@@ -210,8 +210,22 @@ def _deliver_sms(msg) -> bool:
     return True
 
 
+_PHONE_PUNCTUATION = str.maketrans("", "", " \t-.()/\u00a0")
+
+
+def canonical_phone(phone: str) -> str:
+    """One spelling per number for the journal, the delivery claim and the
+    per-destination budget: separators dropped, an ``00`` international
+    prefix written ``+``. Not a validator — what the provider receives is
+    the number as given."""
+    value = (phone or "").translate(_PHONE_PUNCTUATION)
+    if value.startswith("00"):
+        value = "+" + value[2:]
+    return value
+
+
 def _sms_address(msg) -> str:
-    return msg.phone or "unknown"
+    return canonical_phone(msg.phone) or "unknown"
 
 
 #: The registry entry for this channel.

@@ -83,6 +83,14 @@ def erase_account(user_id) -> dict[str, int]:
         for value in (contact.email, contact.phone, contact.telegram_chat_id)
         if value
     }
+    # The SMS claim is keyed by the canonical spelling (channels.sms).
+    from .channels.sms import canonical_phone
+
+    addresses |= {
+        canonical_phone(contact.phone)
+        for contact in UserContact.objects.filter(user_id=user_id)
+        if contact.phone
+    }
     deliveries = 0
     if addresses:
         deliveries, _ = NotificationDelivery.objects.filter(

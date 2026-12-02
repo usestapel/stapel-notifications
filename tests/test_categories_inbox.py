@@ -136,11 +136,10 @@ def test_inbox_row_survives_a_muted_category_and_a_failing_provider(uid, device)
     assert NotificationLog.objects.get(channel="push").reason == "category_muted"
 
 
-def test_same_dedup_key_creates_one_item(uid):
+def test_without_an_event_the_dedup_key_is_the_identity(uid):
     with conf():
         for _ in range(3):
-            process_notification("t.outage", str(uid), {"street": "Elm"},
-                                 event_id=str(uuid.uuid4()), dedup_key="outage:9")
+            process_notification("t.outage", str(uid), {"street": "Elm"}, dedup_key="outage:9")
     assert InboxItem.objects.filter(user_id=uid).count() == 1
 
 
@@ -376,7 +375,7 @@ def test_release_is_exactly_once_and_digests_several_pushes(uid, device, outbox,
         second = deferred.release_due()
     assert first["digests"] == 1 and first["released"] == 3   # 2 pushes + 1 sms
     assert second == {"released": 0, "digests": 0, "rescheduled": 0, "failed": 0, "raced": 0,
-                      "expired": 0}
+                      "expired": 0, "muted": 0}
     assert [m["message"]["data"]["notification_type"] for m in outbox] == ["notifications.digest"]
     assert outbox[0]["message"]["data"]["badge"] == "2"
     assert DeferredDelivery.objects.count() == 0

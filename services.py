@@ -354,6 +354,36 @@ def valid_pref_fields() -> set[str]:
     }
 
 
+def _preference_skip(group: str, channel: str, settings_obj, user_id, meta) -> str:
+    """The recipient's own "no" for one channel, as an outcome reason, or "".
+
+    A mandatory category is not a preference question on any switch: the
+    legacy group switch (``<channel>_<group>``, synced from profiles) does
+    not silence it any more than its category switch does.
+    """
+    from .categories import is_mandatory
+
+    if not is_mandatory(meta.category) and not _should_send(group, channel, settings_obj):
+        return PREFERENCE_OFF
+    if not category_allows(user_id, meta, channel):
+        return CATEGORY_MUTED
+    return ""
+
+
+def _preference_skip_for(notification_type: str, user_id, channel: str, variables) -> str:
+    """:func:`_preference_skip` for a request known only by its type and
+    variables — the quiet-hours releaser asks it again at release time, so a
+    switch moved while the delivery was held is honoured."""
+    routing = get_routing(notification_type)
+    if not routing or not user_id:
+        return ""
+    settings_obj = UserNotificationSettings.objects.filter(user_id=user_id).first()
+    return _preference_skip(
+        routing.get("group", ""), channel, settings_obj, user_id,
+        request_meta(routing, variables or {}),
+    )
+
+
 def _should_send(group: str, channel: str, settings_obj: UserNotificationSettings | None) -> bool:
     """Check if notification should be sent based on user preferences."""
     # Mandatory groups are not a preference question. This used to compare
@@ -648,7 +678,11 @@ def process_notification(
     # depend on what could be delivered to them.
     key = inbox_idempotency_key(notification_type, dedup_key, event_id)
     inbox_item = None
-    if meta.inbox and user_id and not release:
+    if inbox_item_id:
+        # A replay (quiet-hours release, a parked dispatch) of a request
+        # whose row was written the first time round.
+        result.inbox_item_id = str(inbox_item_id)
+    elif meta.inbox and user_id and not release:
         inbox_item, created = record_inbox_item(
             user_id=user_id,
             notification_type=notification_type,
@@ -666,8 +700,6 @@ def process_notification(
         )
         result.inbox_item_id = str(inbox_item.id)
         result.inbox_created = created
-    elif release and inbox_item_id:
-        result.inbox_item_id = str(inbox_item_id)
 
     # Dispatch to each channel. ``any_delivered`` / ``any_reachability_gap``
     # feed the post-loop check below: a skip caused by "no address on this
@@ -698,11 +730,9 @@ def process_notification(
             inbox_item_id=result.inbox_item_id,
         )
         recipient = _get_recipient(msg)
-        skip_reason = ""
-        if not release and not _should_send(group, channel, settings_obj):
-            skip_reason = PREFERENCE_OFF
-        elif not release and not category_allows(user_id, meta, channel):
-            skip_reason = CATEGORY_MUTED
+        skip_reason = "" if release else _preference_skip(
+            group, channel, settings_obj, user_id, meta
+        )
         if skip_reason:
             NotificationLog.objects.create(
                 user_id=user_id,
@@ -830,6 +860,10 @@ def process_notification(
                         "variables": variables,
                         "language": lang,
                         "event_id": event_id,
+                        **(
+                            {"inbox_item_id": result.inbox_item_id}
+                            if result.inbox_item_id else {}
+                        ),
                     },
                 )
                 any_reachability_gap = True

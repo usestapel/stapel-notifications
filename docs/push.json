@@ -136,7 +136,7 @@
         "badge": {
           "type": "string",
           "pattern": "^[0-9]+$",
-          "description": "Unread count, this one included (decimal string): the inbox's when data.inbox_id is present, else the feed's."
+          "description": "Unread count, this one included (decimal string): the inbox's when data.inbox_id is present or the message is the quiet-hours digest (notifications.digest, which only ever stands for inbox items), else the feed's."
         },
         "inbox_id": {
           "type": "string",

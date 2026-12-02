@@ -23,7 +23,8 @@ settings screen shows::
 
 A type with a category is **inbox-enabled** by default (``"inbox": False``
 opts out; ``"inbox": True`` opts a category-less type in): every request
-writes an inbox row before any channel is tried.
+writes an inbox row before any channel is tried. Security-class types are
+never inbox-enabled.
 
 **Priority** is ``normal | important | critical`` (ordered). The type
 declares it; a request may lower it, and may raise it only up to the type's
@@ -78,7 +79,18 @@ def is_mandatory(category: str) -> bool:
 
 
 def inbox_enabled(routing: dict | None) -> bool:
+    """Does a request of this type write an inbox row?
+
+    Never for security-class mail (an ``auth``-group or ``"security": True``
+    type), whatever category or ``inbox`` flag a host gives it: its copy is a
+    passcode, a sign-in link or an account alert, and the inbox keeps what it
+    is given for as long as the host retains it.
+    """
+    from .routing import SECURITY_GROUPS
+
     routing = routing or {}
+    if routing.get("group") in SECURITY_GROUPS or routing.get("security"):
+        return False
     if "inbox" in routing:
         return bool(routing["inbox"])
     return bool(routing.get("category"))

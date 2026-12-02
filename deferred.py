@@ -15,10 +15,18 @@ fine; it is a no-op with nothing due):
   a claim whose process died is taken over after ``DELIVERY_CLAIM_TTL``;
 * a recipient whose window is open again (they moved it) is rescheduled,
   not sent;
+* the recipient's switches are asked again: a group or category switched off
+  while the delivery was held drops it (counted ``muted``) — the inbox row
+  stays;
 * ``QUIET_HOURS_RELEASE = "digest"`` sends one push per recipient when
-  several are due (``notifications.digest``: "N new notifications", opening
-  ``INBOX_URL``); every item is already in the inbox. ``"each"`` sends them
-  all. Other channels are always released one by one;
+  several pushes that are IN THE INBOX are due (``notifications.digest``: "N
+  new notifications", opening ``INBOX_URL``). A held push of a type without
+  an inbox row is released as itself — a digest pointing at an inbox that
+  does not hold it would be the only trace of it. ``"each"`` sends them all.
+  Other channels are always released one by one;
+* a release that fails keeps its claim, so it is retried once the claim goes
+  stale (``DELIVERY_CLAIM_TTL``) rather than on every run, and is dropped
+  24 hours past due;
 * the replay reuses the request's event id, so the per-channel delivery
   claim (``NotificationDelivery``) is a second gate against a double send.
 """
@@ -82,12 +90,6 @@ def _claim(row, now) -> bool:
     )
 
 
-def _unclaim(rows) -> None:
-    from .models import DeferredDelivery
-
-    DeferredDelivery.objects.filter(pk__in=[r.pk for r in rows]).update(claimed_at=None)
-
-
 def _replay(row) -> bool:
     """Send one held delivery on its own channel. True when it went out (or
     the recipient no longer has anything to send it to)."""
@@ -104,6 +106,16 @@ def _replay(row) -> bool:
     )
     outcome = result.channels.get(row.channel) if result else None
     return not (outcome and outcome.status == FAILED)
+
+
+def _muted_since(row) -> bool:
+    """Did the recipient switch this delivery off while it was held?"""
+    from .services import _preference_skip_for
+
+    request = row.request or {}
+    return bool(_preference_skip_for(
+        row.notification_type, str(row.user_id), row.channel, request.get("variables"),
+    ))
 
 
 def _digest(user_id, rows) -> bool:
@@ -137,7 +149,7 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
 
     now = now or timezone.now()
     counts = {"released": 0, "digests": 0, "rescheduled": 0, "failed": 0, "raced": 0,
-              "expired": 0}
+              "expired": 0, "muted": 0}
     due = list(_claimable(now).order_by("release_at", "created_at")[:limit])
     by_user: dict = {}
     for row in due:
@@ -154,19 +166,30 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
             continue
         mine = [r for r in rows if _claim(r, now)]
         counts["raced"] += len(rows) - len(mine)
+        muted = [r for r in mine if _muted_since(r)]
+        if muted:
+            _delete(muted)
+            counts["muted"] += len(muted)
+        mine = [r for r in mine if r not in muted]
         pushes = [r for r in mine if r.channel == "push"]
         others = [r for r in mine if r.channel != "push"]
+        inboxed = [r for r in pushes if r.inbox_item_id]
         if (
-            len(pushes) > 1
+            len(inboxed) > 1
             and (notifications_settings.QUIET_HOURS_RELEASE or "digest") == "digest"
         ):
-            if _digest(user_id, pushes):
-                _delete(pushes)
+            try:
+                ok = _digest(user_id, inboxed)
+            except Exception:
+                logger.exception("notifications: digest release failed for %s", user_id)
+                ok = False
+            if ok:
+                _delete(inboxed)
                 counts["digests"] += 1
-                counts["released"] += len(pushes)
+                counts["released"] += len(inboxed)
             else:
-                _give_up_or_retry(pushes, now, counts)
-            pushes = []
+                _give_up_or_retry(inboxed, now, counts)
+            pushes = [r for r in pushes if r not in inboxed]
         for row in pushes + others:
             try:
                 ok = _replay(row)
@@ -194,7 +217,10 @@ def _give_up_or_retry(rows, now, counts) -> None:
         _delete(stale)
         counts["expired"] += len(stale)
     if fresh:
-        _unclaim(fresh)
+        # The claim is kept: the row becomes claimable again once it is
+        # older than DELIVERY_CLAIM_TTL — a back-off, where releasing it
+        # here retried a dead provider (and journalled the failure) on every
+        # run for a day.
         counts["failed"] += len(fresh)
 
 

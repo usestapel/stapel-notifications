@@ -8,8 +8,11 @@ outage change what is delivered and never what the person can read. Read at
 ``POST inbox/read/``.
 
 Idempotent by the database: ``(user_id, idempotency_key)`` is unique, and
-the key is the request's ``dedup_key`` (namespaced by type) or the bus event
-id — a retried or redelivered request returns the row it already wrote.
+the key is the bus event id — the same identity the per-channel delivery
+claim uses, so a redelivered request returns the row it already wrote and its
+push names that row. ``dedup_key`` is a window the intake enforces
+(``dedup_ttl``), not an identity: a request it lets through is new, and gets
+a new row. Only a call with no event id falls back to the ``dedup_key``.
 
 Live: ``inbox.new`` / ``inbox.read`` on the recipient's own
 ``notifications:user:<id>`` stream (``realtime.py``), best-effort, after
@@ -31,11 +34,11 @@ MAX_READ_IDS = 500
 
 
 def idempotency_key(notification_type: str, dedup_key, event_id) -> str:
-    """The row's identity for one recipient."""
-    if isinstance(dedup_key, str) and dedup_key:
-        return f"dedup:{notification_type}:{dedup_key}"[:320]
+    """The row's identity for one recipient: the event, else the dedup key."""
     if event_id:
         return f"event:{event_id}"[:320]
+    if isinstance(dedup_key, str) and dedup_key:
+        return f"dedup:{notification_type}:{dedup_key}"[:320]
     return f"once:{uuid.uuid4()}"
 
 
@@ -131,8 +134,15 @@ def mark_read(user_id, *, ids=None, all_items: bool = False,
     return marked, remaining
 
 
-def prune(older_than_days: int, *, now: dt.datetime | None = None, commit: bool = True) -> int:
-    """Delete inbox rows older than ``older_than_days``. Returns the count."""
+#: Rows one retention DELETE removes: a first run over a large inbox is many
+#: short transactions, not one long lock.
+PRUNE_BATCH = 1000
+
+
+def prune(older_than_days: int, *, now: dt.datetime | None = None, commit: bool = True,
+          batch: int = PRUNE_BATCH) -> int:
+    """Delete inbox rows older than ``older_than_days``, ``batch`` at a time.
+    Returns the count."""
     from .models import InboxItem
 
     if older_than_days <= 0:
@@ -141,8 +151,13 @@ def prune(older_than_days: int, *, now: dt.datetime | None = None, commit: bool 
     rows = InboxItem.objects.filter(created_at__lt=cutoff)
     if not commit:
         return rows.count()
-    deleted, _ = rows.delete()
-    return int(deleted)
+    total = 0
+    while True:
+        ids = list(rows.order_by().values_list("id", flat=True)[:batch])
+        if not ids:
+            return total
+        deleted, _ = InboxItem.objects.filter(id__in=ids).delete()
+        total += int(deleted)
 
 
 def item_payload(item) -> dict:
