@@ -73,9 +73,13 @@ def handle_user_merged(event):
     from django.db import transaction
 
     from .models import (
+        CategoryPreference,
+        DeferredDelivery,
         DevicePushToken,
+        InboxItem,
         NotificationLog,
         ParkedDispatch,
+        QuietHours,
         UserContact,
         UserNotificationSettings,
     )
@@ -124,6 +128,47 @@ def handle_user_merged(event):
             parked = ParkedDispatch.objects.filter(
                 user_id=from_user_id
             ).update(user_id=into_user_id)
+            # The inbox is the person's own history, like the feed: carried.
+            # A row whose idempotency key the survivor already holds is the
+            # same notification twice — the survivor's copy stays.
+            survivor_keys = InboxItem.objects.filter(
+                user_id=into_user_id
+            ).values_list("idempotency_key", flat=True)
+            InboxItem.objects.filter(
+                user_id=from_user_id, idempotency_key__in=list(survivor_keys)
+            ).delete()
+            inbox = InboxItem.objects.filter(user_id=from_user_id).update(
+                user_id=into_user_id
+            )
+            # Held deliveries are owed to the same person: carried, the
+            # survivor's copy of a duplicate wins.
+            held_keys = DeferredDelivery.objects.filter(
+                user_id=into_user_id
+            ).values_list("channel", "key")
+            for channel, key in list(held_keys):
+                DeferredDelivery.objects.filter(
+                    user_id=from_user_id, channel=channel, key=key
+                ).delete()
+            DeferredDelivery.objects.filter(user_id=from_user_id).update(
+                user_id=into_user_id
+            )
+            # Switches and the quiet-hours window are choices: the survivor's
+            # settled ones win, a guest's fill only what the survivor never set.
+            for pref in CategoryPreference.objects.filter(user_id=from_user_id):
+                if not CategoryPreference.objects.filter(
+                    user_id=into_user_id, scope_key=pref.scope_key,
+                    category=pref.category, channel=pref.channel,
+                ).exists():
+                    CategoryPreference.objects.filter(pk=pref.pk).update(
+                        user_id=into_user_id
+                    )
+            CategoryPreference.objects.filter(user_id=from_user_id).delete()
+            if not QuietHours.objects.filter(user_id=into_user_id).exists():
+                QuietHours.objects.filter(user_id=from_user_id).update(
+                    user_id=into_user_id
+                )
+            else:
+                QuietHours.objects.filter(user_id=from_user_id).delete()
     except (TypeError, ValueError, ValidationError):
         # A UUIDField raises ValidationError — NOT a ValueError — for an id
         # that is not a UUID, and an id that cannot address a row here names
@@ -137,10 +182,10 @@ def handle_user_merged(event):
 
     logger.info(
         "user.merged %s -> %s: %s log row(s), %s push token(s), %s settings "
-        "row(s), %s parked dispatch(es) carried over, %s guest contact "
-        "row(s) dropped",
+        "row(s), %s parked dispatch(es), %s inbox item(s) carried over, %s "
+        "guest contact row(s) dropped",
         from_user_id, into_user_id, logs, tokens, settings_kept, parked,
-        contacts,
+        inbox, contacts,
     )
 
 

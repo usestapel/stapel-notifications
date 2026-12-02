@@ -1,6 +1,6 @@
 # Errors — Español
 
-`49` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.es.json`.
+`54` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.es.json`.
 
 | Código | Estado | Parámetros | Acción | Texto |
 |---|---|---|---|---|
@@ -23,8 +23,13 @@
 | `error.400.invalid_ad_id` | 400 | — | `fix_input` | ID de anuncio no válido |
 | `error.400.invalid_device_id` | 400 | — | `fix_input` | device_id debe ser un valor aleatorio opaco de 16 a 255 caracteres (letras, dígitos y - . _ ~ : + / =), generado una vez por instalación. |
 | `error.400.invalid_platform` | 400 | — | `fix_input` | La plataforma debe ser una de las siguientes: ios, android, web. |
+| `error.400.invalid_quiet_hours` | 400 | — | `fix_input` | Las horas de silencio necesitan una hora de inicio y de fin en formato HH:MM. |
+| `error.400.invalid_timezone` | 400 | `timezone` | `fix_input` | Zona horaria desconocida: {timezone}. |
+| `error.400.notification_category_mandatory` | 400 | `category` | `fix_input` | Las notificaciones de la categoría {category} no se pueden desactivar. |
 | `error.400.read_target_required` | 400 | — | `fix_input` | Envía exactamente uno: una lista «ids» no vacía, o «all»: true. |
 | `error.400.too_many_ids` | 400 | `requested`, `limit` | `fix_input` | Demasiados identificadores: {requested} solicitados, como máximo {limit} por solicitud por lotes |
+| `error.400.unknown_category_channel` | 400 | `category`, `channel` | `fix_input` | La categoría {category} no se envía por el canal {channel}. |
+| `error.400.unknown_notification_category` | 400 | `category` | `fix_input` | Categoría de notificaciones desconocida: {category}. |
 | `error.400.validation_error` | 400 | — | `fix_input` | Error de validación |
 | `error.400.verification_failed` | 400 | — | `verify` | La verificación ha fallado |
 | `error.400.verification_invalid_factor` | 400 | — | `verify` | Este factor de verificación no está disponible |

@@ -1,6 +1,6 @@
 # Errors — English
 
-`49` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.en.json`.
+`54` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.en.json`.
 
 | Code | Status | Params | Remediation | Text |
 |---|---|---|---|---|
@@ -23,8 +23,13 @@
 | `error.400.invalid_ad_id` | 400 | — | `fix_input` | Invalid advertisement ID |
 | `error.400.invalid_device_id` | 400 | — | `fix_input` | device_id must be an opaque random value of 16 to 255 characters (letters, digits and - . _ ~ : + / =), generated once per installation. |
 | `error.400.invalid_platform` | 400 | — | `fix_input` | Platform must be one of: ios, android, web. |
+| `error.400.invalid_quiet_hours` | 400 | — | `fix_input` | Quiet hours need a start and an end time in HH:MM format. |
+| `error.400.invalid_timezone` | 400 | `timezone` | `fix_input` | Unknown time zone: {timezone}. |
+| `error.400.notification_category_mandatory` | 400 | `category` | `fix_input` | Notifications of the category {category} cannot be switched off. |
 | `error.400.read_target_required` | 400 | — | `fix_input` | Send exactly one of: a non-empty "ids" list, or "all": true. |
 | `error.400.too_many_ids` | 400 | `requested`, `limit` | `fix_input` | Too many ids: {requested} requested, at most {limit} per batch request |
+| `error.400.unknown_category_channel` | 400 | `category`, `channel` | `fix_input` | The category {category} is not delivered on the channel {channel}. |
+| `error.400.unknown_notification_category` | 400 | `category` | `fix_input` | Unknown notification category: {category}. |
 | `error.400.validation_error` | 400 | — | `fix_input` | Validation error |
 | `error.400.verification_failed` | 400 | — | `verify` | Verification failed |
 | `error.400.verification_invalid_factor` | 400 | — | `verify` | This verification factor is not available |

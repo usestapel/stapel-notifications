@@ -88,6 +88,13 @@ class ChannelMessage:
     #: known before ``deliver`` so a push can carry it (``notification_id``,
     #: the feed item a tap marks read).
     log_id: Optional[uuid.UUID] = None
+    #: ``normal | important | critical`` — see categories.py. A channel may
+    #: map it to a platform hint (push does); most ignore it.
+    priority: str = "normal"
+    #: The type's category, empty when it declares none.
+    category: str = ""
+    #: The inbox row this delivery belongs to, when the type is inbox-enabled.
+    inbox_item_id: Optional[str] = None
 
     @property
     def body(self) -> str:

@@ -78,6 +78,11 @@ _MACHINE_RU: dict[str, str] = {
     "error.400.read_target_required": "Укажите ровно одно: непустой список «ids» или «all»: true.",
     "error.400.invalid_device_id": "device_id должен быть непрозрачным случайным значением длиной от 16 до 255 символов (буквы, цифры и - . _ ~ : + / =), созданным один раз на установку.",
     "error.400.device_target_required": "Укажите ровно одно: «token» или «device_id».",
+    "error.400.unknown_notification_category": "Неизвестная категория уведомлений: {category}.",
+    "error.400.notification_category_mandatory": "Уведомления категории {category} нельзя отключить.",
+    "error.400.unknown_category_channel": "Категория {category} не доставляется по каналу {channel}.",
+    "error.400.invalid_quiet_hours": "Для тихих часов нужны время начала и окончания в формате ЧЧ:ММ.",
+    "error.400.invalid_timezone": "Неизвестный часовой пояс: {timezone}.",
 }
 
 _MACHINE_ES: dict[str, str] = {
@@ -85,6 +90,11 @@ _MACHINE_ES: dict[str, str] = {
     "error.400.read_target_required": "Envía exactamente uno: una lista «ids» no vacía, o «all»: true.",
     "error.400.invalid_device_id": "device_id debe ser un valor aleatorio opaco de 16 a 255 caracteres (letras, dígitos y - . _ ~ : + / =), generado una vez por instalación.",
     "error.400.device_target_required": "Envía exactamente uno: «token» o «device_id».",
+    "error.400.unknown_notification_category": "Categoría de notificaciones desconocida: {category}.",
+    "error.400.notification_category_mandatory": "Las notificaciones de la categoría {category} no se pueden desactivar.",
+    "error.400.unknown_category_channel": "La categoría {category} no se envía por el canal {channel}.",
+    "error.400.invalid_quiet_hours": "Las horas de silencio necesitan una hora de inicio y de fin en formato HH:MM.",
+    "error.400.invalid_timezone": "Zona horaria desconocida: {timezone}.",
 }
 
 #: language -> machine-translation table, consulted for the keys the

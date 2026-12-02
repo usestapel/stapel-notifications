@@ -17,7 +17,7 @@ interaction goes through `stapel_core.comm` (events + functions) and the bus.
 | Area | Details |
 |---|---|
 | Multi-channel dispatch | `services.process_notification` resolves language → contacts → translations → templates and dispatches to `email` / `sms` / `push` / `telegram` channels, with per-channel `NotificationLog` rows (`sent` / `failed` / `skipped`) and `event_id` idempotency |
-| Type → channel routing | `routing.NOTIFICATION_ROUTING` built-in catalog (33 types: `otp_code`, `auth_change_*`, `magic_link_login`, `new_device_login`, `suspicious_login`, `all_sessions_revoked`, `gdpr.*` (incl. `gdpr.dsar.received`/`gdpr.dsar.opened`), `new_message`, `report_reviewed`, `listing_expiring`, `listing_blocked`, `moderation.report_received`, `moderation.sanction_issued`, `moderation.appeal_resolved` (stapel-moderation upstream, registry-only — no producer in this package), `workspace.invitation` + `.new_user`/`.reminder`/`.decline_confirmed`/`.declined`, `workspace.provisioned_account`, `workspace.mfa_*`, `workspace.member_password_reset`) in groups `auth` (mandatory) / `messages` / `system` (user-mutable) |
+| Type → channel routing | `routing.NOTIFICATION_ROUTING` built-in catalog (35 types: `otp_code`, `auth_change_*`, `magic_link_login`, `new_device_login`, `suspicious_login`, `all_sessions_revoked`, `gdpr.*` (incl. `gdpr.dsar.received`/`gdpr.dsar.opened`), `new_message`, `report_reviewed`, `listing_expiring`, `listing_blocked`, `moderation.report_received`, `moderation.sanction_issued`, `moderation.appeal_resolved` (stapel-moderation upstream, registry-only — no producer in this package), `workspace.invitation` + `.new_user`/`.reminder`/`.decline_confirmed`/`.declined`, `workspace.provisioned_account`, `workspace.mfa_*`, `workspace.member_password_reset`, `workspace.invitation.phone` (SMS to a raw number), `notifications.digest` (quiet-hours release)) in groups `auth` (mandatory) / `messages` / `system` (user-mutable) |
 | User preferences | `UserNotificationSettings` (per channel×group booleans — `{email,push,sms,telegram}_{messages,system}`; **no language** — see §5), enforced in `services._should_send`; `auth` group always sends |
 | Contact projection | `UserContact` (email/phone/telegram_chat_id synced from auth via bus; `is_active` soft-off during account-closure grace period) |
 | Push tokens + feed | `DevicePushToken` model; REST API: `GET/POST devices/`, `POST devices/unregister/` (token or installation id in the body), `DELETE devices/{token}/` (deprecated: token in the URL), `DELETE devices/by-id/{id}/`, `GET feed/` (push log as feed — rows carry `read_at`, the envelope carries `unread_count`), `POST feed/read/` (mark rows or the whole feed read), `GET notification-keys/` (translation-key export for the translate collector) |
@@ -25,6 +25,7 @@ interaction goes through `stapel_core.comm` (events + functions) and the bus.
 | Branded email layer | `templates/notifications/email/_base.html` shared shell + 25 per-type templates + `_raw_content.html` escape hatch; branding driven entirely by settings |
 | i18n | `TranslationCache` model, lazy pull through the `translate.resolve` comm Function, English defaults in `translation_keys.NOTIFICATION_KEYS`, packaged gettext catalogues for de/es/fr/it/nl/pl/pt/ru covering every slot (§6) |
 | GDPR | `NotificationsGDPRProvider` (section `notifications`) registered in `apps.ready()` on `stapel_core.gdpr.gdpr_registry` — export + erase |
+| Categories, priorities, inbox, quiet hours (0.32.0) | host-declared `CATEGORIES` over the groups; per-user, per-scope category × channel switches (`GET/PATCH preferences/`); `normal`/`important`/`critical` priority with a per-type ceiling; an `InboxItem` for every request of an inbox-enabled type whatever the channels did (`GET inbox/`, `GET inbox/unread-count/`, `POST inbox/read/`); quiet hours held in `DeferredDelivery` and released exactly once — see § Categories, inbox and quiet hours |
 | Ops commands | `consume_notifications`, `consume_contacts`, `consume_profiles` (bus consumers), `sync_translations` (prefetch), `check_notifications` (CI gate: every literal `request_notification` call site must reference a registered type), `eject_notification_templates` (copy packaged templates into the host project) |
 
 Public API (`stapel_notifications.__all__`, PEP 562 lazy):
@@ -574,6 +575,13 @@ To change a payload shape: subclass the serializer (they are
 the class attribute, and route your URL to the subclass — the HTTP method
 bodies are reused untouched (see `tests/test_serializer_seams.py`).
 
+The inbox and preference views build their DTOs through presenters resolved
+with `get_presenter` (`presenters.py`): swap
+`STAPEL_NOTIFICATIONS_INBOX_PRESENTER` (`present`, `present_many`,
+`present_unread`, `present_read`) or
+`STAPEL_NOTIFICATIONS_PREFERENCES_PRESENTER` (`present(user_id, scope_key)`)
+in `STAPEL_SWAP` to change what a row or the settings screen carries.
+
 ### 10. Signals
 
 This module defines no custom Django signals. The only signal usage is
@@ -850,6 +858,71 @@ feed is empty, so the write matches nothing and answers
 `{"marked": 0, "unread_count": 0}` — a bell rendered for every session marks
 read without a special case.
 
+## Categories, inbox and quiet hours (0.32.0)
+
+Everything here is opt-in: with no `CATEGORIES` and no `category` on a type,
+no inbox row is written, no switch is consulted and the push payload is
+byte-identical to 0.31.
+
+**Declaring.** `CATEGORIES = {"news": {"title_key": "...", "default_channels":
+["push"]}, "account": {"title_key": "...", "mandatory": True}}` and
+`TYPES = {"news.published": {"channels": ["push", "email"], "group": "system",
+"category": "news", "priority": "normal", "max_priority": "important"}}`.
+Type keys: `category`, `priority` (default `normal`), `max_priority` (the
+ceiling a request may raise to; default = `priority`), `inbox` (default: true
+when the type has a category), `quiet_hours: False` (never held),
+`destination_limits: [[count, seconds], ...]` (budget per recipient address).
+The category is resolved from the type at request time, so moving a type
+between categories needs no data migration.
+
+**Request metadata** rides in reserved `variables` keys, because core's
+`notification.requested` payload is closed: `priority`, `scope_key`,
+`object_type`, `object_id`; the deep link is `push_url` or the type's `link`;
+`dedup_key` (or `event_id`) is the inbox idempotency key.
+
+**The decision, per channel:**
+
+| Step | Outcome when it stops the channel | Inbox |
+|---|---|---|
+| inbox row (inbox-enabled type, known user) | — (written first, once per key) | written |
+| group preference (`UserNotificationSettings`) | `skipped` / `preference_off` | kept |
+| category switch: scope row → general row → `default_channels`; mandatory always on; `critical` overrides a mute only with `critical_overrides_mute` | `skipped` / `category_muted` | kept |
+| quiet hours (`QUIET_HOURS_CHANNELS`; never auth/security types; `critical` bypasses unless `CRITICAL_BYPASSES_QUIET_HOURS=False`) | `deferred` / `quiet_hours` | kept |
+| `destination_limits` | `skipped` / `rate_limited` | kept |
+| delivery claim | `skipped` / `duplicate` | kept |
+| no address | `skipped` / `no_address` | kept |
+| provider raises `ImproperlyConfigured` / anything else | `failed` / `provider_unconfigured` / `provider_failed` | kept |
+
+`process_notification` returns a `DispatchResult` (`outcomes.py`): per-channel
+`ChannelOutcome(status, reason)`, `inbox_item_id`, `inbox_created`,
+`priority`, `category`. The reason is also stored on `NotificationLog.reason`.
+
+**Quiet hours.** `QuietHours` holds one window per person (`start`, `end`,
+`timezone`); `start > end` crosses midnight, `start == end` is empty. The zone
+is `TIMEZONE_RESOLVER(user_id)` first, then the saved zone,
+`QUIET_HOURS_DEFAULT_TIMEZONE`, `settings.TIME_ZONE`, UTC; window ends are
+computed in local wall time and normalised through UTC, so DST nights are an
+hour shorter or longer, not wrong. A held delivery is a `DeferredDelivery`
+(unique per person, channel and request key), released by
+`manage.py release_deferred_notifications` (run it every minute):
+compare-and-set claim, still-in-window rows rescheduled, several pushes →
+one digest, a failure retried until 24 h past due and then dropped (the inbox
+already has it).
+
+**Inbox.** `InboxItem` (title/body scrubbed like the journal) with unread
+counts per category, `mark_read` by ids or all (narrowed by category/scope),
+`prune_notification_inbox` for retention. Signals on
+`notifications:user:<id>`: `inbox.new` (the item) and `inbox.read`
+(`{ids|all, unread_count}`). Push messages of inbox types carry `inbox_id`,
+`category` and `priority` in `data`, and the badge is the inbox unread count.
+Priority reaches the platforms: `important`/`critical` → Android
+`priority: high`; `critical` → APNs `interruption-level: time-sensitive`.
+
+**Merge, export, erasure.** `user.merged` re-parents inbox and held rows
+(survivor wins on a duplicate key) and keeps the survivor's switches and
+window; GDPR export carries `inbox`, `category_preferences`, `quiet_hours`,
+`deferred`; erasure deletes all four.
+
 ## Admin categories (`stapel_core.access`, admin-suite AS-5)
 
 Six models, reviewed against the doc's business/ops/secret cut:
@@ -890,6 +963,12 @@ and `UserContactAdmin` are unchanged.
 
 Attribute-only change: no migrations (`makemigrations notifications --check
 --dry-run` reports no changes).
+
+0.32.0 adds: `CategoryPreference`, `QuietHours` — business (per-user choices,
+plain admin); `InboxItem` — `@access.ops` (written only on dispatch,
+read-only, `title`/`body`/`url`/`data` hidden on the detail page);
+`DeferredDelivery` — `@access.secret` and not registered (raw request
+variables, like `ParkedDispatch`).
 
 ## Anti-patterns (never fork for these)
 

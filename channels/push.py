@@ -137,6 +137,10 @@ class _FCMPushProvider:
                         notification=messaging.AndroidNotification(
                             channel_id=payload["android"]["channel_id"],
                         ),
+                        **(
+                            {"priority": payload["android"]["priority"]}
+                            if "priority" in payload["android"] else {}
+                        ),
                     ),
                     apns=messaging.APNSConfig(
                         payload=messaging.APNSPayload(
@@ -144,6 +148,13 @@ class _FCMPushProvider:
                                 badge=payload["apns"]["badge"],
                                 sound=payload["apns"]["sound"],
                                 thread_id=payload["apns"]["thread_id"],
+                                **(
+                                    {"custom_data": {
+                                        "interruption-level":
+                                            payload["apns"]["interruption_level"],
+                                    }}
+                                    if "interruption_level" in payload["apns"] else {}
+                                ),
                             ),
                         ),
                     ),
@@ -211,6 +222,18 @@ def _unread_after_this(user_id) -> int:
     ).count() + 1
 
 
+def _badge(msg) -> int:
+    """The inbox's unread count when this push belongs to the inbox (the row
+    is already written), else the 0.31 feed count."""
+    from stapel_notifications.deferred import DIGEST_TYPE
+
+    if msg.inbox_item_id or msg.notification_type == DIGEST_TYPE:
+        from stapel_notifications.inbox import unread_count
+
+        return unread_count(msg.user_id)
+    return _unread_after_this(msg.user_id)
+
+
 def _deliver_push(msg) -> bool:
     """Hand the push payload contract (``docs/push.json``) to the provider."""
     import logging
@@ -227,10 +250,18 @@ def _deliver_push(msg) -> bool:
         "v": PAYLOAD_VERSION,
         "notification_type": msg.notification_type,
         "group": msg.routing.get("group") or "system",
-        "badge": str(_unread_after_this(msg.user_id)),
+        "badge": str(_badge(msg)),
     }
     if msg.log_id is not None:
         data["notification_id"] = str(msg.log_id)
+    # Present only for a type that declares them, so a host that declares
+    # nothing new sends byte-for-byte the 0.31 payload.
+    if msg.inbox_item_id:
+        data["inbox_id"] = str(msg.inbox_item_id)
+    if msg.category:
+        data["category"] = msg.category
+    if "priority" in msg.routing or msg.category or msg.priority != "normal":
+        data["priority"] = msg.priority
     url = link_of(all_vars, msg.routing)
     if url:
         data["url"] = url

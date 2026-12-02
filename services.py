@@ -32,6 +32,30 @@ from .routing import get_routing, unsubscribe_allowed
 from .telemetry import telemetry
 from .translation_keys import NOTIFICATION_KEYS, keys_for_type
 from .channels.registry import ChannelMessage, get_channel, registered_channels
+from .categories import category_allows, request_meta
+from .deferred import defer as defer_delivery
+from .inbox import idempotency_key as inbox_idempotency_key
+from .inbox import record as record_inbox_item
+from .outcomes import (
+    CATEGORY_MUTED,
+    DEFERRED,
+    DUPLICATE,
+    FAILED,
+    NO_ADDRESS,
+    PREFERENCE_OFF,
+    PROVIDER_FAILED,
+    PROVIDER_UNCONFIGURED,
+    QUIET_HOURS,
+    RATE_LIMITED,
+    SENT,
+    SKIPPED,
+    ChannelOutcome,
+    DispatchResult,
+)
+from .push_payload import link_of
+from .quiet_hours import applies as quiet_hours_apply
+from .quiet_hours import release_time as quiet_release_time
+from .rate_limits import budget_spent
 
 logger = logging.getLogger(__name__)
 
@@ -423,7 +447,12 @@ def process_notification(
     content_html: str | None = None,
     content_text: str | None = None,
     telegram_chat_id: str | None = None,
-) -> None:
+    dedup_key: str | None = None,
+    *,
+    only_channels: list[str] | None = None,
+    release: bool = False,
+    inbox_item_id: str | None = None,
+) -> DispatchResult:
     """
     Process a notification request: resolve language, contacts, translations,
     and dispatch to all configured channels.
@@ -446,7 +475,21 @@ def process_notification(
     Idempotency is per channel and per recipient, claimed in the database
     before the dispatch rather than checked before the send — see
     ``delivery.claim`` / ``models.NotificationDelivery``.
+
+    For an inbox-enabled type (``categories.inbox_enabled``) the inbox row
+    is written first, once per ``dedup_key``/event, whatever happens to the
+    channels after it. Each channel then passes, in order: the group
+    preference, the recipient's category switch, quiet hours (held, not
+    dropped — ``deferred.py``), the destination's send budget
+    (``rate_limits.py``) and the delivery claim.
+
+    Returns a :class:`~stapel_notifications.outcomes.DispatchResult`: one
+    typed outcome per channel. ``only_channels`` and ``release`` are the
+    quiet-hours releaser's: replay one held channel, past the checks it
+    already passed, without writing a second inbox row.
     """
+    variables = dict(variables or {})
+    result = DispatchResult(notification_type=notification_type)
     content_html, content_text = apply_raw_content_policy(
         notification_type, content_html, content_text
     )
@@ -459,7 +502,7 @@ def process_notification(
                 "STAPEL_NOTIFICATIONS['TYPES'] or pass content_html/"
                 "content_text)", notification_type,
             )
-            return
+            return result
         # Ad-hoc notification: raw content, no registry entry required.
         channels = ["email"]
         if content_text:
@@ -471,6 +514,9 @@ def process_notification(
         routing = {"channels": channels, "group": "system"}
 
     group = routing.get("group", "")
+    meta = request_meta(routing, variables)
+    result.priority = meta.priority
+    result.category = meta.category
 
     # Resolve user settings and contact info
     settings_obj = None
@@ -598,6 +644,31 @@ def process_notification(
             except (KeyError, ValueError, IndexError):
                 pass
 
+    # The inbox row, before any channel: what the person can read does not
+    # depend on what could be delivered to them.
+    key = inbox_idempotency_key(notification_type, dedup_key, event_id)
+    inbox_item = None
+    if meta.inbox and user_id and not release:
+        inbox_item, created = record_inbox_item(
+            user_id=user_id,
+            notification_type=notification_type,
+            meta=meta,
+            title=all_vars.get("inbox_title") or all_vars.get(
+                "push_title", all_vars.get("heading", "")
+            ),
+            body=all_vars.get("inbox_body") or all_vars.get(
+                "push_body", all_vars.get("body", content_text or "")
+            ),
+            url=link_of(all_vars, routing) or "",
+            data=telemetry(notification_type, variables, routing),
+            key=key,
+            event_id=event_id,
+        )
+        result.inbox_item_id = str(inbox_item.id)
+        result.inbox_created = created
+    elif release and inbox_item_id:
+        result.inbox_item_id = str(inbox_item_id)
+
     # Dispatch to each channel. ``any_delivered`` / ``any_reachability_gap``
     # feed the post-loop check below: a skip caused by "no address on this
     # channel" (or an outright dispatch failure) is a REACHABILITY problem,
@@ -607,6 +678,8 @@ def process_notification(
     any_delivered = False
     any_reachability_gap = False
     for channel in routing["channels"]:
+        if only_channels is not None and channel not in only_channels:
+            continue
         msg = ChannelMessage(
             channel=channel,
             notification_type=notification_type,
@@ -620,25 +693,89 @@ def process_notification(
             content_html=content_html,
             content_text=content_text,
             log_id=uuid.uuid4(),
+            priority=meta.priority,
+            category=meta.category,
+            inbox_item_id=result.inbox_item_id,
         )
-        if not _should_send(group, channel, settings_obj):
+        recipient = _get_recipient(msg)
+        skip_reason = ""
+        if not release and not _should_send(group, channel, settings_obj):
+            skip_reason = PREFERENCE_OFF
+        elif not release and not category_allows(user_id, meta, channel):
+            skip_reason = CATEGORY_MUTED
+        if skip_reason:
             NotificationLog.objects.create(
                 user_id=user_id,
                 notification_type=notification_type,
                 channel=channel,
                 status="skipped",
+                reason=skip_reason,
                 language=lang,
-                recipient=_get_recipient(msg),
+                recipient=recipient,
             )
+            result.channels[channel] = ChannelOutcome(SKIPPED, skip_reason)
             continue
 
-        recipient = _get_recipient(msg)
+        if not release and user_id and quiet_hours_apply(routing, meta.priority, channel):
+            release_at = quiet_release_time(user_id)
+            if release_at is not None:
+                defer_delivery(
+                    user_id=user_id,
+                    notification_type=notification_type,
+                    channel=channel,
+                    key=key,
+                    priority=meta.priority,
+                    inbox_item_id=result.inbox_item_id,
+                    request={
+                        "variables": variables,
+                        "inbox_item_id": result.inbox_item_id,
+                        "email": email,
+                        "phone": phone,
+                        "telegram_chat_id": telegram_chat_id,
+                        "language": language,
+                        "event_id": event_id,
+                        "content_html": content_html,
+                        "content_text": content_text,
+                        "dedup_key": dedup_key,
+                    },
+                    release_at=release_at,
+                )
+                NotificationLog.objects.create(
+                    user_id=user_id,
+                    notification_type=notification_type,
+                    channel=channel,
+                    status=DEFERRED,
+                    reason=QUIET_HOURS,
+                    language=lang,
+                    recipient=recipient,
+                )
+                result.channels[channel] = ChannelOutcome(DEFERRED, QUIET_HOURS)
+                continue
+
+        if budget_spent(notification_type, routing, channel, recipient):
+            logger.warning(
+                "notifications: %s/%s not sent — the destination's send budget "
+                "for this type is spent", notification_type, channel,
+            )
+            NotificationLog.objects.create(
+                user_id=user_id,
+                notification_type=notification_type,
+                channel=channel,
+                status="skipped",
+                reason=RATE_LIMITED,
+                language=lang,
+                recipient=recipient,
+            )
+            result.channels[channel] = ChannelOutcome(SKIPPED, RATE_LIMITED)
+            continue
+
         template_version = _template_version(msg)
         if not claim_delivery(event_id, channel, recipient, template_version):
             logger.info(
                 "Skipping duplicate delivery: event_id=%s channel=%s recipient=%s",
                 event_id, channel, recipient,
             )
+            result.channels[channel] = ChannelOutcome(SKIPPED, DUPLICATE)
             continue
 
         try:
@@ -664,10 +801,12 @@ def process_notification(
                     notification_type=notification_type,
                     channel=channel,
                     status="skipped",
+                    reason=NO_ADDRESS,
                     language=lang,
                     recipient=recipient,
                     error_message=f"no {channel} address for this recipient",
                 )
+                result.channels[channel] = ChannelOutcome(SKIPPED, NO_ADDRESS)
                 # The seam that used to end here. A skip for an account that
                 # EXISTS upstream is a broken contact mirror, not a person
                 # without an address, and it now says so at ERROR under a
@@ -742,23 +881,32 @@ def process_notification(
             # durable. A no-op on a host with no signal transport, and
             # best-effort by contract: the row is the truth, the frame is
             # the courtesy.
+            result.channels[channel] = ChannelOutcome(SENT)
             if channel == "push":
                 broadcast_feed_item(entry)
         except Exception as e:
             release_delivery(event_id, channel, recipient, template_version)
+            from django.core.exceptions import ImproperlyConfigured
+
+            reason = (
+                PROVIDER_UNCONFIGURED if isinstance(e, ImproperlyConfigured)
+                else PROVIDER_FAILED
+            )
             logger.error(
-                "Failed to send %s/%s to user %s: %s",
-                notification_type, channel, user_id, e,
+                "Failed to send %s/%s to user %s (%s): %s",
+                notification_type, channel, user_id, reason, e,
             )
             NotificationLog.objects.create(
                 user_id=user_id,
                 notification_type=notification_type,
                 channel=channel,
                 status="failed",
+                reason=reason,
                 language=lang,
                 recipient=recipient,
                 error_message=str(e)[:500],
             )
+            result.channels[channel] = ChannelOutcome(FAILED, reason)
             any_reachability_gap = True
 
     # This is the "must not be able to stay silent" guarantee: a caller
@@ -783,6 +931,7 @@ def process_notification(
             notification_type, routing["channels"], user_id,
             recipient_email, recipient_phone, recipient_telegram, event_id,
         )
+    return result
 
 
 def _dispatch(msg: ChannelMessage) -> bool:

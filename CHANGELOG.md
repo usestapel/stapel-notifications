@@ -1,5 +1,72 @@
 # Changelog
 
+## [0.32.0] — Unreleased
+
+Minor. Migration `0015` (four new tables, one nullable-default column; safe
+on a populated 0.31 database). Requires stapel-core 0.99.8. A host that sets
+nothing new behaves as 0.31 did.
+
+### Added — categories and priorities
+
+- `CATEGORIES` setting and `category` / `priority` / `max_priority` on a type.
+  Per-user, per-scope category × channel switches (`CategoryPreference`),
+  read and changed through `GET/PATCH preferences/`. Mandatory categories
+  cannot be switched off; `critical` overrides a mute only where the category
+  sets `critical_overrides_mute`. `checks.E009`–`E011`, `W008`.
+- Priority reaches the push: `data.priority`, Android `priority: high`,
+  APNs `interruption-level: time-sensitive` (declared in `docs/push.json`).
+
+### Added — the inbox, independent of push
+
+- `InboxItem`: one per request of an inbox-enabled type and idempotency key,
+  whatever the channels did. `GET inbox/` (anchor pages, `category`,
+  `scope_key`, `unread` filters, `unread_count`), `GET inbox/unread-count/`,
+  `POST inbox/read/`. Signals `inbox.new`, `inbox.read`. Push `data` gains
+  `inbox_id` and `category`; the badge counts the inbox.
+- `manage.py prune_notification_inbox`, `INBOX_RETENTION_DAYS`.
+
+### Added — quiet hours
+
+- `QuietHours` (window + zone, `TIMEZONE_RESOLVER` seam), `DeferredDelivery`,
+  `manage.py release_deferred_notifications`: held, released exactly once,
+  digested, spread. `QUIET_HOURS_*`, `CRITICAL_BYPASSES_QUIET_HOURS`.
+
+### Added — SMS to a raw number
+
+- Built-in type `workspace.invitation.phone` (SMS, transactional,
+  `destination_limits` 3/hour and 10/day per number) and
+  `notifications.digest`.
+- `destination_limits` on any type; `NotificationLog.reason`;
+  `process_notification` returns a `DispatchResult` with typed per-channel
+  outcomes (`provider_unconfigured` when no SMS backend is chosen).
+
+### Fixed
+
+- The mock SMS provider logged the message body verbatim — an invitation
+  link's token included. It now logs the length and the redacted body.
+
+### Contract
+
+- `docs/UPGRADE.json` carries the anchor narrowing that landed with
+  stapel-core 0.99.8 (`next_anchor`/`prev_anchor` on `GET feed/`: from
+  `string | integer` to `string`). The wire always carried a string for this
+  datetime-ordered feed; only the declared type narrowed, so there is no
+  `/api/v2/`. stapel-api-lint still reports it as API002 (in place on v1).
+- Inbox and preference DTOs are built by swappable presenters
+  (`STAPEL_NOTIFICATIONS_INBOX_PRESENTER`,
+  `STAPEL_NOTIFICATIONS_PREFERENCES_PRESENTER`, `presenters.py`).
+- Admin: `CategoryPreference`, `QuietHours`, `InboxItem` (read-only,
+  copy hidden); `DeferredDelivery` is secret and not registered.
+
+### Tests
+
+- PostgreSQL harness: `STAPEL_NOTIFICATIONS_TEST_DATABASE=postgres` with the
+  libpq `PG*` variables; marker `postgres` (deselected on SQLite); CI job
+  `postgres` runs the whole suite on PostgreSQL 16, migrations included.
+  Races covered: three releasers on the same held deliveries, duplicate
+  requests for one inbox item, read-all / read-ids / new item at once.
+- llms.txt budget 7200 → 7500.
+
 ## [0.31.1] — 2026-11-20
 
 Patch. No migration. Requires stapel-core 0.99.4; pairs with stapel-auth

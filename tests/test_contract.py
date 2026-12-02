@@ -89,10 +89,11 @@ TRIAD = ("schema.json", "flows.json", "errors.json")
 # 6600 -> 6700 for the two order receipts (orders.placed/status_changed), and
 # 6700 -> 7100 for the eight brick-wave letters (delivery, courses, referrals,
 # promotions, inventory; measured 7089 with one-line intents), and
-# 7100 -> 7200 for the orders.refunded letter (measured 7136). The
+# 7100 -> 7200 for the orders.refunded letter (measured 7136); 7200 -> 7500
+# for the inbox and preferences operations of 0.32.0 (measured 7338). The
 # budget stays enforced — matching the Makefile's contract targets.
 ARTIFACTS = TRIAD + ("schema.v2.json", "push.json", "capabilities.json", "templates.json", "llms.txt")
-LLMS_TXT_BUDGET = 7200
+LLMS_TXT_BUDGET = 7500
 
 
 def _emit(out_dir: Path) -> None:

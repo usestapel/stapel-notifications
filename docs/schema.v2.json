@@ -537,6 +537,255 @@
         }
       }
     },
+    "/notifications/api/v1/inbox/": {
+      "get": {
+        "operationId": "get_notification_inbox",
+        "description": "The caller's inbox, newest first, anchor-paginated. Every notification of an inbox-enabled type is here whether or not a push, e-mail or SMS went out (muted category, quiet hours, no device). Filters: `category`, `scope_key`, `unread=true`. The envelope's `unread_count` is the badge.\n\n**Permissions:** `IsAuthenticated`",
+        "summary": "Get the notification inbox",
+        "parameters": [
+          {
+            "name": "anchor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque anchor from a previous page's next_anchor or prev_anchor (exclusive)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this category."
+          },
+          {
+            "name": "direction",
+            "required": false,
+            "in": "query",
+            "description": "Pagination direction",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "next",
+                "prev",
+                "center"
+              ],
+              "default": "next"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Number of items (default 20, max 50)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope_key",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this scope."
+          },
+          {
+            "in": "query",
+            "name": "unread",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only unread items."
+          }
+        ],
+        "tags": [
+          "Inbox"
+        ],
+        "security": [
+          {
+            "JWTCookieAuth": []
+          },
+          {
+            "JWTBearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedInboxItemResponseList"
+                },
+                "examples": {
+                  "InboxItemResponse": {
+                    "value": {
+                      "items": [
+                        {
+                          "id": "550e8400-e29b-41d4-a716-446655440000",
+                          "notification_type": "news.important",
+                          "category": "announcements",
+                          "priority": "important",
+                          "title": "Water supply interrupted",
+                          "body": "Water is off on your street from 10:00 to 14:00.",
+                          "created_at": "2026-03-17T10:30:00Z",
+                          "url": "/news/42",
+                          "scope_key": "ws:8f14e45f",
+                          "object_type": "post",
+                          "object_id": "8f14e45f-ceea-467f-a0e6-0f2b4c1d9a3e",
+                          "data": {},
+                          "read_at": "2026-03-17T11:04:52Z"
+                        }
+                      ],
+                      "next_anchor": null,
+                      "prev_anchor": null,
+                      "has_next": false,
+                      "has_prev": false,
+                      "count": 1,
+                      "unread_count": 0
+                    }
+                  }
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "x-stapel-pagination": {
+          "style": "anchor",
+          "items": "items",
+          "params": [
+            "anchor",
+            "direction",
+            "limit"
+          ]
+        }
+      }
+    },
+    "/notifications/api/v1/inbox/read/": {
+      "post": {
+        "operationId": "mark_notification_inbox_read",
+        "description": "Send exactly one of `ids` (at most 500) or `all: true` (narrowed by `category` / `scope_key` when given). Idempotent: `marked` counts what this call changed. `unread_count` is the caller's whole-inbox unread total after the write. Foreign or unknown ids are ignored. When something changed, `inbox.read` goes out on `notifications:user:<id>`.\n\n**Permissions:** `IsAuthenticated`",
+        "summary": "Mark inbox items read",
+        "tags": [
+          "Inbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxReadRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxReadRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxReadRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWTCookieAuth": []
+          },
+          {
+            "JWTBearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedReadResponse"
+                },
+                "examples": {
+                  "FeedReadResponse": {
+                    "value": {
+                      "marked": 3,
+                      "unread_count": 0
+                    }
+                  }
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StapelError"
+                }
+              }
+            },
+            "description": "",
+            "x-stapel-errors": [
+              "error.400.read_target_required",
+              "error.400.too_many_ids"
+            ]
+          }
+        }
+      }
+    },
+    "/notifications/api/v1/inbox/unread-count/": {
+      "get": {
+        "operationId": "get_notification_inbox_unread_count",
+        "description": "The badge without a page: unread items in the caller's inbox, total and per category, optionally in one `scope_key`.\n\n**Permissions:** `IsAuthenticated`",
+        "summary": "Count unread inbox items",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope_key",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this scope."
+          }
+        ],
+        "tags": [
+          "Inbox"
+        ],
+        "security": [
+          {
+            "JWTCookieAuth": []
+          },
+          {
+            "JWTBearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxUnreadCountResponse"
+                },
+                "examples": {
+                  "InboxUnreadCountResponse": {
+                    "value": {
+                      "unread_count": 3,
+                      "categories": {
+                        "announcements": 2,
+                        "appeals": 1
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "description": ""
+          }
+        }
+      }
+    },
     "/notifications/api/v1/notification-keys/": {
       "get": {
         "operationId": "get_notification_keys",
@@ -567,10 +816,262 @@
           }
         }
       }
+    },
+    "/notifications/api/v1/preferences/": {
+      "get": {
+        "operationId": "get_notification_preferences",
+        "description": "Every declared category with one switch per channel its notifications use (`enabled` is the caller's effective answer, `default` the server's), and the quiet-hours window. With `scope_key` the switches are the ones that apply inside that scope.\n\n**Permissions:** `IsNotAnonymousUser`",
+        "summary": "Get notification preferences",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope_key",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Read the switches for this scope."
+          }
+        ],
+        "tags": [
+          "Preferences"
+        ],
+        "security": [
+          {
+            "JWTCookieAuth": []
+          },
+          {
+            "JWTBearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesResponse"
+                },
+                "examples": {
+                  "PreferencesResponse": {
+                    "value": {
+                      "categories": [
+                        {
+                          "category": "announcements",
+                          "title_key": "settings.notifications.announcements",
+                          "description_key": null,
+                          "mandatory": false,
+                          "channels": [
+                            {
+                              "channel": "push",
+                              "enabled": true,
+                              "default": true
+                            }
+                          ]
+                        }
+                      ],
+                      "quiet_hours": {
+                        "enabled": true,
+                        "start": "22:00",
+                        "end": "08:00",
+                        "timezone": "Europe/Berlin"
+                      },
+                      "scope_key": "ws:8f14e45f"
+                    }
+                  }
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StapelError"
+                }
+              }
+            },
+            "description": "",
+            "x-stapel-errors": [
+              "error.403.forbidden"
+            ]
+          }
+        }
+      },
+      "patch": {
+        "operationId": "update_notification_preferences",
+        "description": "Set switches (`enabled: null` returns a switch to its default — or, with `scope_key`, to the caller's general answer) and/or the quiet-hours window. All-or-nothing: one invalid switch changes nothing. A mandatory category cannot be switched. Answers the preferences as they now are.\n\n**Permissions:** `IsNotAnonymousUser`",
+        "summary": "Change notification preferences",
+        "tags": [
+          "Preferences"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedPreferencesUpdateRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedPreferencesUpdateRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedPreferencesUpdateRequest"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWTCookieAuth": []
+          },
+          {
+            "JWTBearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesResponse"
+                },
+                "examples": {
+                  "PreferencesResponse": {
+                    "value": {
+                      "categories": [
+                        {
+                          "category": "announcements",
+                          "title_key": "settings.notifications.announcements",
+                          "description_key": null,
+                          "mandatory": false,
+                          "channels": [
+                            {
+                              "channel": "push",
+                              "enabled": true,
+                              "default": true
+                            }
+                          ]
+                        }
+                      ],
+                      "quiet_hours": {
+                        "enabled": true,
+                        "start": "22:00",
+                        "end": "08:00",
+                        "timezone": "Europe/Berlin"
+                      },
+                      "scope_key": "ws:8f14e45f"
+                    }
+                  }
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StapelError"
+                }
+              }
+            },
+            "description": "",
+            "x-stapel-errors": [
+              "error.400.invalid_quiet_hours",
+              "error.400.invalid_timezone",
+              "error.400.notification_category_mandatory",
+              "error.400.unknown_category_channel",
+              "error.400.unknown_notification_category"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StapelError"
+                }
+              }
+            },
+            "description": "",
+            "x-stapel-errors": [
+              "error.403.forbidden"
+            ]
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "CategoryPreferenceItem": {
+        "type": "object",
+        "description": "One notification category as the caller's preferences screen shows it.",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "Category key",
+            "example": "announcements"
+          },
+          "title_key": {
+            "type": "string",
+            "description": "Translation key of the category's title",
+            "example": "settings.notifications.announcements"
+          },
+          "mandatory": {
+            "type": "boolean",
+            "description": "True for a category the caller cannot switch off",
+            "example": false
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelSwitch"
+            },
+            "description": "One switch per channel the category's notifications use"
+          },
+          "description_key": {
+            "type": "string",
+            "nullable": true,
+            "description": "Translation key of a longer description, or null",
+            "example": "settings.notifications.announcements.hint"
+          }
+        },
+        "required": [
+          "category",
+          "channels",
+          "mandatory",
+          "title_key"
+        ]
+      },
+      "ChannelSwitch": {
+        "type": "object",
+        "description": "One channel's switch inside one category.",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "Channel name",
+            "example": "push"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether this channel delivers this category to the caller (in the scope asked)",
+            "example": true
+          },
+          "default": {
+            "type": "boolean",
+            "description": "The server-configured default for this switch",
+            "example": true
+          }
+        },
+        "required": [
+          "channel",
+          "default",
+          "enabled"
+        ]
+      },
       "DeviceListItemResponse": {
         "type": "object",
         "description": "One push device registered to the caller.\n\nThe raw token is deliberately absent — see ``token_fingerprint``.",
@@ -800,6 +1301,147 @@
           "unread_count"
         ]
       },
+      "InboxItemResponse": {
+        "type": "object",
+        "description": "One notification in the caller's inbox.\n\nWritten for every notification of an inbox-enabled type, whether or not a\npush, e-mail or SMS went out — a muted category or quiet hours change\nwhat is delivered, never what is here.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Inbox item UUID — mark it read with POST inbox/read/ {ids:[id]}",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "notification_type": {
+            "type": "string",
+            "description": "Type",
+            "example": "news.important"
+          },
+          "category": {
+            "type": "string",
+            "description": "The type's notification category (empty when it declares none)",
+            "example": "announcements"
+          },
+          "priority": {
+            "type": "string",
+            "description": "normal, important or critical",
+            "example": "important"
+          },
+          "title": {
+            "type": "string",
+            "description": "Title",
+            "example": "Water supply interrupted"
+          },
+          "body": {
+            "type": "string",
+            "description": "Short text",
+            "example": "Water is off on your street from 10:00 to 14:00."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "ISO 8601 timestamp",
+            "example": "2026-03-17T10:30:00Z"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true,
+            "description": "Deep link to the related object, or null",
+            "example": "/news/42"
+          },
+          "scope_key": {
+            "type": "string",
+            "nullable": true,
+            "description": "The scope (workspace, project…) the notification belongs to, or null",
+            "example": "ws:8f14e45f"
+          },
+          "object_type": {
+            "type": "string",
+            "nullable": true,
+            "description": "Type of the related object, or null",
+            "example": "post"
+          },
+          "object_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "Id of the related object, or null",
+            "example": "8f14e45f-ceea-467f-a0e6-0f2b4c1d9a3e"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Declared extra data",
+            "example": {}
+          },
+          "read_at": {
+            "type": "string",
+            "nullable": true,
+            "description": "ISO 8601 timestamp the recipient read it, or null while unread",
+            "example": "2026-03-17T11:04:52Z"
+          }
+        },
+        "required": [
+          "body",
+          "category",
+          "created_at",
+          "id",
+          "notification_type",
+          "priority",
+          "title"
+        ]
+      },
+      "InboxReadRequest": {
+        "type": "object",
+        "description": "Mark inbox items read. Send exactly one of ``ids`` or ``all``.",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Inbox item ids to mark read (at most 500)"
+          },
+          "all": {
+            "type": "boolean",
+            "description": "Mark every unread item read — narrowed by `category` and `scope_key` when given",
+            "example": false
+          },
+          "category": {
+            "type": "string",
+            "nullable": true,
+            "description": "With `all`: only this category",
+            "example": "announcements"
+          },
+          "scope_key": {
+            "type": "string",
+            "nullable": true,
+            "description": "With `all`: only this scope",
+            "example": "ws:8f14e45f"
+          }
+        }
+      },
+      "InboxUnreadCountResponse": {
+        "type": "object",
+        "description": "Unread inbox items — the badge, without loading a page.",
+        "properties": {
+          "unread_count": {
+            "type": "integer",
+            "description": "Unread items in the caller's inbox (in the scope, when one was asked)",
+            "example": 3
+          },
+          "categories": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Unread items per category; the key \"\" counts types without a category",
+            "example": {
+              "announcements": 2,
+              "appeals": 1
+            }
+          }
+        },
+        "required": [
+          "unread_count"
+        ]
+      },
       "PaginatedFeedItemResponseList": {
         "type": "object",
         "properties": {
@@ -853,6 +1495,198 @@
           "style": "anchor",
           "items": "items"
         }
+      },
+      "PaginatedInboxItemResponseList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItemResponse"
+            }
+          },
+          "next_anchor": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Anchor value for next page. Opaque string; pass it back as `anchor` unchanged."
+          },
+          "prev_anchor": {
+            "type": "string",
+            "nullable": true,
+            "example": null,
+            "description": "Anchor value for previous page. Opaque string; pass it back as `anchor` unchanged."
+          },
+          "has_next": {
+            "type": "boolean",
+            "description": "Whether there are more items after this page",
+            "example": false
+          },
+          "has_prev": {
+            "type": "boolean",
+            "description": "Whether there are items before this page",
+            "example": false
+          },
+          "count": {
+            "type": "integer",
+            "description": "Number of items in current page",
+            "example": 1
+          },
+          "unread_count": {
+            "type": "integer",
+            "description": "Unread items in the caller's inbox (in `scope_key` when given) — not just this page and not narrowed by `category`.",
+            "example": 0
+          }
+        },
+        "required": [
+          "items",
+          "has_next",
+          "has_prev",
+          "count",
+          "unread_count"
+        ],
+        "x-stapel-pagination": {
+          "style": "anchor",
+          "items": "items"
+        }
+      },
+      "PatchedPreferencesUpdateRequest": {
+        "type": "object",
+        "description": "Change switches and/or the quiet-hours window. Omitted parts are unchanged.",
+        "properties": {
+          "switches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreferenceSwitchRequest"
+            },
+            "description": "Switches to set"
+          },
+          "quiet_hours": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuietHoursSetting"
+              }
+            ],
+            "nullable": true,
+            "description": "The new quiet-hours window"
+          },
+          "scope_key": {
+            "type": "string",
+            "nullable": true,
+            "description": "Apply the switches only inside this scope (null: everywhere)",
+            "example": "ws:8f14e45f"
+          }
+        }
+      },
+      "PreferenceSwitchRequest": {
+        "type": "object",
+        "description": "Set one category/channel switch.",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "Category key",
+            "example": "discussions"
+          },
+          "channel": {
+            "type": "string",
+            "description": "Channel name",
+            "example": "push"
+          },
+          "enabled": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The new value; null removes the caller's choice so the default (or, in a scope, the general answer) applies again",
+            "example": false
+          }
+        },
+        "required": [
+          "category",
+          "channel"
+        ]
+      },
+      "PreferencesResponse": {
+        "type": "object",
+        "description": "The caller's notification preferences.",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPreferenceItem"
+            },
+            "description": "Every declared category, in the server's order",
+            "example": [
+              {
+                "category": "announcements",
+                "title_key": "settings.notifications.announcements",
+                "description_key": null,
+                "mandatory": false,
+                "channels": [
+                  {
+                    "channel": "push",
+                    "enabled": true,
+                    "default": true
+                  }
+                ]
+              }
+            ]
+          },
+          "quiet_hours": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QuietHoursSetting"
+              }
+            ],
+            "description": "The quiet-hours window",
+            "example": {
+              "enabled": true,
+              "start": "22:00",
+              "end": "08:00",
+              "timezone": "Europe/Berlin"
+            }
+          },
+          "scope_key": {
+            "type": "string",
+            "nullable": true,
+            "description": "The scope these switches were read for, or null for the caller's general answer",
+            "example": "ws:8f14e45f"
+          }
+        },
+        "required": [
+          "categories",
+          "quiet_hours"
+        ]
+      },
+      "QuietHoursSetting": {
+        "type": "object",
+        "description": "The caller's quiet-hours window.\n\nDuring it, ordinary pushes and SMS are held and sent when it ends (several\nheld pushes arrive as one summary); the inbox fills as usual; critical\nnotifications are not held.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the window is on",
+            "example": true
+          },
+          "start": {
+            "type": "string",
+            "description": "Local start time, HH:MM",
+            "example": "22:00"
+          },
+          "end": {
+            "type": "string",
+            "description": "Local end time, HH:MM — earlier than start for a window across midnight",
+            "example": "08:00"
+          },
+          "timezone": {
+            "type": "string",
+            "nullable": true,
+            "description": "IANA time zone the times are read in; null uses the server's choice",
+            "example": "Europe/Berlin"
+          }
+        },
+        "required": [
+          "enabled",
+          "end",
+          "start"
+        ]
       },
       "StapelError": {
         "type": "object",

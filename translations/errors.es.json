@@ -2,7 +2,12 @@
   "error.400.device_target_required": "Envía exactamente uno: «token» o «device_id».",
   "error.400.invalid_device_id": "device_id debe ser un valor aleatorio opaco de 16 a 255 caracteres (letras, dígitos y - . _ ~ : + / =), generado una vez por instalación.",
   "error.400.invalid_platform": "La plataforma debe ser una de las siguientes: ios, android, web.",
+  "error.400.invalid_quiet_hours": "Las horas de silencio necesitan una hora de inicio y de fin en formato HH:MM.",
+  "error.400.invalid_timezone": "Zona horaria desconocida: {timezone}.",
+  "error.400.notification_category_mandatory": "Las notificaciones de la categoría {category} no se pueden desactivar.",
   "error.400.read_target_required": "Envía exactamente uno: una lista «ids» no vacía, o «all»: true.",
+  "error.400.unknown_category_channel": "La categoría {category} no se envía por el canal {channel}.",
+  "error.400.unknown_notification_category": "Categoría de notificaciones desconocida: {category}.",
   "error.404.device_not_found": "Dispositivo no encontrado o no está registrado a tu nombre.",
   "error.404.token_not_found": "Token de dispositivo no encontrado."
 }

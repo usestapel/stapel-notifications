@@ -11,6 +11,10 @@ from .views import (
     NotificationKeysView,
     NotificationFeedView,
     NotificationFeedReadView,
+    InboxReadView,
+    InboxUnreadCountView,
+    InboxView,
+    PreferencesView,
 )
 
 urlpatterns = [
@@ -26,6 +30,10 @@ urlpatterns = [
     path('notification-keys/', NotificationKeysView.as_view(), name='notification-keys'),
     path('feed/', NotificationFeedView.as_view(), name='notification-feed'),
     path('feed/read/', NotificationFeedReadView.as_view(), name='notification-feed-read'),
+    path('inbox/', InboxView.as_view(), name='notification-inbox'),
+    path('inbox/unread-count/', InboxUnreadCountView.as_view(), name='notification-inbox-unread-count'),
+    path('inbox/read/', InboxReadView.as_view(), name='notification-inbox-read'),
+    path('preferences/', PreferencesView.as_view(), name='notification-preferences'),
 ]
 
 

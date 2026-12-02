@@ -189,6 +189,10 @@ class TestErasure:
             "settings": 1,
             "delivery_claims": 2,
             "parked_dispatches": 0,
+            "inbox_items": 0,
+            "deferred_deliveries": 0,
+            "category_preferences": 0,
+            "quiet_hours": 0,
             "log_rows_anonymized": 1,
         }
 
@@ -246,6 +250,10 @@ class TestTheReceipt:
             "settings": 0,
             "delivery_claims": 0,
             "parked_dispatches": 0,
+            "inbox_items": 0,
+            "deferred_deliveries": 0,
+            "category_preferences": 0,
+            "quiet_hours": 0,
             "log_rows_anonymized": 0,
         }
 

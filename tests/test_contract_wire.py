@@ -331,6 +331,7 @@ UNDRIVABLE: dict = {}
 #: "is the body a list" check cannot see a list one level down.
 POPULATED_COLLECTIONS = {
     ("GET", V1 + "/feed/"): ("items",),
+    ("GET", V1 + "/inbox/"): ("items",),
 }
 
 #: Reads with no emptiest state to drive, by name and with the reason. The
@@ -545,6 +546,157 @@ def _feed_read_empty(call):
 @recipe("GET", "/notification-keys/")
 def _notification_keys(call):
     return call(client_for(make_staff()))
+
+
+# ── inbox and preferences (0.32.0) ───────────────────────────────────────────
+
+#: A category registry with one ordinary, one mandatory category, and a type
+#: in each — what the preferences screen and the inbox rows are made of.
+WIRE_NOTIFICATIONS = {
+    "CATEGORIES": {
+        "announcements": {"title_key": "settings.announcements",
+                          "description_key": "settings.announcements.hint",
+                          "default_channels": ["push"]},
+        "account": {"title_key": "settings.account", "mandatory": True},
+    },
+    "TYPES": {
+        "wire.news": {"channels": ["push", "email"], "group": "system",
+                      "category": "announcements"},
+        "wire.account": {"channels": ["push"], "group": "system",
+                         "category": "account"},
+    },
+}
+
+
+def make_inbox_item(user, **kwargs):
+    from stapel_notifications.models import InboxItem
+
+    defaults = dict(
+        notification_type="wire.news",
+        category="announcements",
+        priority="important",
+        scope_key="ws:1",
+        object_type="post",
+        object_id="42",
+        title="Water supply interrupted",
+        body="From 10:00 to 14:00.",
+        url="/news/42",
+        data={},
+        idempotency_key=_unique("wire-key-"),
+    )
+    defaults.update(kwargs)
+    return InboxItem.objects.create(user_id=user.id, **defaults)
+
+
+@recipe("GET", "/inbox/")
+def _inbox(call):
+    from django.utils import timezone
+
+    owner = make_user()
+    make_inbox_item(owner)
+    make_inbox_item(owner, category="", priority="normal", scope_key="",
+                    object_type="", object_id="", url="")
+    read = make_inbox_item(owner)
+    read.read_at = timezone.now()
+    read.save(update_fields=["read_at"])
+    make_inbox_item(make_user())  # somebody else's
+
+    first = call(client_for(owner), query="?limit=2")
+    next_anchor = first.json()["next_anchor"]
+    assert next_anchor, "the populated inbox must have a second page"
+    seen = call(client_for(owner), query="?limit=50").json()
+    assert len(seen["items"]) == 3 and seen["unread_count"] == 2, seen
+    assert any(i["read_at"] for i in seen["items"]), seen
+    assert any(i["url"] is None for i in seen["items"]), seen
+    return [
+        ("the first page of two", first),
+        ("the second page", call(
+            client_for(owner), query=f"?limit=2&anchor={quote(next_anchor, safe='')}",
+        )),
+        ("filtered by category", call(client_for(owner), query="?category=announcements")),
+    ]
+
+
+@empty_state("GET", "/inbox/")
+def _inbox_empty(call):
+    nothing = call(client_for(make_user()))
+    assert nothing.json()["items"] == [] and nothing.json()["unread_count"] == 0
+    return nothing
+
+
+@recipe("GET", "/inbox/unread-count/")
+def _inbox_unread(call):
+    owner = make_user()
+    make_inbox_item(owner)
+    make_inbox_item(owner, category="")
+    answer = call(client_for(owner))
+    assert answer.json() == {"unread_count": 2,
+                             "categories": {"": 1, "announcements": 1}}, answer.json()
+    return answer
+
+
+@empty_state("GET", "/inbox/unread-count/")
+def _inbox_unread_empty(call):
+    answer = call(client_for(make_user()))
+    assert answer.json() == {"unread_count": 0, "categories": {}}, answer.json()
+    return answer
+
+
+@recipe("POST", "/inbox/read/")
+def _inbox_read(call):
+    owner = make_user()
+    rows = [make_inbox_item(owner) for _ in range(3)]
+    by_ids = call(client_for(owner), data={"ids": [str(rows[0].id)]})
+    assert by_ids.json() == {"marked": 1, "unread_count": 2}, by_ids.json()
+    scoped = call(client_for(owner), data={"all": True, "category": "announcements"})
+    assert scoped.json() == {"marked": 2, "unread_count": 0}, scoped.json()
+    return [("marking named ids", by_ids), ("marking a category", scoped)]
+
+
+@empty_state("POST", "/inbox/read/")
+def _inbox_read_empty(call):
+    nothing = call(client_for(make_user()), data={"all": True})
+    assert nothing.json() == {"marked": 0, "unread_count": 0}, nothing.json()
+    return nothing
+
+
+@recipe("GET", "/preferences/")
+def _preferences(call):
+    owner = make_user()
+    with override_settings(STAPEL_NOTIFICATIONS=WIRE_NOTIFICATIONS):
+        answer = call(client_for(owner), query="?scope_key=ws:1")
+    body = answer.json()
+    assert [c["category"] for c in body["categories"]] == ["announcements", "account"], body
+    return answer
+
+
+@empty_state("GET", "/preferences/")
+def _preferences_empty(call):
+    """No categories declared at all — the 0.31 host."""
+    answer = call(client_for(make_user()))
+    assert answer.json()["categories"] == [], answer.json()
+    return answer
+
+
+@recipe("PATCH", "/preferences/")
+def _preferences_patch(call):
+    owner = make_user()
+    with override_settings(STAPEL_NOTIFICATIONS=WIRE_NOTIFICATIONS):
+        answer = call(client_for(owner), data={
+            "switches": [{"category": "announcements", "channel": "email", "enabled": True}],
+            "quiet_hours": {"enabled": True, "start": "22:00", "end": "08:00",
+                            "timezone": "Europe/Berlin"},
+        })
+    body = answer.json()
+    assert body["quiet_hours"]["enabled"] is True, body
+    return answer
+
+
+@empty_state("PATCH", "/preferences/")
+def _preferences_patch_empty(call):
+    answer = call(client_for(make_user()), data={})
+    assert answer.status_code == 200, answer.content
+    return answer
 
 
 # ─────────────────────────────────────────────────────────────────────────────

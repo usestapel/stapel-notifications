@@ -12,8 +12,28 @@
       "hash": "4e73b81787614773",
       "origin": "seed:stapel-builtin"
     },
+    "error.400.invalid_quiet_hours": {
+      "hash": "5594b351582d0e5f",
+      "origin": "llm"
+    },
+    "error.400.invalid_timezone": {
+      "hash": "6079c506152747f8",
+      "origin": "llm"
+    },
+    "error.400.notification_category_mandatory": {
+      "hash": "f827dbc932ee56fa",
+      "origin": "llm"
+    },
     "error.400.read_target_required": {
       "hash": "e183c3b271c11744",
+      "origin": "llm"
+    },
+    "error.400.unknown_category_channel": {
+      "hash": "6ebd6286c1596486",
+      "origin": "llm"
+    },
+    "error.400.unknown_notification_category": {
+      "hash": "37e1fb6c75a206e0",
       "origin": "llm"
     },
     "error.404.device_not_found": {
@@ -38,8 +58,28 @@
       "hash": "4e73b81787614773",
       "origin": "seed:stapel-builtin"
     },
+    "error.400.invalid_quiet_hours": {
+      "hash": "5594b351582d0e5f",
+      "origin": "llm"
+    },
+    "error.400.invalid_timezone": {
+      "hash": "6079c506152747f8",
+      "origin": "llm"
+    },
+    "error.400.notification_category_mandatory": {
+      "hash": "f827dbc932ee56fa",
+      "origin": "llm"
+    },
     "error.400.read_target_required": {
       "hash": "e183c3b271c11744",
+      "origin": "llm"
+    },
+    "error.400.unknown_category_channel": {
+      "hash": "6ebd6286c1596486",
+      "origin": "llm"
+    },
+    "error.400.unknown_notification_category": {
+      "hash": "37e1fb6c75a206e0",
       "origin": "llm"
     },
     "error.404.device_not_found": {

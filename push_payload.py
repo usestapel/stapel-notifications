@@ -53,6 +53,14 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "enum": _GROUPS,
                     "description": "Android notification channel: equal to data.group.",
                 },
+                "priority": {
+                    "type": "string",
+                    "enum": ["high"],
+                    "description": (
+                        "FCM message priority. `high` for data.priority important "
+                        "or critical; absent otherwise (the provider default)."
+                    ),
+                },
             },
         },
         "apns": {
@@ -70,6 +78,14 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "type": "string",
                     "enum": _GROUPS,
                     "description": "Notification grouping on iOS: equal to data.group.",
+                },
+                "interruption_level": {
+                    "type": "string",
+                    "enum": ["time-sensitive"],
+                    "description": (
+                        "iOS interruption level (`aps.interruption-level`): "
+                        "`time-sensitive` for data.priority critical; absent otherwise."
+                    ),
                 },
             },
         },
@@ -103,7 +119,28 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                 "badge": {
                     "type": "string",
                     "pattern": "^[0-9]+$",
-                    "description": "Unread feed rows, this one included (decimal string).",
+                    "description": (
+                        "Unread count, this one included (decimal string): the "
+                        "inbox's when data.inbox_id is present, else the feed's."
+                    ),
+                },
+                "inbox_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": (
+                        "The inbox item this push belongs to (GET inbox/ item id): "
+                        "mark it read with POST inbox/read/ {ids:[inbox_id]}. "
+                        "Present for inbox-enabled types only."
+                    ),
+                },
+                "category": {
+                    "type": "string",
+                    "description": "The type's notification category; absent when it declares none.",
+                },
+                "priority": {
+                    "type": "string",
+                    "enum": ["normal", "important", "critical"],
+                    "description": "Delivery priority; absent for a type that declares none.",
                 },
                 **{
                     key: {"type": "string", "deprecated": True, "description": "Legacy deep-link key; read `url`."}
@@ -141,10 +178,17 @@ def compose(*, title: str, body: str, data: dict) -> dict:
     """
     group = data.get("group") or "system"
     badge = int(data.get("badge") or 0)
+    priority = data.get("priority")
+    android = {"channel_id": group}
+    apns = {"badge": badge, "sound": "default", "thread_id": group}
+    if priority in ("important", "critical"):
+        android["priority"] = "high"
+    if priority == "critical":
+        apns["interruption_level"] = "time-sensitive"
     return {
         "title": title or "",
         "body": body or "",
         "data": {k: str(v) for k, v in data.items()},
-        "android": {"channel_id": group},
-        "apns": {"badge": badge, "sound": "default", "thread_id": group},
+        "android": android,
+        "apns": apns,
     }

@@ -34,6 +34,9 @@ ALIAS = "notifications_migration_test"
 
 def _scratch_connection(tmp_path):
     params = dict(connections["default"].settings_dict)
+    # A scratch SQLite file whatever the suite runs on (the PostgreSQL job
+    # included): the test is about the migration's data step, not the engine.
+    params["ENGINE"] = "django.db.backends.sqlite3"
     params["NAME"] = str(tmp_path / "migrations.sqlite3")
     connections.settings[ALIAS] = params
     return connections[ALIAS]

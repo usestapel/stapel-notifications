@@ -8,6 +8,11 @@ from .dto import (
     FeedItemResponse,
     FeedReadRequest,
     FeedReadResponse,
+    InboxItemResponse,
+    InboxReadRequest,
+    InboxUnreadCountResponse,
+    PreferencesResponse,
+    PreferencesUpdateRequest,
 )
 
 
@@ -44,3 +49,24 @@ class FeedReadRequestSerializer(StapelDataclassSerializer):
 class FeedReadResponseSerializer(StapelDataclassSerializer):
     class Meta:
         dataclass = FeedReadResponse
+
+
+class InboxItemResponseSerializer(StapelDataclassSerializer):
+    class Meta:
+        dataclass = InboxItemResponse
+
+class InboxReadRequestSerializer(StapelDataclassSerializer):
+    class Meta:
+        dataclass = InboxReadRequest
+
+class InboxUnreadCountResponseSerializer(StapelDataclassSerializer):
+    class Meta:
+        dataclass = InboxUnreadCountResponse
+
+class PreferencesResponseSerializer(StapelDataclassSerializer):
+    class Meta:
+        dataclass = PreferencesResponse
+
+class PreferencesUpdateRequestSerializer(StapelDataclassSerializer):
+    class Meta:
+        dataclass = PreferencesUpdateRequest

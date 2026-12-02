@@ -7,9 +7,29 @@
     "hash": "de7dde983892f098",
     "text": "device_id должен быть непрозрачным случайным значением длиной от 16 до 255 символов (буквы, цифры и - . _ ~ : + / =), созданным один раз на установку."
   },
+  "error.400.invalid_quiet_hours": {
+    "hash": "5594b351582d0e5f",
+    "text": "Для тихих часов нужны время начала и окончания в формате ЧЧ:ММ."
+  },
+  "error.400.invalid_timezone": {
+    "hash": "6079c506152747f8",
+    "text": "Неизвестный часовой пояс: {timezone}."
+  },
+  "error.400.notification_category_mandatory": {
+    "hash": "f827dbc932ee56fa",
+    "text": "Уведомления категории {category} нельзя отключить."
+  },
   "error.400.read_target_required": {
     "hash": "e183c3b271c11744",
     "text": "Укажите ровно одно: непустой список «ids» или «all»: true."
+  },
+  "error.400.unknown_category_channel": {
+    "hash": "6ebd6286c1596486",
+    "text": "Категория {category} не доставляется по каналу {channel}."
+  },
+  "error.400.unknown_notification_category": {
+    "hash": "37e1fb6c75a206e0",
+    "text": "Неизвестная категория уведомлений: {category}."
   },
   "error.403.network_blocked": {
     "hash": "73418e2ec86c7544",

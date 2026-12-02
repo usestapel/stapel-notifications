@@ -134,6 +134,17 @@ class NotificationLog(models.Model):
         ),
     )
     error_message = models.TextField(blank=True, default="")
+    reason = models.CharField(
+        max_length=40,
+        blank=True,
+        default="",
+        help_text=(
+            "Machine reason for a row that is not a plain delivery: "
+            "category_muted, quiet_hours, rate_limited, provider_unconfigured, "
+            "no_address, preference_off, provider_failed. Empty on a sent row "
+            "and on rows written before 0.32.0. See outcomes.py."
+        ),
+    )
     device_count = models.IntegerField(
         null=True,
         blank=True,
@@ -411,3 +422,231 @@ class ParkedDispatch(models.Model):
     def __str__(self):
         # No address, no variables, no rendered copy — an id and a type.
         return f"Parked({self.notification_type} for {self.user_id})"
+
+
+class CategoryPreference(models.Model):
+    """One recipient's switch for one channel of one notification category.
+
+    Owned here, written only through ``PATCH preferences/`` — unlike
+    ``UserNotificationSettings``, which is a projection of profiles. A row
+    exists only where the recipient moved a switch away from the category's
+    declared default (``STAPEL_NOTIFICATIONS["CATEGORIES"][c]["default_channels"]``);
+    no row means "the default". ``scope_key`` empty is the recipient's
+    answer everywhere; a non-empty one overrides it inside that scope only
+    (a workspace, a project — opaque here). Mandatory categories never
+    read this table.
+    """
+
+    id = models.BigAutoField(primary_key=True, help_text="Row id.")
+    user_id = models.UUIDField(db_index=True, help_text="The account the switch belongs to.")
+    scope_key = models.CharField(max_length=255, blank=True, default="",
+        help_text="The scope the switch applies in; empty for the general answer.",
+    )
+    category = models.CharField(max_length=64, help_text="A key of the CATEGORIES setting.")
+    channel = models.CharField(max_length=32, help_text="Delivery channel the switch controls.")
+    enabled = models.BooleanField(help_text="The choice; deleting the row returns to the default.")
+    updated_at = models.DateTimeField(auto_now=True, help_text="Last change.")
+
+    class Meta:
+        verbose_name = "Category Preference"
+        verbose_name_plural = "Category Preferences"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user_id", "scope_key", "category", "channel"],
+                name="notif_category_pref_uniq",
+            ),
+        ]
+
+    def __str__(self):
+        scope = f"@{self.scope_key}" if self.scope_key else ""
+        return f"{self.category}/{self.channel}{scope}={self.enabled} ({self.user_id})"
+
+
+class QuietHours(models.Model):
+    """One recipient's quiet-hours window.
+
+    ``start``/``end`` are local wall-clock times in ``timezone`` (an IANA
+    name); ``start > end`` is a window that crosses midnight, ``start ==
+    end`` is an empty window. During it, deliveries on
+    ``STAPEL_NOTIFICATIONS["QUIET_HOURS_CHANNELS"]`` are deferred, never
+    dropped (``deferred.py``). The inbox item is written at once regardless.
+    """
+
+    user_id = models.UUIDField(primary_key=True, help_text="The account the window belongs to.")
+    enabled = models.BooleanField(default=False, help_text="Whether the window is in force.")
+    start = models.TimeField(help_text="Local wall-clock start of the window.")
+    end = models.TimeField(
+        help_text="Local wall-clock end; before start means the window crosses midnight.",
+    )
+    timezone = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text=(
+            "IANA time zone the window is read in. Empty: the host's "
+            "TIMEZONE_RESOLVER, else QUIET_HOURS_DEFAULT_TIMEZONE, else "
+            "settings.TIME_ZONE."
+        ),
+    )
+    updated_at = models.DateTimeField(auto_now=True, help_text="Last change.")
+
+    class Meta:
+        verbose_name = "Quiet Hours"
+        verbose_name_plural = "Quiet Hours"
+
+    def __str__(self):
+        return f"QuietHours({self.user_id} {self.start}-{self.end} {self.timezone})"
+
+
+@access.ops  # written only by services.py on dispatch; read-only in admin (AS-5)
+class InboxItem(models.Model):
+    """One notification in the recipient's inbox — written whatever the channels did.
+
+    The inbox is not the push journal. ``NotificationLog`` (and ``GET feed/``)
+    records what a push channel sent; this row records that the recipient
+    was notified at all, and it is written for every request of an
+    inbox-enabled type before any channel is tried — a muted category, quiet
+    hours, a missing device or a failed provider change what is *delivered*,
+    never what is *in the inbox*.
+
+    ``idempotency_key`` is unique per recipient: the request's ``dedup_key``
+    (namespaced by type) or the bus event id, so a retried or redelivered
+    request lands on the same row.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4,
+        help_text="Item id, as the client addresses it.",
+    )
+    user_id = models.UUIDField(help_text="The recipient.")
+    notification_type = models.CharField(max_length=50,
+        help_text="The registered notification type.",
+    )
+    category = models.CharField(max_length=64, blank=True, default="",
+        help_text="Category resolved from the type at request time; empty when it has none.",
+    )
+    priority = models.CharField(max_length=16, default="normal",
+        help_text="normal, important or critical.",
+    )
+    scope_key = models.CharField(max_length=255, blank=True, default="",
+        help_text="The scope the notification belongs to, if any.",
+    )
+    object_type = models.CharField(max_length=64, blank=True, default="",
+        help_text="Type of the object the notification is about, if any.",
+    )
+    object_id = models.CharField(max_length=255, blank=True, default="",
+        help_text="Id of that object, if any.",
+    )
+    title = models.CharField(max_length=255, blank=True, default="",
+        help_text="Rendered title (redacted like the journal).",
+    )
+    body = models.TextField(blank=True, default="",
+        help_text="Rendered body (redacted like the journal).",
+    )
+    url = models.CharField(max_length=2048, blank=True, default="",
+        help_text="Deep link the item opens.",
+    )
+    data = models.JSONField(default=dict, blank=True,
+        help_text="Scrubbed telemetry of the request.",
+    )
+    idempotency_key = models.CharField(max_length=320,
+        help_text="One item per recipient and key: dedup key, else event id.",
+    )
+    event_id = models.CharField(max_length=255, blank=True, default="",
+        help_text="The bus event that requested it.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, help_text="When the item was written.")
+    read_at = models.DateTimeField(null=True, blank=True,
+        help_text="When the recipient read it; null while unread.",
+    )
+
+    def save(self, *args, **kwargs):
+        """Same table-level filter as the journal: declared telemetry only,
+        credential carriers stripped from the copy a human reads back."""
+        from .telemetry import redact_text, scrub_data
+
+        self.data = scrub_data(self.notification_type, self.data)
+        self.title = redact_text(self.title)[:255]
+        self.body = redact_text(self.body)
+        super().save(*args, **kwargs)
+
+    class Meta:
+        verbose_name = "Inbox Item"
+        verbose_name_plural = "Inbox Items"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user_id", "idempotency_key"],
+                name="notif_inbox_idem_uniq",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user_id", "-created_at"], name="notif_inbox_user_idx"),
+            models.Index(
+                fields=["user_id", "category"],
+                condition=models.Q(read_at__isnull=True),
+                name="notif_inbox_unread_idx",
+            ),
+            models.Index(fields=["created_at"], name="notif_inbox_created_idx"),
+        ]
+
+    def __str__(self):
+        return f"Inbox({self.notification_type} for {self.user_id})"
+
+
+@access.secret  # carries the caller's raw template variables until released (AS-5)
+class DeferredDelivery(models.Model):
+    """A channel delivery held back by the recipient's quiet hours.
+
+    The request is kept, not the letter (the same reason as
+    ``ParkedDispatch``): it is replayed for this one channel at
+    ``release_at`` by ``deferred.release_due``. ``claimed_at`` is the
+    exactly-once gate — a releaser takes a row with a compare-and-set
+    ``UPDATE … WHERE claimed_at IS NULL``, deletes it once delivered, and a
+    claim whose process died is taken over after ``DELIVERY_CLAIM_TTL``.
+    Unique per ``(user_id, channel, key)`` so a redelivered request defers
+    once.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, help_text="Row id.")
+    user_id = models.UUIDField(db_index=True, help_text="The recipient.")
+    notification_type = models.CharField(max_length=50,
+        help_text="The registered notification type.",
+    )
+    channel = models.CharField(max_length=32, help_text="The held channel.")
+    key = models.CharField(max_length=320,
+        help_text="Request key; one held row per recipient, channel and key.",
+    )
+    priority = models.CharField(max_length=16, default="normal",
+        help_text="Priority the request carried.",
+    )
+    inbox_item_id = models.UUIDField(null=True, blank=True,
+        help_text="The inbox item the release links to.",
+    )
+    request = models.JSONField(
+        default=dict,
+        help_text=(
+            "The process_notification arguments, verbatim — variables "
+            "included, which is why this model is declared secret. Never "
+            "rendered into a log line."
+        ),
+    )
+    release_at = models.DateTimeField(db_index=True,
+        help_text="Earliest moment the delivery may go out.",
+    )
+    claimed_at = models.DateTimeField(null=True, blank=True,
+        help_text="Set by the releaser that took the row; null while free.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, help_text="When the delivery was held.")
+
+    class Meta:
+        verbose_name = "Deferred Delivery"
+        verbose_name_plural = "Deferred Deliveries"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user_id", "channel", "key"],
+                name="notif_deferred_uniq",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Deferred({self.notification_type}/{self.channel} for {self.user_id} at {self.release_at})"

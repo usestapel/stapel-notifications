@@ -11,9 +11,13 @@ class NotificationsGDPRProvider(GDPRProvider):
 
     def export(self, user_id: int) -> dict:
         from .models import (
+            CategoryPreference,
+            DeferredDelivery,
             DevicePushToken,
+            InboxItem,
             NotificationLog,
             ParkedDispatch,
+            QuietHours,
             UserContact,
             UserNotificationSettings,
         )
@@ -67,7 +71,31 @@ class NotificationsGDPRProvider(GDPRProvider):
             'notification_type', 'channel', 'created_at',
         ))
 
+        inbox = list(InboxItem.objects.filter(user_id=user_id).values(
+            'notification_type', 'category', 'priority', 'scope_key',
+            'object_type', 'object_id', 'title', 'body', 'url',
+            'created_at', 'read_at',
+        ))
+        preferences = list(CategoryPreference.objects.filter(user_id=user_id).values(
+            'scope_key', 'category', 'channel', 'enabled', 'updated_at',
+        ))
+        quiet = {}
+        q = QuietHours.objects.filter(user_id=user_id).first()
+        if q is not None:
+            quiet = {
+                'enabled': q.enabled,
+                'start': q.start.strftime('%H:%M'),
+                'end': q.end.strftime('%H:%M'),
+                'timezone': q.timezone,
+            }
+        deferred = list(DeferredDelivery.objects.filter(user_id=user_id).values(
+            'notification_type', 'channel', 'release_at', 'created_at',
+        ))
         return {
+            'inbox': _serialize_dates(inbox),
+            'category_preferences': _serialize_dates(preferences),
+            'quiet_hours': quiet,
+            'deferred': _serialize_dates(deferred),
             'contact':  contact,
             'settings': settings,
             'devices':  _serialize_dates(devices),

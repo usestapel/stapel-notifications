@@ -7,9 +7,29 @@
     "hash": "de7dde983892f098",
     "text": "device_id debe ser un valor aleatorio opaco de 16 a 255 caracteres (letras, dígitos y - . _ ~ : + / =), generado una vez por instalación."
   },
+  "error.400.invalid_quiet_hours": {
+    "hash": "5594b351582d0e5f",
+    "text": "Las horas de silencio necesitan una hora de inicio y de fin en formato HH:MM."
+  },
+  "error.400.invalid_timezone": {
+    "hash": "6079c506152747f8",
+    "text": "Zona horaria desconocida: {timezone}."
+  },
+  "error.400.notification_category_mandatory": {
+    "hash": "f827dbc932ee56fa",
+    "text": "Las notificaciones de la categoría {category} no se pueden desactivar."
+  },
   "error.400.read_target_required": {
     "hash": "e183c3b271c11744",
     "text": "Envía exactamente uno: una lista «ids» no vacía, o «all»: true."
+  },
+  "error.400.unknown_category_channel": {
+    "hash": "6ebd6286c1596486",
+    "text": "La categoría {category} no se envía por el canal {channel}."
+  },
+  "error.400.unknown_notification_category": {
+    "hash": "37e1fb6c75a206e0",
+    "text": "Categoría de notificaciones desconocida: {category}."
   },
   "error.403.network_blocked": {
     "hash": "73418e2ec86c7544",

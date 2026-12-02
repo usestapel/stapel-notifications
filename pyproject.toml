@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stapel-notifications"
-version = "0.31.1"
+version = "0.32.0"
 description = "Push and in-app notifications Django app for the Stapel framework"
 readme = "README.md"
 license = { text = "MIT" }
@@ -95,7 +95,10 @@ ignore = ["E501"]
 
 [tool.pytest.ini_options]
 django_find_project = false
-addopts = "--tb=short -q"
+addopts = "--tb=short -q -m 'not postgres'"
+markers = [
+    "postgres: real-concurrency tests; need STAPEL_NOTIFICATIONS_TEST_DATABASE=postgres (CI job `postgres`)",
+]
 
 [tool.coverage.run]
 # Measure the shipped library code only: the packaged test suite, its

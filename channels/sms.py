@@ -40,7 +40,14 @@ UNCONFIGURED_MESSAGE = (
 
 class _MockSMSProvider:
     def send(self, phone: str, body: str) -> None:
-        logger.info("[mock sms] to=%s body=%r", _mask(phone), body)
+        # The body is NOT logged as given: an SMS routinely carries a
+        # passcode or a single-use link, and a log line is not a mailbox.
+        from stapel_notifications.telemetry import redact_text
+
+        logger.info(
+            "[mock sms] to=%s chars=%d body=%r",
+            _mask(phone), len(body or ""), redact_text(body or ""),
+        )
 
 
 class _UnconfiguredSMSProvider:

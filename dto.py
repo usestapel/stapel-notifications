@@ -124,3 +124,171 @@ class FeedReadResponse:
     """
     marked: int
     unread_count: int
+
+
+@dataclass
+class InboxItemResponse:
+    """One notification in the caller's inbox.
+
+    Written for every notification of an inbox-enabled type, whether or not a
+    push, e-mail or SMS went out — a muted category or quiet hours change
+    what is delivered, never what is here.
+
+    Attributes:
+        id: Inbox item UUID — mark it read with POST inbox/read/ {ids:[id]}. Example: 550e8400-e29b-41d4-a716-446655440000
+        notification_type: Type. Example: news.important
+        category: The type's notification category (empty when it declares none). Example: announcements
+        priority: normal, important or critical. Example: important
+        title: Title. Example: Water supply interrupted
+        body: Short text. Example: Water is off on your street from 10:00 to 14:00.
+        created_at: ISO 8601 timestamp. Example: 2026-03-17T10:30:00Z
+        url: Deep link to the related object, or null. Example: /news/42
+        scope_key: The scope (workspace, project…) the notification belongs to, or null. Example: ws:8f14e45f
+        object_type: Type of the related object, or null. Example: post
+        object_id: Id of the related object, or null. Example: 8f14e45f-ceea-467f-a0e6-0f2b4c1d9a3e
+        data: Declared extra data. Example: {}
+        read_at: ISO 8601 timestamp the recipient read it, or null while unread. Example: 2026-03-17T11:04:52Z
+    """
+    id: UUID
+    notification_type: str
+    category: str
+    priority: str
+    title: str
+    body: str
+    created_at: str
+    url: Optional[str] = None
+    scope_key: Optional[str] = None
+    object_type: Optional[str] = None
+    object_id: Optional[str] = None
+    data: dict = field(default_factory=dict)
+    read_at: Optional[str] = None
+
+
+@dataclass
+class InboxUnreadCountResponse:
+    """Unread inbox items — the badge, without loading a page.
+
+    Attributes:
+        unread_count: Unread items in the caller's inbox (in the scope, when one was asked). Example: 3
+        categories: Unread items per category; the key "" counts types without a category. Example: {"announcements": 2, "appeals": 1}
+    """
+    unread_count: int
+    categories: dict = field(default_factory=dict)
+
+
+@dataclass
+class InboxReadRequest:
+    """Mark inbox items read. Send exactly one of ``ids`` or ``all``.
+
+    Attributes:
+        ids: Inbox item ids to mark read (at most 500).
+        all: Mark every unread item read — narrowed by `category` and `scope_key` when given. Example: false
+        category: With `all`: only this category. Example: announcements
+        scope_key: With `all`: only this scope. Example: ws:8f14e45f
+    """
+    ids: list[UUID] = field(default_factory=list)
+    all: bool = False
+    category: Optional[str] = None
+    scope_key: Optional[str] = None
+
+
+@dataclass
+class ChannelSwitch:
+    """One channel's switch inside one category.
+
+    Attributes:
+        channel: Channel name. Example: push
+        enabled: Whether this channel delivers this category to the caller (in the scope asked). Example: true
+        default: The server-configured default for this switch. Example: true
+    """
+    channel: str
+    enabled: bool
+    default: bool
+
+
+@dataclass
+class CategoryPreferenceItem:
+    """One notification category as the caller's preferences screen shows it.
+
+    Attributes:
+        category: Category key. Example: announcements
+        title_key: Translation key of the category's title. Example: settings.notifications.announcements
+        mandatory: True for a category the caller cannot switch off. Example: false
+        channels: One switch per channel the category's notifications use.
+        description_key: Translation key of a longer description, or null. Example: settings.notifications.announcements.hint
+    """
+    category: str
+    title_key: str
+    mandatory: bool
+    channels: list[ChannelSwitch]
+    description_key: Optional[str] = None
+
+
+@dataclass
+class QuietHoursSetting:
+    """The caller's quiet-hours window.
+
+    During it, ordinary pushes and SMS are held and sent when it ends (several
+    held pushes arrive as one summary); the inbox fills as usual; critical
+    notifications are not held.
+
+    Attributes:
+        enabled: Whether the window is on. Example: true
+        start: Local start time, HH:MM. Example: 22:00
+        end: Local end time, HH:MM — earlier than start for a window across midnight. Example: 08:00
+        timezone: IANA time zone the times are read in; null uses the server's choice. Example: Europe/Berlin
+    """
+    enabled: bool
+    start: str
+    end: str
+    timezone: Optional[str] = None
+
+
+@dataclass
+class PreferencesResponse:
+    """The caller's notification preferences.
+
+    Attributes:
+        categories: Every declared category, in the server's order.
+        quiet_hours: The quiet-hours window.
+        scope_key: The scope these switches were read for, or null for the caller's general answer. Example: ws:8f14e45f
+    """
+    categories: list[CategoryPreferenceItem] = field(metadata={"example": [{
+        "category": "announcements",
+        "title_key": "settings.notifications.announcements",
+        "description_key": None,
+        "mandatory": False,
+        "channels": [{"channel": "push", "enabled": True, "default": True}],
+    }]})
+    quiet_hours: QuietHoursSetting = field(metadata={"example": {
+        "enabled": True, "start": "22:00", "end": "08:00", "timezone": "Europe/Berlin",
+    }})
+    scope_key: Optional[str] = None
+
+
+@dataclass
+class PreferenceSwitchRequest:
+    """Set one category/channel switch.
+
+    Attributes:
+        category: Category key. Example: discussions
+        channel: Channel name. Example: push
+        enabled: The new value; null removes the caller's choice so the default (or, in a scope, the general answer) applies again. Example: false
+    """
+    category: str
+    channel: str
+    enabled: Optional[bool] = None
+
+
+@dataclass
+class PreferencesUpdateRequest:
+    """Change switches and/or the quiet-hours window. Omitted parts are unchanged.
+
+    Attributes:
+        switches: Switches to set.
+        quiet_hours: The new quiet-hours window.
+        scope_key: Apply the switches only inside this scope (null: everywhere). Example: ws:8f14e45f
+    """
+    switches: list[PreferenceSwitchRequest] = field(default_factory=list)
+    quiet_hours: Optional[QuietHoursSetting] = None
+    scope_key: Optional[str] = None

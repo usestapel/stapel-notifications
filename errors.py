@@ -28,6 +28,11 @@ ERR_400_READ_TARGET_REQUIRED = 'error.400.read_target_required'
 ERR_400_INVALID_DEVICE_ID = 'error.400.invalid_device_id'
 # Unregister names one target: the token held right now, or the installation.
 ERR_400_DEVICE_TARGET_REQUIRED = 'error.400.device_target_required'
+ERR_400_UNKNOWN_CATEGORY = 'error.400.unknown_notification_category'
+ERR_400_CATEGORY_MANDATORY = 'error.400.notification_category_mandatory'
+ERR_400_UNKNOWN_CATEGORY_CHANNEL = 'error.400.unknown_category_channel'
+ERR_400_INVALID_QUIET_HOURS = 'error.400.invalid_quiet_hours'
+ERR_400_INVALID_TIMEZONE = 'error.400.invalid_timezone'
 
 SERVICE_ERRORS = {
     ERR_400_INVALID_PLATFORM: 'Platform must be one of: ios, android, web.',
@@ -36,6 +41,11 @@ SERVICE_ERRORS = {
     ERR_400_READ_TARGET_REQUIRED: 'Send exactly one of: a non-empty "ids" list, or "all": true.',
     ERR_400_INVALID_DEVICE_ID: 'device_id must be an opaque random value of 16 to 255 characters (letters, digits and - . _ ~ : + / =), generated once per installation.',
     ERR_400_DEVICE_TARGET_REQUIRED: 'Send exactly one of: "token" or "device_id".',
+    ERR_400_UNKNOWN_CATEGORY: 'Unknown notification category: {category}.',
+    ERR_400_CATEGORY_MANDATORY: 'Notifications of the category {category} cannot be switched off.',
+    ERR_400_UNKNOWN_CATEGORY_CHANNEL: 'The category {category} is not delivered on the channel {channel}.',
+    ERR_400_INVALID_QUIET_HOURS: 'Quiet hours need a start and an end time in HH:MM format.',
+    ERR_400_INVALID_TIMEZONE: 'Unknown time zone: {timezone}.',
 }
 
 # Machine-readable recovery hints (remediation) — the canonical "what to do"
@@ -60,6 +70,11 @@ SERVICE_REMEDIATION = {
     ERR_400_READ_TARGET_REQUIRED: 'fix_input',
     ERR_400_INVALID_DEVICE_ID: 'fix_input',
     ERR_400_DEVICE_TARGET_REQUIRED: 'fix_input',
+    ERR_400_UNKNOWN_CATEGORY: 'fix_input',
+    ERR_400_CATEGORY_MANDATORY: 'fix_input',
+    ERR_400_UNKNOWN_CATEGORY_CHANNEL: 'fix_input',
+    ERR_400_INVALID_QUIET_HOURS: 'fix_input',
+    ERR_400_INVALID_TIMEZONE: 'fix_input',
 }
 
 register_service_errors(SERVICE_ERRORS, remediation=SERVICE_REMEDIATION)

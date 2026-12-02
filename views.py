@@ -27,7 +27,7 @@ import logging
 
 from django.db import transaction
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -46,6 +46,7 @@ from stapel_core.django.api.permissions import (
     IsStaffUser,
 )
 
+from .presenters import get_inbox_presenter, get_preferences_presenter
 from .dto import (
     DeviceListItemResponse,
     DeviceTokenResponse,
@@ -54,6 +55,11 @@ from .dto import (
 )
 from .device_binding import resolve_session, valid_device_id
 from .errors import (
+    ERR_400_CATEGORY_MANDATORY,
+    ERR_400_INVALID_QUIET_HOURS,
+    ERR_400_INVALID_TIMEZONE,
+    ERR_400_UNKNOWN_CATEGORY,
+    ERR_400_UNKNOWN_CATEGORY_CHANNEL,
     ERR_400_DEVICE_TARGET_REQUIRED,
     ERR_400_INVALID_DEVICE_ID,
     ERR_400_INVALID_PLATFORM,
@@ -72,6 +78,11 @@ from .serializers import (
     FeedItemResponseSerializer,
     FeedReadRequestSerializer,
     FeedReadResponseSerializer,
+    InboxItemResponseSerializer,
+    InboxReadRequestSerializer,
+    InboxUnreadCountResponseSerializer,
+    PreferencesResponseSerializer,
+    PreferencesUpdateRequestSerializer,
 )
 from .translation_keys import NOTIFICATION_KEYS
 
@@ -633,3 +644,280 @@ class NotificationFeedReadView(SerializerSeamMixin, APIView):
         dto = FeedReadResponse(marked=marked, unread_count=remaining)
         response_cls = self.get_response_serializer_class()
         return StapelResponse(response_cls(dto))
+
+
+
+# ── Inbox ────────────────────────────────────────────────────────────────
+
+
+class InboxPagination(FeedPagination):
+    """The inbox page, with the same ``unread_count`` envelope as the feed.
+
+    ``unread_count`` counts the caller's whole inbox (in the scope, when the
+    request names one) — not the filtered page.
+    """
+
+    def get_paginated_response_schema(self, schema):
+        envelope = super().get_paginated_response_schema(schema)
+        envelope["properties"]["unread_count"]["description"] = (
+            "Unread items in the caller's inbox (in `scope_key` when given) — "
+            "not just this page and not narrowed by `category`."
+        )
+        return envelope
+
+
+def _query_text(request, name: str):
+    value = request.query_params.get(name)
+    return value if value not in (None, "") else None
+
+
+@extend_schema(tags=["Inbox"])
+class InboxView(SerializerSeamMixin, APIView):
+    """The caller's inbox: every notification of an inbox-enabled type."""
+
+    permission_classes = [IsAuthenticated]
+    # Own rows only; a guest's inbox is empty, and empty is the truth.
+    stapel_anonymous_access = ANONYMOUS_ALLOWED
+    pagination_class = InboxPagination
+    response_serializer_class = InboxItemResponseSerializer
+
+    @extend_schema(
+        operation_id="get_notification_inbox",
+        summary="Get the notification inbox",
+        description=(
+            "The caller's inbox, newest first, anchor-paginated. Every "
+            "notification of an inbox-enabled type is here whether or not a "
+            "push, e-mail or SMS went out (muted category, quiet hours, no "
+            "device). Filters: `category`, `scope_key`, `unread=true`. The "
+            "envelope's `unread_count` is the badge."
+        ),
+        parameters=[
+            OpenApiParameter("category", str, description="Only this category."),
+            OpenApiParameter("scope_key", str, description="Only this scope."),
+            OpenApiParameter("unread", bool, description="Only unread items."),
+        ],
+        responses={200: InboxItemResponseSerializer(many=True)},
+    )
+    def get(self, request):  # noqa: R007
+        from . import inbox
+
+        scope_key = _query_text(request, "scope_key")
+        rows = inbox.queryset(
+            request.user.id,
+            category=request.query_params.get("category"),
+            scope_key=scope_key,
+            unread=request.query_params.get("unread") in ("1", "true", "True"),
+        )
+        paginator = InboxPagination()
+        page = paginator.paginate_queryset(rows, request)
+        paginator.unread_count = inbox.unread_count(request.user.id, scope_key=scope_key)
+        response_cls = self.get_response_serializer_class()
+        return paginator.get_paginated_response(
+            [response_cls(dto).data for dto in get_inbox_presenter()().present_many(page)]
+        )
+
+
+@extend_schema(tags=["Inbox"])
+class InboxUnreadCountView(SerializerSeamMixin, APIView):
+    """Unread inbox items, total and per category."""
+
+    permission_classes = [IsAuthenticated]
+    stapel_anonymous_access = ANONYMOUS_ALLOWED
+    response_serializer_class = InboxUnreadCountResponseSerializer
+
+    @extend_schema(
+        operation_id="get_notification_inbox_unread_count",
+        summary="Count unread inbox items",
+        description=(
+            "The badge without a page: unread items in the caller's inbox, "
+            "total and per category, optionally in one `scope_key`."
+        ),
+        parameters=[OpenApiParameter("scope_key", str, description="Only this scope.")],
+        responses={200: InboxUnreadCountResponseSerializer},
+    )
+    def get(self, request):  # noqa: R007
+        from . import inbox
+
+        scope_key = _query_text(request, "scope_key")
+        dto = get_inbox_presenter()().present_unread(
+            inbox.unread_count(request.user.id, scope_key=scope_key),
+            inbox.unread_by_category(request.user.id, scope_key=scope_key),
+        )
+        return StapelResponse(self.get_response_serializer_class()(dto))
+
+
+@extend_schema(tags=["Inbox"])
+class InboxReadView(SerializerSeamMixin, APIView):
+    """Mark inbox items read — some, or all (optionally one category/scope)."""
+
+    permission_classes = [IsAuthenticated]
+    stapel_anonymous_access = ANONYMOUS_ALLOWED
+    request_serializer_class = InboxReadRequestSerializer
+    response_serializer_class = FeedReadResponseSerializer
+
+    @extend_schema(
+        operation_id="mark_notification_inbox_read",
+        summary="Mark inbox items read",
+        description=(
+            "Send exactly one of `ids` (at most 500) or `all: true` (narrowed by "
+            "`category` / `scope_key` when given). Idempotent: `marked` counts "
+            "what this call changed. `unread_count` is the caller's whole-inbox "
+            "unread total after the write. Foreign or unknown ids are ignored. "
+            "When something changed, `inbox.read` goes out on "
+            "`notifications:user:<id>`."
+        ),
+        request=InboxReadRequestSerializer,
+        responses={200: FeedReadResponseSerializer, 400: StapelErrorSerializer},
+    )
+    def post(self, request):  # noqa: R007
+        from . import inbox
+
+        serializer = self.get_request_serializer_class()(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = list(serializer.validated_data.ids or [])
+        mark_all = bool(serializer.validated_data.all)
+        if mark_all == bool(ids):
+            return StapelErrorResponse(400, ERR_400_READ_TARGET_REQUIRED)
+        if len(ids) > inbox.MAX_READ_IDS:
+            return StapelErrorResponse(
+                400, ERR_400_TOO_MANY_IDS,
+                params={"requested": len(ids), "limit": inbox.MAX_READ_IDS},
+            )
+        marked, remaining = inbox.mark_read(
+            request.user.id,
+            ids=ids,
+            all_items=mark_all,
+            category=serializer.validated_data.category if mark_all else None,
+            scope_key=serializer.validated_data.scope_key if mark_all else None,
+        )
+        dto = get_inbox_presenter()().present_read(marked, remaining)
+        return StapelResponse(self.get_response_serializer_class()(dto))
+
+
+# ── Preferences ──────────────────────────────────────────────────────────
+
+
+def _hhmm(value):
+    import datetime as dt
+
+    if not isinstance(value, str):
+        return None
+    try:
+        return dt.datetime.strptime(value.strip(), "%H:%M").time()
+    except ValueError:
+        return None
+
+
+@extend_schema(tags=["Preferences"])
+@raises(ERR_403_FORBIDDEN)  # a guest session (IsNotAnonymousUser)
+class PreferencesView(SerializerSeamMixin, APIView):
+    """The caller's category switches and quiet hours."""
+
+    # Preferences belong to an account; a guest has nothing durable to keep
+    # them on.
+    permission_classes = [IsNotAnonymousUser]
+    request_serializer_class = PreferencesUpdateRequestSerializer
+    response_serializer_class = PreferencesResponseSerializer
+
+    @extend_schema(
+        operation_id="get_notification_preferences",
+        summary="Get notification preferences",
+        description=(
+            "Every declared category with one switch per channel its "
+            "notifications use (`enabled` is the caller's effective answer, "
+            "`default` the server's), and the quiet-hours window. With "
+            "`scope_key` the switches are the ones that apply inside that scope."
+        ),
+        parameters=[OpenApiParameter("scope_key", str, description="Read the switches for this scope.")],
+        responses={200: PreferencesResponseSerializer, 403: StapelErrorSerializer},
+    )
+    def get(self, request):  # noqa: R007
+        dto = get_preferences_presenter()().present(
+            request.user.id, _query_text(request, "scope_key"),
+        )
+        return StapelResponse(self.get_response_serializer_class()(dto))
+
+    @extend_schema(
+        operation_id="update_notification_preferences",
+        summary="Change notification preferences",
+        description=(
+            "Set switches (`enabled: null` returns a switch to its default — "
+            "or, with `scope_key`, to the caller's general answer) and/or the "
+            "quiet-hours window. All-or-nothing: one invalid switch changes "
+            "nothing. A mandatory category cannot be switched. Answers the "
+            "preferences as they now are."
+        ),
+        request=PreferencesUpdateRequestSerializer,
+        responses={
+            200: PreferencesResponseSerializer,
+            400: StapelErrorSerializer,
+            403: StapelErrorSerializer,
+        },
+    )
+    @raises(
+        ERR_400_UNKNOWN_CATEGORY,
+        ERR_400_CATEGORY_MANDATORY,
+        ERR_400_UNKNOWN_CATEGORY_CHANNEL,
+        ERR_400_INVALID_QUIET_HOURS,
+        ERR_400_INVALID_TIMEZONE,
+    )
+    def patch(self, request):  # noqa: R007
+        from . import categories as cats
+        from .models import CategoryPreference, QuietHours
+        from .quiet_hours import valid_timezone
+
+        serializer = self.get_request_serializer_class()(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        scope_key = (data.scope_key or "")[:255]
+        me = request.user.id
+
+        declared = cats.categories()
+        for switch in data.switches or []:
+            if switch.category not in declared:
+                return StapelErrorResponse(
+                    400, ERR_400_UNKNOWN_CATEGORY, params={"category": switch.category},
+                )
+            if cats.is_mandatory(switch.category):
+                return StapelErrorResponse(
+                    400, ERR_400_CATEGORY_MANDATORY, params={"category": switch.category},
+                )
+            if switch.channel not in cats.category_channels(switch.category):
+                return StapelErrorResponse(
+                    400, ERR_400_UNKNOWN_CATEGORY_CHANNEL,
+                    params={"category": switch.category, "channel": switch.channel},
+                )
+        quiet = data.quiet_hours
+        if quiet is not None:
+            start, end = _hhmm(quiet.start), _hhmm(quiet.end)
+            if start is None or end is None:
+                return StapelErrorResponse(400, ERR_400_INVALID_QUIET_HOURS)
+            if quiet.timezone and not valid_timezone(quiet.timezone):
+                return StapelErrorResponse(
+                    400, ERR_400_INVALID_TIMEZONE, params={"timezone": quiet.timezone},
+                )
+
+        with transaction.atomic():
+            for switch in data.switches or []:
+                where = dict(
+                    user_id=me, scope_key=scope_key,
+                    category=switch.category, channel=switch.channel,
+                )
+                if switch.enabled is None:
+                    CategoryPreference.objects.filter(**where).delete()
+                else:
+                    CategoryPreference.objects.update_or_create(
+                        **where, defaults={"enabled": bool(switch.enabled)},
+                    )
+            if quiet is not None:
+                QuietHours.objects.update_or_create(
+                    user_id=me,
+                    defaults={
+                        "enabled": bool(quiet.enabled),
+                        "start": start,
+                        "end": end,
+                        "timezone": quiet.timezone or "",
+                    },
+                )
+        dto = get_preferences_presenter()().present(me, scope_key or None)
+        return StapelResponse(self.get_response_serializer_class()(dto))

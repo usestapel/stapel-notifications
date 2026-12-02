@@ -103,6 +103,9 @@ def _process(process_notification, notification_type: str, payload: dict, event)
         event_id=event.event_id,
         content_html=payload.get("content_html"),
         content_text=payload.get("content_text"),
+        # The inbox row's idempotency key (inbox.idempotency_key): only when
+        # the caller set one, so a call shape without it is unchanged.
+        **({"dedup_key": payload["dedup_key"]} if payload.get("dedup_key") else {}),
     )
 
 

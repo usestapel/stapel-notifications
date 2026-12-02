@@ -353,6 +353,10 @@ def test_every_user_column_in_this_module_has_an_answer():
         "UserNotificationSettings.user_id",
         "UserContact.user_id",
         "ParkedDispatch.user_id",
+        "InboxItem.user_id",
+        "DeferredDelivery.user_id",
+        "CategoryPreference.user_id",
+        "QuietHours.user_id",
     }
     found = {
         f"{model.__name__}.{field.name}"

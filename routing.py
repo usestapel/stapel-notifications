@@ -254,6 +254,21 @@ NOTIFICATION_ROUTING = {
     "workspace.invitation.declined": {"channels": ["email"], "group": "system",
                                       "transactional": True},
 
+    # An invitation anchored on a PHONE NUMBER: the SMS carrying the link,
+    # first send and every resend (stapel-workspaces >= 0.41). Addressed by
+    # the raw number (``phone=``), with a ``user_id`` only when an account
+    # has verified that number. ``destination_limits`` is the abuse guard
+    # per number (rate_limits.py); the link is never journalled or logged
+    # (telemetry.py redacts it, the mock provider logs the redacted body).
+    "workspace.invitation.phone": {"channels": ["sms"], "group": "system",
+                                   "transactional": True,
+                                   "destination_limits": [[3, 3600], [10, 86400]]},
+    # The quiet-hours digest (deferred.py): one push for several held while
+    # the window was open. Never inboxed (each item already is) and never
+    # held itself.
+    "notifications.digest": {"channels": ["push"], "group": "system",
+                             "inbox": False, "quiet_hours": False},
+
     # Org-provisioned account (org creates a login/password user directly) —
     # auth-class notification: mandatory, no unsubscribe, same as the other
     # account-credential mails above.
@@ -332,6 +347,11 @@ def get_routing(notification_type: str) -> dict | None:
     if notification_type in overrides:
         return overrides[notification_type]
     return NOTIFICATION_ROUTING.get(notification_type)
+
+
+def _effective_types() -> dict:
+    """Every registered type with its EFFECTIVE routing entry."""
+    return {**NOTIFICATION_ROUTING, **(notifications_settings.TYPES or {})}
 
 
 def registered_types() -> list[str]:

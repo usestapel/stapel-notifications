@@ -711,3 +711,133 @@ def check_dedup_cache(app_configs, **kwargs):
             id="stapel_notifications.W007",
         )
     ]
+
+
+#: Keys a CATEGORIES entry may carry. A misspelt key ("mandatroy") would
+#: otherwise be silently ignored — and that one decides whether a recipient
+#: can switch a category off.
+_CATEGORY_KEYS = frozenset({
+    "title_key", "description_key", "default_channels", "mandatory",
+    "critical_overrides_mute",
+})
+
+
+@checks.register(checks.Tags.compatibility)
+def check_categories(app_configs, **kwargs):
+    """E009/E010/E011: categories, the types that name them, priorities.
+
+    E009 — a type names a category nobody declared: its inbox rows carry a
+    category no preferences screen lists, and no recipient can switch it.
+    E010 — a CATEGORIES entry that is malformed: not a dict, an unknown key,
+    ``default_channels`` naming a channel nothing registers.
+    E011 — a type's ``priority`` / ``max_priority`` outside
+    ``normal | important | critical``, or a ceiling below the priority.
+    """
+    from .categories import PRIORITIES, categories, priority_rank
+    from .channels.registry import registered_channels
+    from .routing import _effective_types as effective_types
+
+    errors = []
+    try:
+        declared = categories()
+    except Exception as exc:  # pragma: no cover - settings shape
+        return [checks.Error(str(exc), id="stapel_notifications.E010")]
+    channels = set(registered_channels())
+    for key, entry in declared.items():
+        where = f"STAPEL_NOTIFICATIONS['CATEGORIES'][{key!r}]"
+        if not isinstance(entry, dict):
+            errors.append(checks.Error(
+                f"{where} must be a dict, got {type(entry).__name__}.",
+                id="stapel_notifications.E010",
+            ))
+            continue
+        unknown = sorted(set(entry) - _CATEGORY_KEYS)
+        if unknown:
+            errors.append(checks.Error(
+                f"{where} has unknown key(s) {unknown}.",
+                hint=f"Allowed: {sorted(_CATEGORY_KEYS)}.",
+                id="stapel_notifications.E010",
+            ))
+        defaults = entry.get("default_channels")
+        if defaults is not None:
+            if not isinstance(defaults, (list, tuple)):
+                errors.append(checks.Error(
+                    f"{where}['default_channels'] must be a list of channel names.",
+                    id="stapel_notifications.E010",
+                ))
+            else:
+                stray = sorted(set(defaults) - channels)
+                if stray:
+                    errors.append(checks.Error(
+                        f"{where}['default_channels'] names {stray}, which no "
+                        f"channel registry entry delivers ({sorted(channels)}).",
+                        id="stapel_notifications.E010",
+                    ))
+    for notification_type, routing in sorted(effective_types().items()):
+        routing = routing or {}
+        category = routing.get("category")
+        if category and category not in declared:
+            errors.append(checks.Error(
+                f"STAPEL_NOTIFICATIONS['TYPES'][{notification_type!r}] names "
+                f"category {category!r}, which STAPEL_NOTIFICATIONS['CATEGORIES'] "
+                "does not declare.",
+                hint="Declare it (title_key, default_channels, mandatory) or "
+                     "remove the category from the type.",
+                id="stapel_notifications.E009",
+            ))
+        for field in ("priority", "max_priority"):
+            value = routing.get(field)
+            if value is not None and value not in PRIORITIES:
+                errors.append(checks.Error(
+                    f"STAPEL_NOTIFICATIONS['TYPES'][{notification_type!r}]"
+                    f"[{field!r}]={value!r} is not one of {list(PRIORITIES)}.",
+                    id="stapel_notifications.E011",
+                ))
+        if (
+            routing.get("priority") in PRIORITIES
+            and routing.get("max_priority") in PRIORITIES
+            and priority_rank(routing["max_priority"]) < priority_rank(routing["priority"])
+        ):
+            errors.append(checks.Error(
+                f"STAPEL_NOTIFICATIONS['TYPES'][{notification_type!r}] has a "
+                "max_priority below its own priority.",
+                id="stapel_notifications.E011",
+            ))
+    return errors
+
+
+@checks.register(checks.Tags.compatibility)
+def check_quiet_hours_settings(app_configs, **kwargs):
+    """W008: a quiet-hours setting that cannot mean what it says."""
+    from .conf import notifications_settings
+    from .quiet_hours import valid_timezone
+
+    warnings = []
+    mode = notifications_settings.QUIET_HOURS_RELEASE
+    if mode not in ("digest", "each"):
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']={mode!r} is neither "
+            "'digest' nor 'each'; held pushes are released as 'digest'.",
+            id="stapel_notifications.W008",
+        ))
+    zone = notifications_settings.QUIET_HOURS_DEFAULT_TIMEZONE
+    if zone and not valid_timezone(zone):
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['QUIET_HOURS_DEFAULT_TIMEZONE']={zone!r} is "
+            "not an IANA time zone; settings.TIME_ZONE is used instead.",
+            id="stapel_notifications.W008",
+        ))
+    resolver = notifications_settings.TIMEZONE_RESOLVER
+    if resolver and not callable(resolver):
+        from django.utils.module_loading import import_string
+
+        try:
+            import_string(str(resolver))
+        except ImportError as exc:
+            warnings.append(checks.Warning(
+                f"STAPEL_NOTIFICATIONS['TIMEZONE_RESOLVER']={resolver!r} cannot "
+                f"be imported ({exc}); quiet hours use the zone saved with the "
+                "window.",
+                id="stapel_notifications.W008",
+            ))
+    return warnings

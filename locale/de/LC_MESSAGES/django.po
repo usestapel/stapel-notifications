@@ -1064,3 +1064,15 @@ msgstr "Bestellung erstattet"
 #: notification.orders.refunded.push_body
 msgid "Order {order_number}: {total} {currency} refunded."
 msgstr "Bestellung {order_number}: {total} {currency} erstattet."
+
+#: notification.workspace.invitation.phone.sms
+msgid "You are invited to join {workspace_name}: {accept_url}"
+msgstr "Sie sind eingeladen, {workspace_name} beizutreten: {accept_url}"
+
+#: notification.notifications.digest.push_title
+msgid "You have new notifications"
+msgstr "Sie haben neue Benachrichtigungen"
+
+#: notification.notifications.digest.push_body
+msgid "New notifications: {count}"
+msgstr "Neue Benachrichtigungen: {count}"

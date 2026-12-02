@@ -35,6 +35,9 @@ from .models import (
     NotificationDelivery,
     NotificationLog,
     DevicePushToken,
+    CategoryPreference,
+    QuietHours,
+    InboxItem,
 )
 
 
@@ -120,3 +123,31 @@ class DevicePushTokenAdmin(_PersonalDataStapelAdmin):
     list_filter = ['platform', 'is_active']
     search_fields = ['user_id']
     readonly_fields = ['created_at', 'updated_at']
+
+
+@admin.register(CategoryPreference)
+class CategoryPreferenceAdmin(admin.ModelAdmin):
+    list_display = ['user_id', 'scope_key', 'category', 'channel', 'enabled', 'updated_at']
+    list_filter = ['category', 'channel', 'enabled']
+    search_fields = ['user_id']
+    readonly_fields = ['updated_at']
+
+
+@admin.register(QuietHours)
+class QuietHoursAdmin(admin.ModelAdmin):
+    list_display = ['user_id', 'enabled', 'start', 'end', 'timezone', 'updated_at']
+    list_filter = ['enabled']
+    search_fields = ['user_id']
+    readonly_fields = ['updated_at']
+
+
+@admin.register(InboxItem)
+class InboxItemAdmin(_PersonalDataStapelAdmin):
+    # The copy and the link are what was said to the person; the row's
+    # type, category, state and timestamps answer "did it reach the inbox".
+    PERSONAL_FIELDS = ('title', 'body', 'url', 'data')
+    list_display = ['id', 'user_id', 'notification_type', 'category', 'priority', 'created_at', 'read_at']
+    list_filter = ['category', 'priority', 'notification_type']
+    search_fields = ['user_id', 'notification_type']
+    readonly_fields = ['id', 'created_at']
+    ordering = ['-created_at']

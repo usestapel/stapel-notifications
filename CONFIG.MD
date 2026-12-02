@@ -109,6 +109,22 @@ without touching a template.
 | RETRY_ON_CONTACT | list[str] | env | notification types (prefix match) whose dispatch is PARKED when it finds no address for the recipient, so `manage.py notifications_reconcile_contacts --resend-skipped` can send it once the contact mirror catches up. A parked row holds the caller's raw template variables — the only thing a letter can be rendered from later — so the set is narrow, and `checks.E008` refuses a boot whose list matches a security-class type (a passcode has expired long before an address arrives). `[]` switches the mechanism off and "skipped" goes back to being final. | no | [recordings.ready, billing.payment_] |
 | RETRY_ON_CONTACT_WINDOW_HOURS | int | env | how long a parked dispatch stays worth sending. Older rows are deleted unsent and counted. A receipt that arrives three days late is a receipt; three weeks late it is an artefact of an outage the recipient cannot place. | no | 72 |
 
+### Categories, priorities, quiet hours, inbox (0.32.0)
+
+All off until set: a host that sets none of these behaves as 0.31 did.
+
+| Key | Type | Source | Purpose | Required | Default |
+|-----|------|--------|---------|----------|---------|
+| CATEGORIES | dict | settings | user-facing categories: `{key: {title_key, description_key?, default_channels?, mandatory?, critical_overrides_mute?}}`. A type joins one with `"category"` in `TYPES`; `checks.E009`–`E011` refuse an undeclared category, an unknown key or a bad priority. | no | {} |
+| QUIET_HOURS_CHANNELS | list[str] | settings | channels quiet hours hold; e-mail and telegram are never held unless listed. | no | [push, sms] |
+| QUIET_HOURS_DEFAULT_TIMEZONE | str | env | zone for a window saved without one (then `settings.TIME_ZONE`, then UTC). | no | "" |
+| QUIET_HOURS_RELEASE | str | env | `digest` — several held pushes to one person go out as one `notifications.digest`; `each` — every held push replays. | no | digest |
+| QUIET_HOURS_RELEASE_SPREAD | int | env | seconds over which releases are spread, deterministically per person, so a window's end is not one burst. | no | 900 |
+| CRITICAL_BYPASSES_QUIET_HOURS | bool | env | a `critical` delivery ignores quiet hours. | no | true |
+| TIMEZONE_RESOLVER | callable \| dotted path | settings | `(user_id) -> IANA zone \| None`, asked before the zone saved with the window — for a host whose profile owns the zone. Never env. | no | None |
+| INBOX_RETENTION_DAYS | int | env | `manage.py prune_notification_inbox` default; 0 keeps everything. | no | 0 |
+| INBOX_URL | str | env | deep link a quiet-hours digest push opens. | no | "" |
+
 ### Bus consumer groups
 
 Read with `os.getenv` inside the consumer commands rather than through the

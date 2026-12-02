@@ -392,6 +392,11 @@ NOTIFICATION_KEYS: dict[str, str] = {
     "notification.billing.subscription_ending.period": "You keep full access until {period_end}.",
     "notification.billing.subscription_ending.cta": "Keep my subscription",
     "notification.billing.subscription_ending.note": "If you changed your mind, use the button above before the date shown and nothing will be interrupted.",
+    # ── Phone invitation (SMS) ──────────────────────────────────
+    "notification.workspace.invitation.phone.sms": "You are invited to join {workspace_name}: {accept_url}",
+    # ── Quiet-hours digest (push) ───────────────────────────────
+    "notification.notifications.digest.push_title": "You have new notifications",
+    "notification.notifications.digest.push_body": "New notifications: {count}",
     # ── Footer / Shared ─────────────────────────────────────────
     "notification.footer.legal": "\u00a9 {company_year} {company_name}",
     "notification.footer.address": "{company_address}",

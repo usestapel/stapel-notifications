@@ -304,6 +304,40 @@ DEFAULTS = {
     # Parked rows older than this are deleted unsent by the reconcile
     # command, and counted so the deletion is visible rather than silent.
     "RETRY_ON_CONTACT_WINDOW_HOURS": 72,
+    # ── Categories, priorities, quiet hours, inbox (0.32.0) ──────────────
+    # A host that sets none of these behaves exactly as 0.31: no type has a
+    # category, so no inbox row is written, no category switch is read, and
+    # nobody has a quiet-hours row to defer by. See categories.py.
+    #
+    # {"<key>": {"title_key": str, "description_key": str,
+    #            "default_channels": [..], "mandatory": bool,
+    #            "critical_overrides_mute": bool}} — declaration order is
+    # the order the preferences screen lists them in.
+    "CATEGORIES": {},
+    # Channels quiet hours hold back. Email is silent by nature and is not
+    # deferred unless listed here.
+    "QUIET_HOURS_CHANNELS": ["push", "sms"],
+    # IANA zone for a window saved without one when no resolver answers.
+    # Empty: settings.TIME_ZONE.
+    "QUIET_HOURS_DEFAULT_TIMEZONE": "",
+    # What a recipient gets when their window ends with several pushes held:
+    # "digest" (one push naming the count; every item is in the inbox) or
+    # "each" (every held push, in order).
+    "QUIET_HOURS_RELEASE": "digest",
+    # Seconds over which releases are spread after the window ends, per
+    # recipient and deterministic — 08:00 is not one burst for everybody.
+    "QUIET_HOURS_RELEASE_SPREAD": 900,
+    # Critical priority is delivered during quiet hours. False holds it too.
+    "CRITICAL_BYPASSES_QUIET_HOURS": True,
+    # Dotted path or callable (user_id) -> IANA zone | None: where a host
+    # keeps the person's time zone, if it keeps one. Asked before the zone
+    # saved with the window, so there is one source when there is one.
+    "TIMEZONE_RESOLVER": None,
+    # Inbox rows older than this many days are removed by
+    # `manage.py prune_notification_inbox`. 0 keeps them.
+    "INBOX_RETENTION_DAYS": 0,
+    # Deep link a digest push opens (the app's inbox screen). Empty: none.
+    "INBOX_URL": "",
 }
 
 notifications_settings = NotificationsAppSettings(
@@ -314,6 +348,8 @@ notifications_settings = NotificationsAppSettings(
     # this package ships may be: see PROVIDER_ENV_ENUM above.
     import_strings=PROVIDER_SETTINGS,
     env_enum=PROVIDER_ENV_ENUM,
+    # Names code the process runs; resolved by categories.timezone_resolver.
+    no_env=("TIMEZONE_RESOLVER",),
 )
 
 __all__ = [

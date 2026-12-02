@@ -7,7 +7,11 @@ import pytest
 
 from stapel_notifications.gdpr import NotificationsGDPRProvider
 from stapel_notifications.models import (
+    CategoryPreference,
+    DeferredDelivery,
     DevicePushToken,
+    InboxItem,
+    QuietHours,
     NotificationLog,
     TranslationCache,
     UserContact,
@@ -52,7 +56,8 @@ class TestGDPRExport:
         data = NotificationsGDPRProvider().export(uuid.uuid4())
         assert data == {
             "contact": {}, "settings": {}, "devices": [], "log": [],
-            "parked": [],
+            "parked": [], "inbox": [], "category_preferences": [],
+            "quiet_hours": {}, "deferred": [],
         }
 
 
@@ -114,8 +119,13 @@ def test_admin_registers_all_models():
         TranslationCache,
         NotificationLog,
         DevicePushToken,
+        CategoryPreference,
+        QuietHours,
+        InboxItem,
     ):
         assert model in admin.site._registry
+    # Carries raw request variables; kept out of the admin like ParkedDispatch.
+    assert DeferredDelivery not in admin.site._registry
 
 
 @pytest.mark.django_db

@@ -1,0 +1,12 @@
+{
+  "entries": [
+    {
+      "kind": "api_change",
+      "version": "0.32.0",
+      "from": "0.31.1",
+      "detail": "GET feed/: next_anchor and prev_anchor are declared as an opaque string. The narrowing came with stapel-core 0.99.8 (opaque, tie-safe anchors); the wire was always a string for this datetime-ordered feed, only the schema's former string|integer union narrowed. Served in place on v1, no v2.",
+      "codemod": null,
+      "manual": "Regenerate the client from docs/schema.json; treat the anchors as opaque strings and pass them back as `anchor` unchanged."
+    }
+  ]
+}

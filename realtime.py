@@ -61,6 +61,14 @@ SIGNAL_NEW = "notification.new"
 #: a second screen corrects its badge without a refetch.
 SIGNAL_READ = "notification.read"
 
+#: An inbox row was written (payload: ``inbox.item_payload``, field-for-field
+#: an item of ``GET inbox/``). Separate from ``notification.new``, which keeps
+#: meaning "a push feed row" for clients written against it.
+SIGNAL_INBOX_NEW = "inbox.new"
+
+#: Inbox rows were marked read — same payload shape as ``notification.read``.
+SIGNAL_INBOX_READ = "inbox.read"
+
 
 def user_stream(user_id) -> str:
     """``notifications:user:<id>`` — one recipient's ephemeral feed stream."""

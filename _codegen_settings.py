@@ -34,6 +34,24 @@ def _strict_templates(templates: list[dict]) -> list[dict]:
     return strict_template_variables(templates)
 
 
+def _databases() -> dict:
+    """SQLite in memory; PostgreSQL from the libpq ``PG*`` variables when
+    ``STAPEL_NOTIFICATIONS_TEST_DATABASE=postgres`` (the ``postgres``-marked
+    concurrency tests; CI job ``postgres``)."""
+    import os
+
+    if os.environ.get("STAPEL_NOTIFICATIONS_TEST_DATABASE") == "postgres":  # noqa: CFG001 — test harness
+        return {"default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ.get("PGDATABASE", "notifications"),  # noqa: CFG001 — test-harness database, not a module knob
+            "USER": os.environ.get("PGUSER", "postgres"),  # noqa: CFG001 — test-harness database, not a module knob
+            "PASSWORD": os.environ.get("PGPASSWORD", ""),  # noqa: CFG001 — test-harness database, not a module knob
+            "HOST": os.environ.get("PGHOST", "localhost"),  # noqa: CFG001 — test-harness database, not a module knob
+            "PORT": os.environ.get("PGPORT", "5432"),  # noqa: CFG001 — test-harness database, not a module knob
+        }}
+    return {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
+
+
 def settings_kwargs(
     *,
     root_urlconf: str = "stapel_notifications.urls_v1",
@@ -147,12 +165,7 @@ def settings_kwargs(
             *realtime_apps,
         ],
         AUTH_USER_MODEL="users.User",
-        DATABASES={
-            "default": {
-                "ENGINE": "django.db.backends.sqlite3",
-                "NAME": ":memory:",
-            }
-        },
+        DATABASES=_databases(),
         DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
         USE_TZ=True,
         ROOT_URLCONF=root_urlconf,
@@ -187,12 +200,17 @@ def settings_kwargs(
         },
         **realtime_settings_kwargs,
         # Skip migrations — create tables directly from models
-        MIGRATION_MODULES={
-            "users": None,
-            "notifications": None,
-            "translate": None,
-            "stapel_taskstore": None,
-        },
+        # Synced tables on SQLite (fast). PostgreSQL runs the migrations, so
+        # the concurrency job is also the migrations' PostgreSQL run.
+        MIGRATION_MODULES=(
+            {} if _databases()["default"]["ENGINE"].endswith("postgresql")
+            else {
+                "users": None,
+                "notifications": None,
+                "translate": None,
+                "stapel_taskstore": None,
+            }
+        ),
     )
     if rest_framework is not None:
         kwargs["REST_FRAMEWORK"] = rest_framework

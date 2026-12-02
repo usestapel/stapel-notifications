@@ -1,6 +1,6 @@
 # Errors — Русский
 
-`49` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.ru.json`.
+`54` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.ru.json`.
 
 | Код | Статус | Параметры | Действие | Текст |
 |---|---|---|---|---|
@@ -23,8 +23,13 @@
 | `error.400.invalid_ad_id` | 400 | — | `fix_input` | Недопустимый идентификатор объявления |
 | `error.400.invalid_device_id` | 400 | — | `fix_input` | device_id должен быть непрозрачным случайным значением длиной от 16 до 255 символов (буквы, цифры и - . _ ~ : + / =), созданным один раз на установку. |
 | `error.400.invalid_platform` | 400 | — | `fix_input` | Платформа должна быть одной из: ios, android, web. |
+| `error.400.invalid_quiet_hours` | 400 | — | `fix_input` | Для тихих часов нужны время начала и окончания в формате ЧЧ:ММ. |
+| `error.400.invalid_timezone` | 400 | `timezone` | `fix_input` | Неизвестный часовой пояс: {timezone}. |
+| `error.400.notification_category_mandatory` | 400 | `category` | `fix_input` | Уведомления категории {category} нельзя отключить. |
 | `error.400.read_target_required` | 400 | — | `fix_input` | Укажите ровно одно: непустой список «ids» или «all»: true. |
 | `error.400.too_many_ids` | 400 | `requested`, `limit` | `fix_input` | Слишком много идентификаторов: запрошено {requested}, максимум {limit} за один запрос |
+| `error.400.unknown_category_channel` | 400 | `category`, `channel` | `fix_input` | Категория {category} не доставляется по каналу {channel}. |
+| `error.400.unknown_notification_category` | 400 | `category` | `fix_input` | Неизвестная категория уведомлений: {category}. |
 | `error.400.validation_error` | 400 | — | `fix_input` | Ошибка валидации |
 | `error.400.verification_failed` | 400 | — | `verify` | Проверка не пройдена |
 | `error.400.verification_invalid_factor` | 400 | — | `verify` | Этот способ подтверждения недоступен |

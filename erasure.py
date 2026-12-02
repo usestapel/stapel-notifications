@@ -63,10 +63,14 @@ def erase_account(user_id) -> dict[str, int]:
     transaction.
     """
     from .models import (
+        CategoryPreference,
+        DeferredDelivery,
         DevicePushToken,
+        InboxItem,
         NotificationDelivery,
         NotificationLog,
         ParkedDispatch,
+        QuietHours,
         UserContact,
         UserNotificationSettings,
     )
@@ -92,6 +96,13 @@ def erase_account(user_id) -> dict[str, int]:
     # letter queued for an address that is being destroyed in the same
     # transaction.
     parked, _ = ParkedDispatch.objects.filter(user_id=user_id).delete()
+    # The inbox is the person's copy of what they were told — theirs, not an
+    # audit trail of ours (the journal below is that), so it goes. Held
+    # deliveries carry raw variables and would reach the person again.
+    inbox, _ = InboxItem.objects.filter(user_id=user_id).delete()
+    deferred, _ = DeferredDelivery.objects.filter(user_id=user_id).delete()
+    switches, _ = CategoryPreference.objects.filter(user_id=user_id).delete()
+    quiet, _ = QuietHours.objects.filter(user_id=user_id).delete()
     contacts, _ = UserContact.objects.filter(user_id=user_id).delete()
     tokens, _ = DevicePushToken.objects.filter(user_id=user_id).delete()
     settings, _ = UserNotificationSettings.objects.filter(user_id=user_id).delete()
@@ -103,6 +114,10 @@ def erase_account(user_id) -> dict[str, int]:
         "settings": int(settings),
         "delivery_claims": int(deliveries),
         "parked_dispatches": int(parked),
+        "inbox_items": int(inbox),
+        "deferred_deliveries": int(deferred),
+        "category_preferences": int(switches),
+        "quiet_hours": int(quiet),
         "log_rows_anonymized": int(logs),
     }
 
