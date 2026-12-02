@@ -878,14 +878,18 @@ between categories needs no data migration.
 **Request metadata** rides in reserved `variables` keys, because core's
 `notification.requested` payload is closed: `priority`, `scope_key`,
 `object_type`, `object_id`; the deep link is `push_url` or the type's `link`;
-`dedup_key` (or `event_id`) is the inbox idempotency key.
+the bus `event_id` is the inbox idempotency key — the same identity as the
+delivery claim, so a redelivered event lands on its row and a request the
+intake's `dedup_key` window lets through is a new row (`dedup_key` is the key
+only for a call without an event id). Security-class types (`auth` group or
+`"security": True`) never write an inbox row, whatever their category.
 
 **The decision, per channel:**
 
 | Step | Outcome when it stops the channel | Inbox |
 |---|---|---|
 | inbox row (inbox-enabled type, known user) | — (written first, once per key) | written |
-| group preference (`UserNotificationSettings`) | `skipped` / `preference_off` | kept |
+| group preference (`UserNotificationSettings`; not asked for a mandatory category) | `skipped` / `preference_off` | kept |
 | category switch: scope row → general row → `default_channels`; mandatory always on; `critical` overrides a mute only with `critical_overrides_mute` | `skipped` / `category_muted` | kept |
 | quiet hours (`QUIET_HOURS_CHANNELS`; never auth/security types; `critical` bypasses unless `CRITICAL_BYPASSES_QUIET_HOURS=False`) | `deferred` / `quiet_hours` | kept |
 | `destination_limits` | `skipped` / `rate_limited` | kept |
@@ -905,13 +909,16 @@ computed in local wall time and normalised through UTC, so DST nights are an
 hour shorter or longer, not wrong. A held delivery is a `DeferredDelivery`
 (unique per person, channel and request key), released by
 `manage.py release_deferred_notifications` (run it every minute):
-compare-and-set claim, still-in-window rows rescheduled, several pushes →
-one digest, a failure retried until 24 h past due and then dropped (the inbox
+compare-and-set claim, still-in-window rows rescheduled, the recipient's
+switches asked again (switched off while held → dropped, `muted`), several
+pushes of inbox items → one digest (a held push of a type without an inbox
+row is released as itself), a failure kept claimed and retried once the claim
+is `DELIVERY_CLAIM_TTL` old, until 24 h past due and then dropped (the inbox
 already has it).
 
 **Inbox.** `InboxItem` (title/body scrubbed like the journal) with unread
 counts per category, `mark_read` by ids or all (narrowed by category/scope),
-`prune_notification_inbox` for retention. Signals on
+`prune_notification_inbox` for retention (deletes in batches of 1000). Signals on
 `notifications:user:<id>`: `inbox.new` (the item) and `inbox.read`
 (`{ids|all, unread_count}`). Push messages of inbox types carry `inbox_id`,
 `category` and `priority` in `data`, and the badge is the inbox unread count.

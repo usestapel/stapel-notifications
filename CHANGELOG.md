@@ -3,8 +3,9 @@
 ## [0.32.0] — Unreleased
 
 Minor. Migration `0015` (four new tables, one nullable-default column; safe
-on a populated 0.31 database). Requires stapel-core 0.99.8. A host that sets
-nothing new behaves as 0.31 did.
+on a populated 0.31 database). Runs on stapel-core >= 0.99.4 (the declared
+floor; the suite passes on 0.99.4 and 0.99.8); the contracts in `docs/` are
+emitted against 0.99.8. A host that sets nothing new behaves as 0.31 did.
 
 ### Added — categories and priorities
 
@@ -42,6 +43,19 @@ nothing new behaves as 0.31 did.
 
 ### Fixed
 
+- Before release, from an adversarial review of the above: the inbox row's
+  identity is the bus event (as the delivery claim's is) — a `dedup_key` the
+  intake's window let through again had landed on the first, possibly read,
+  row forever; a parked dispatch replayed wrote a second inbox row; an
+  `auth`/security type given a category or `inbox: True` stored its passcode
+  in the inbox; a mandatory category was silenced by the legacy group switch;
+  a held delivery ignored a mute set while it was held; a digest swallowed
+  pushes of types without an inbox row (and badged `0` on a host with no
+  inbox types); a failing held delivery was retried and journalled every
+  minute for a day (now after the claim TTL); one raising digest stopped the
+  whole run; the per-number budget was evaded by writing the number with
+  spaces, brackets or `00` (the SMS journal recipient and claim key are now
+  the canonical spelling); `prune_notification_inbox` deletes in batches.
 - The mock SMS provider logged the message body verbatim — an invitation
   link's token included. It now logs the length and the redacted body.
 
