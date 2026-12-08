@@ -1,0 +1,71 @@
+{
+ "journal": [
+  {
+   "body": "",
+   "channel": "email",
+   "data": {},
+   "device_count": null,
+   "error_message": "no email address for this recipient",
+   "language": "en-us",
+   "notification_type": "otp_code",
+   "reason": "no_address",
+   "recipient": "unknown",
+   "status": "skipped",
+   "title": "",
+   "user_id": null
+  },
+  {
+   "body": "Use the code below to verify your identity:",
+   "channel": "sms",
+   "data": {
+    "event_id": "<uuid>",
+    "language_source": "caller",
+    "notification_type": "otp_code"
+   },
+   "device_count": null,
+   "error_message": "",
+   "language": "en-us",
+   "notification_type": "otp_code",
+   "reason": "",
+   "recipient": "+4512345678",
+   "status": "sent",
+   "title": "Your verification code",
+   "user_id": null
+  }
+ ],
+ "logs": [
+  {
+   "level": "INFO",
+   "logger": "stapel_notifications.intake",
+   "message": "Processing notification: type=otp_code, event_id=<uuid>"
+  },
+  {
+   "level": "INFO",
+   "logger": "stapel_notifications.services",
+   "message": "Skipped otp_code/email: no email address for this recipient"
+  },
+  {
+   "level": "INFO",
+   "logger": "stapel_notifications.channels.sms",
+   "message": "[mock sms] to=+4***5678 chars=42 body='Your Acme code: 482913. Expires in 10 min.'"
+  }
+ ],
+ "payload": {
+  "email": null,
+  "language": "en-us",
+  "notification_type": "otp_code",
+  "phone": "+4512345678",
+  "telegram_chat_id": null,
+  "user_id": null,
+  "variables": {
+   "code": "482913",
+   "expiry_minutes": 10
+  }
+ },
+ "raised": null,
+ "settings": {
+  "COMPANY_NAME": "Acme",
+  "SMS_PROVIDER": "mock"
+ },
+ "wire": []
+}

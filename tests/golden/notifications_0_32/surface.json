@@ -1,0 +1,86 @@
+{
+ "defaults": {
+  "BRAND_BG": "#F5F5F6",
+  "BRAND_PRIMARY": "#00AEEF",
+  "BRAND_PRIMARY_DARK": "#2A90D9",
+  "BRAND_TEXT": "#1C1D20",
+  "CATEGORIES": {},
+  "CHANNELS": {},
+  "COMPANY_ADDRESS": "",
+  "COMPANY_NAME": "",
+  "COMPANY_URL": "",
+  "COMPANY_YEAR": "",
+  "CRITICAL_BYPASSES_QUIET_HOURS": true,
+  "DEDUP_DEFAULT_TTL": 86400,
+  "DELIVERY_CLAIM_TTL": 900,
+  "EMAIL_PROVIDER": "unconfigured",
+  "EMAIL_TEMPLATES": {},
+  "FRONTEND_URL": "",
+  "GATEWAYAPI_SENDER": "",
+  "GATEWAYAPI_TOKEN": "",
+  "GOOGLE_APPLICATION_CREDENTIALS": "",
+  "INBOX_RETENTION_DAYS": 0,
+  "INBOX_URL": "",
+  "LANGUAGES": [
+   "en"
+  ],
+  "LOGO_URL": "",
+  "MAILGUN_API_KEY": "",
+  "MAILGUN_DOMAIN": "",
+  "PUSH_PROVIDER": "fcm",
+  "QUIET_HOURS_CHANNELS": [
+   "push",
+   "sms"
+  ],
+  "QUIET_HOURS_DEFAULT_TIMEZONE": "",
+  "QUIET_HOURS_RELEASE": "digest",
+  "QUIET_HOURS_RELEASE_SPREAD": 900,
+  "RAW_CONTENT": "off",
+  "RESEND_API_KEY": "",
+  "RETRY_ON_CONTACT": [
+   "recordings.ready",
+   "billing.payment_"
+  ],
+  "RETRY_ON_CONTACT_WINDOW_HOURS": 72,
+  "SMS_PROVIDER": "unconfigured",
+  "SMTP_TIMEOUT": 15,
+  "TELEGRAM_PROVIDER": "unconfigured",
+  "TELEMETRY": {},
+  "TEXT": {},
+  "TIMEZONE_RESOLVER": null,
+  "TWILIO_ACCOUNT_SID": "",
+  "TWILIO_AUTH_TOKEN": "",
+  "TWILIO_PHONE_NUMBER": "",
+  "TYPES": {}
+ },
+ "provider_settings": [
+  "EMAIL_PROVIDER",
+  "SMS_PROVIDER",
+  "PUSH_PROVIDER",
+  "TELEGRAM_PROVIDER"
+ ],
+ "providers": {
+  "email": [
+   "mailgun",
+   "mock",
+   "resend",
+   "smtp",
+   "unconfigured"
+  ],
+  "push": [
+   "fcm",
+   "mock",
+   "unconfigured"
+  ],
+  "sms": {
+   "gatewayapi": "stapel_notifications.channels.sms._GatewayAPISMSProvider",
+   "mock": "stapel_notifications.channels.sms._MockSMSProvider",
+   "twilio": "stapel_notifications.channels.sms._TwilioSMSProvider",
+   "unconfigured": "stapel_notifications.channels.sms._UnconfiguredSMSProvider"
+  },
+  "telegram": [
+   "mock",
+   "unconfigured"
+  ]
+ }
+}

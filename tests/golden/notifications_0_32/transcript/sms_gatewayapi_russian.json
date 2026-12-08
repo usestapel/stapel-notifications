@@ -1,0 +1,94 @@
+{
+ "journal": [
+  {
+   "body": "",
+   "channel": "email",
+   "data": {},
+   "device_count": null,
+   "error_message": "no email address for this recipient",
+   "language": "ru",
+   "notification_type": "otp_code",
+   "reason": "no_address",
+   "recipient": "unknown",
+   "status": "skipped",
+   "title": "",
+   "user_id": null
+  },
+  {
+   "body": "Введите код ниже, чтобы подтвердить, что это вы:",
+   "channel": "sms",
+   "data": {
+    "event_id": "<uuid>",
+    "language_source": "caller",
+    "notification_type": "otp_code"
+   },
+   "device_count": null,
+   "error_message": "",
+   "language": "ru",
+   "notification_type": "otp_code",
+   "reason": "",
+   "recipient": "+79991230136",
+   "status": "sent",
+   "title": "Ваш код подтверждения",
+   "user_id": null
+  }
+ ],
+ "logs": [
+  {
+   "level": "INFO",
+   "logger": "stapel_notifications.intake",
+   "message": "Processing notification: type=otp_code, event_id=<uuid>"
+  },
+  {
+   "level": "INFO",
+   "logger": "stapel_notifications.services",
+   "message": "Skipped otp_code/email: no email address for this recipient"
+  },
+  {
+   "level": "INFO",
+   "logger": "stapel_notifications.channels.sms",
+   "message": "SMS sent to +7***0136 via GatewayAPI (ids=[7])"
+  }
+ ],
+ "payload": {
+  "email": null,
+  "language": "ru",
+  "notification_type": "otp_code",
+  "phone": "+79991230136",
+  "telegram_chat_id": null,
+  "user_id": null,
+  "variables": {
+   "code": "482913",
+   "expiry_minutes": 10
+  }
+ },
+ "raised": null,
+ "settings": {
+  "COMPANY_NAME": "Acme",
+  "GATEWAYAPI_SENDER": "Acme",
+  "GATEWAYAPI_TOKEN": "gw_tok",
+  "SMS_PROVIDER": "gatewayapi"
+ },
+ "wire": [
+  {
+   "kwargs": {
+    "headers": {
+     "Authorization": "Token gw_tok",
+     "Content-Type": "application/json"
+    },
+    "json": {
+     "message": "Код Acme: 482913. Действует 10 мин.",
+     "recipients": [
+      {
+       "msisdn": 79991230136
+      }
+     ],
+     "sender": "Acme"
+    },
+    "timeout": 15
+   },
+   "transport": "requests.post",
+   "url": "https://gatewayapi.com/rest/mtsms"
+  }
+ ]
+}

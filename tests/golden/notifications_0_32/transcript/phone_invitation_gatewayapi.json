@@ -1,0 +1,76 @@
+{
+ "journal": [
+  {
+   "body": "",
+   "channel": "sms",
+   "data": {
+    "event_id": "<uuid>",
+    "language_source": "caller",
+    "notification_type": "[redacted]"
+   },
+   "device_count": null,
+   "error_message": "",
+   "language": "en",
+   "notification_type": "workspace.invitation.phone",
+   "reason": "",
+   "recipient": "+4512345678",
+   "status": "sent",
+   "title": "",
+   "user_id": null
+  }
+ ],
+ "logs": [
+  {
+   "level": "INFO",
+   "logger": "stapel_notifications.intake",
+   "message": "Processing notification: type=workspace.invitation.phone, event_id=<uuid>"
+  },
+  {
+   "level": "INFO",
+   "logger": "stapel_notifications.channels.sms",
+   "message": "SMS sent to +4***5678 via GatewayAPI (ids=[7])"
+  }
+ ],
+ "payload": {
+  "email": null,
+  "language": "en",
+  "notification_type": "workspace.invitation.phone",
+  "phone": "+4512345678",
+  "telegram_chat_id": null,
+  "user_id": null,
+  "variables": {
+   "accept_url": "https://shop.example/i/abc",
+   "inviter_name": "Ann",
+   "workspace_name": "Nord"
+  }
+ },
+ "raised": null,
+ "settings": {
+  "COMPANY_NAME": "Acme",
+  "GATEWAYAPI_SENDER": "Acme",
+  "GATEWAYAPI_TOKEN": "gw_tok",
+  "SMS_PROVIDER": "gatewayapi"
+ },
+ "wire": [
+  {
+   "kwargs": {
+    "headers": {
+     "Authorization": "Token gw_tok",
+     "Content-Type": "application/json"
+    },
+    "json": {
+     "message": "You are invited to join Nord: https://shop.example/i/abc",
+     "recipients": [
+      {
+       "msisdn": 4512345678
+      }
+     ],
+     "sender": "Acme"
+    },
+    "timeout": 15
+   },
+   "transport": "requests.post",
+   "url": "https://gatewayapi.com/rest/mtsms"
+  }
+ ]
+}
