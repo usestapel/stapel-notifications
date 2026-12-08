@@ -35,8 +35,11 @@ cannot give.
 """
 from __future__ import annotations
 
+import base64
 import logging
+import math
 import os
+import re
 from dataclasses import dataclass
 from typing import Optional, Protocol, runtime_checkable
 
@@ -71,10 +74,25 @@ TIMEOUT = "timeout"
 UNCONFIGURED = "unconfigured"
 RATE_LIMITED = "rate_limited"
 CODE_LENGTH_MISMATCH = "code_length_mismatch"
+#: ``unknown``: the first call under this idempotency key is still running.
+IN_PROGRESS = "in_progress"
+#: ``rejected``: this idempotency key was used with another channel, number
+#: or code. Nothing was sent for this call.
+IDEMPOTENCY_CONFLICT = "idempotency_conflict"
 REASONS = (
     INVALID_NUMBER, INSUFFICIENT_FUNDS, PROVIDER_ERROR, TIMEOUT,
-    UNCONFIGURED, RATE_LIMITED, CODE_LENGTH_MISMATCH,
+    UNCONFIGURED, RATE_LIMITED, CODE_LENGTH_MISMATCH, IN_PROGRESS,
+    IDEMPOTENCY_CONFLICT,
 )
+
+#: Seconds the SMS channel may spend on the wire: the ``gatewayapi`` class's
+#: own request timeout, which the facade does not change (0.32 bytes).
+SMS_WIRE_TIMEOUT = 15
+#: Margin a caller's function timeout needs above the provider's.
+FUNCTION_TIMEOUT_MARGIN = 5
+
+_E164 = re.compile(r"\A\+[1-9][0-9]{6,14}\Z")
+_DIGITS = re.compile(r"\A[0-9]{3,10}\Z")
 
 #: ``check_code`` result.
 CHECK_OK = "ok"
@@ -189,12 +207,20 @@ class PipelineSMSCodeProvider:
             RATE_LIMITED as JOURNAL_RATE_LIMITED,
             SENT,
         )
+        from .channels.sms import canonical_phone
+        from .models import NotificationDelivery
         from .services import process_notification
 
+        claims = NotificationDelivery.objects.filter(
+            event_id=request.idempotency_key, channel=CHANNEL_SMS)
+        if claims.exclude(recipient=canonical_phone(request.phone)).exists():
+            # The key already went to another number: the claim (keyed by
+            # recipient) would let this one through as a second SMS.
+            return CodeDelivery(status=REJECTED, reason=IDEMPOTENCY_CONFLICT)
         result = process_notification(
             notification_type=self.notification_type,
             user_id=None,
-            variables={"code": request.code, "expiry_minutes": request.ttl_seconds // 60},
+            variables={"code": request.code, "expiry_minutes": expiry_minutes(request.ttl_seconds)},
             phone=request.phone,
             language=request.language or None,
             event_id=request.idempotency_key,
@@ -203,8 +229,14 @@ class PipelineSMSCodeProvider:
         outcome = result.channels.get(CHANNEL_SMS)
         if outcome is None:
             return CodeDelivery(status=UNAVAILABLE, reason=UNCONFIGURED)
-        if outcome.status == SENT or outcome.reason == DUPLICATE:
+        if outcome.status == SENT:
             return CodeDelivery(status=ACCEPTED, code_length=len(request.code))
+        if outcome.reason == DUPLICATE:
+            # Somebody holds the claim. Only a confirmed send is "accepted";
+            # a claim still in flight may yet fail, so it is "unknown".
+            if claims.filter(state=NotificationDelivery.DELIVERED).exists():
+                return CodeDelivery(status=ACCEPTED, code_length=len(request.code))
+            return CodeDelivery(status=UNKNOWN, reason=IN_PROGRESS)
         if outcome.reason == NO_ADDRESS:
             return CodeDelivery(status=REJECTED, reason=INVALID_NUMBER)
         if outcome.reason == JOURNAL_RATE_LIMITED:
@@ -215,6 +247,14 @@ class PipelineSMSCodeProvider:
             status, reason = classify_failure(outcome.error)
             return CodeDelivery(status=status, reason=reason)
         return CodeDelivery(status=UNAVAILABLE, reason=PROVIDER_ERROR)
+
+
+def expiry_minutes(ttl_seconds: int) -> int:
+    """Minutes the SMS text announces: rounded up, never zero.
+
+    Equal to ``ttl // 60`` for whole minutes, which is what auth sends over
+    the bus, so the text of a 10-minute code is the 0.32 text."""
+    return max(1, math.ceil(int(ttl_seconds) / 60))
 
 
 def classify_failure(exc: Optional[BaseException]) -> tuple[str, str]:
@@ -258,17 +298,27 @@ def _checkpoint_key(channel: str, idempotency_key: str) -> str:
 
 
 def _answer(request: CodeRequest, mode: str, delivery: CodeDelivery) -> dict:
-    code = delivery.code if (mode == MODE_PROVIDER_CODE and delivery.status == ACCEPTED) else None
-    code_length = delivery.code_length
-    if code_length is None:
-        code_length = len(code) if code else request.code_length
+    """The wire answer: every field normalized, whatever the provider said."""
+    status = delivery.status if delivery.status in STATUSES else REJECTED
+    code = delivery.code if (mode == MODE_PROVIDER_CODE and status == ACCEPTED) else None
+    if code:
+        code_length = len(code)
+    elif isinstance(delivery.code_length, int) and delivery.code_length > 0:
+        code_length = delivery.code_length
+    else:
+        code_length = request.code_length
+    ref = delivery.provider_ref
+    ref = str(ref)[:255] if ref not in (None, "") else None
+    reason = None
+    if status != ACCEPTED:
+        reason = delivery.reason if delivery.reason in REASONS else PROVIDER_ERROR
     return {
-        "status": delivery.status,
-        "mode": mode,
+        "status": status,
+        "mode": mode if mode in MODES else MODE_CALLER,
         "code": code,
         "code_length": code_length,
-        "provider_ref": delivery.provider_ref,
-        "reason": None if delivery.status == ACCEPTED else (delivery.reason or PROVIDER_ERROR),
+        "provider_ref": ref,
+        "reason": reason,
     }
 
 
@@ -292,7 +342,9 @@ def _sanitize(mode: str, request: CodeRequest, delivery) -> CodeDelivery:
     if not isinstance(delivery, CodeDelivery) or delivery.status not in STATUSES:
         return CodeDelivery(status=REJECTED, reason=PROVIDER_ERROR)
     if delivery.status != ACCEPTED:
-        return delivery
+        reason = delivery.reason if delivery.reason in REASONS else PROVIDER_ERROR
+        return CodeDelivery(status=delivery.status, reason=reason,
+                            provider_ref=delivery.provider_ref)
     if mode == MODE_PROVIDER_CODE:
         code = delivery.code
         if not (isinstance(code, str) and code.isdigit() and len(code) == request.code_length):
@@ -323,40 +375,124 @@ def _journal(request: CodeRequest, mode: str, answer: dict) -> None:
         language=(request.language or "en")[:5],
         recipient=canonical_phone(request.phone) or "unknown",
         error_message="" if sent else f"{answer['status']}: {answer['reason']}",
-        data={
-            "notification_type": "otp_code",
-            "event_id": request.idempotency_key,
-            "mode": mode,
-            "provider_ref": answer["provider_ref"],
-        },
+        data={"notification_type": "otp_code", "event_id": request.idempotency_key},
+        library_facts={"mode": answer["mode"], "provider_ref": answer["provider_ref"]},
     )
+
+
+def _fingerprint(request: CodeRequest) -> str:
+    """What the idempotency key was first used for, keyed with SECRET_KEY so
+    the checkpoint does not reveal the code it binds."""
+    from django.utils.crypto import salted_hmac
+
+    material = "\x1f".join((request.channel, request.phone, request.code or "",
+                            str(request.code_length)))
+    return salted_hmac("stapel_notifications.code_delivery.binding", material,
+                       algorithm="sha256").hexdigest()
+
+
+def _cipher_key(checkpoint_key: str) -> bytes:
+    from django.utils.crypto import salted_hmac
+
+    return salted_hmac("stapel_notifications.code_delivery.seal", checkpoint_key,
+                       algorithm="sha256").digest()
+
+
+def _seal(checkpoint_key: str, code: str) -> str:
+    """AES-GCM under a key derived from SECRET_KEY and the checkpoint key."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    nonce = os.urandom(12)
+    sealed = AESGCM(_cipher_key(checkpoint_key)).encrypt(
+        nonce, code.encode(), checkpoint_key.encode())
+    return base64.urlsafe_b64encode(nonce + sealed).decode()
+
+
+def _unseal(checkpoint_key: str, token: str) -> Optional[str]:
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    try:
+        raw = base64.urlsafe_b64decode(token.encode())
+        return AESGCM(_cipher_key(checkpoint_key)).decrypt(
+            raw[:12], raw[12:], checkpoint_key.encode()).decode()
+    except (InvalidTag, ValueError, TypeError):
+        return None
+
+
+def _store(cache, key: str, fingerprint: str, answer: dict, ttl: int) -> None:
+    """The answer as kept for a retry: never the code in the clear."""
+    kept = {**answer, "code": None}
+    sealed = _seal(key, answer["code"]) if answer.get("code") else None
+    cache.set(key, {"state": "done", "binding": fingerprint, "answer": kept,
+                    "sealed_code": sealed}, ttl)
+
+
+def _replay(key: str, stored: dict) -> dict:
+    answer = dict(stored["answer"])
+    if stored.get("sealed_code"):
+        code = _unseal(key, stored["sealed_code"])
+        if code is None:
+            # SECRET_KEY rotated under the checkpoint: the code is gone, and
+            # an accepted answer without it would be unusable.
+            logger.error("code delivery checkpoint %s cannot be unsealed", key)
+            return {**answer, "status": UNKNOWN, "code": None, "reason": PROVIDER_ERROR}
+        answer["code"] = code
+    return answer
+
+
+def _refusal(request: CodeRequest, status: str, reason: str) -> dict:
+    return {"status": status, "mode": None, "code": None,
+            "code_length": request.code_length, "provider_ref": None, "reason": reason}
 
 
 def deliver_code(request: CodeRequest) -> dict:
     """Deliver one code; the answer of ``notifications.deliver_code``.
 
     The answer is checkpointed under ``(channel, idempotency_key)`` for the
-    code's lifetime: a repeated call — the caller's retry after a lost reply —
-    returns the first answer and makes no second call or SMS. A repeat that
-    arrives while the first is still running answers ``unknown``.
+    code's lifetime (``ttl_seconds``), bound to the channel, number and code
+    it was first used with: a repeated call — the caller's retry after a lost
+    reply — returns the first answer and makes no second call or SMS; the same
+    key with another number or code is refused (``idempotency_conflict``).
+    A repeat that arrives while the first is still running answers
+    ``unknown/in_progress``. A provider's code is kept sealed (AES-GCM, key
+    derived from SECRET_KEY), never in the clear.
     """
     from django.core.cache import cache
 
     key = _checkpoint_key(request.channel, request.idempotency_key)
-    ttl = max(int(request.ttl_seconds), 60)
-    if not cache.add(key, {"state": "pending"}, ttl):
+    ttl = max(int(request.ttl_seconds), 1)
+    fingerprint = _fingerprint(request)
+    if not cache.add(key, {"state": "pending", "binding": fingerprint}, ttl):
         stored = cache.get(key) or {}
+        if stored.get("binding") not in (None, fingerprint):
+            logger.warning("code delivery on %s: idempotency key reused for another request",
+                           request.channel)
+            return _refusal(request, REJECTED, IDEMPOTENCY_CONFLICT)
         if stored.get("state") == "done":
-            return dict(stored["answer"])
-        return {"status": UNKNOWN, "mode": None, "code": None,
-                "code_length": request.code_length, "provider_ref": None, "reason": TIMEOUT}
+            return _replay(key, stored)
+        return _refusal(request, UNKNOWN, IN_PROGRESS)
 
     try:
+        answer = _deliver_once(request)
+    except BaseException:
+        # Whatever escaped, the key must not stay "in progress" for the
+        # code's lifetime: the caller's retry would be turned away unheard.
+        cache.delete(key)
+        raise
+    _store(cache, key, fingerprint, answer, ttl)
+    return answer
+
+
+def _deliver_once(request: CodeRequest) -> dict:
+    try:
         provider = code_provider(request.channel)
-    except ImproperlyConfigured as exc:
-        logger.error("code delivery on %s is not configured: %s", request.channel, exc)
+    except Exception as exc:
+        logger.error("code delivery on %s is not configured: %s: %s",
+                     request.channel, type(exc).__name__, exc)
         answer = _answer(request, MODE_CALLER, CodeDelivery(status=UNAVAILABLE, reason=UNCONFIGURED))
-        cache.set(key, {"state": "done", "answer": answer}, ttl)
+        if request.channel != CHANNEL_SMS:
+            _journal(request, MODE_CALLER, answer)
         return answer
 
     mode = getattr(provider, "mode", MODE_CALLER)
@@ -379,7 +515,6 @@ def deliver_code(request: CodeRequest) -> dict:
     elif answer["reason"] == INSUFFICIENT_FUNDS:
         logger.error("code delivery on %s refused: the provider account is out of funds",
                      request.channel)
-    cache.set(key, {"state": "done", "answer": answer}, ttl)
     return answer
 
 
@@ -425,19 +560,67 @@ def report_code_outcome(channel: str, provider_ref: str, verified: bool) -> None
     return None
 
 
+class CodePayloadError(ValueError):
+    """A ``deliver_code`` payload the facade will not act on. Checked here as
+    well as by the comm schema, which a deployment may switch off."""
+
+
 def request_from_payload(payload: dict) -> CodeRequest:
     from .conf import notifications_settings
 
+    def need(cond, what):
+        if not cond:
+            raise CodePayloadError(f"notifications.deliver_code: {what}")
+
+    need(isinstance(payload, dict), "payload must be an object")
+    channel = payload.get("channel")
+    need(channel in CHANNELS, f"channel must be one of {list(CHANNELS)}")
+    phone = payload.get("phone")
+    need(isinstance(phone, str) and _E164.match(phone), "phone must be E.164")
+    code = payload.get("code")
+    need(code is None or (isinstance(code, str) and _DIGITS.match(code)),
+         "code must be 3-10 digits or null")
+    code_length = payload.get("code_length")
+    need(isinstance(code_length, int) and not isinstance(code_length, bool)
+         and 3 <= code_length <= 10, "code_length must be an integer 3-10")
+    ttl = payload.get("ttl_seconds")
+    need(isinstance(ttl, int) and not isinstance(ttl, bool) and 1 <= ttl <= 86400,
+         "ttl_seconds must be an integer 1-86400")
+    key = payload.get("idempotency_key")
+    need(isinstance(key, str) and 8 <= len(key) <= 128, "idempotency_key must be 8-128 characters")
+    language = payload.get("language") or ""
+    need(isinstance(language, str) and len(language) <= 16, "language must be a short string")
     return CodeRequest(
-        channel=payload["channel"],
-        phone=payload["phone"],
-        code=payload.get("code"),
-        code_length=int(payload["code_length"]),
-        ttl_seconds=int(payload["ttl_seconds"]),
-        language=payload.get("language") or "",
-        idempotency_key=payload["idempotency_key"],
+        channel=channel,
+        phone=phone,
+        code=code,
+        code_length=code_length,
+        ttl_seconds=ttl,
+        language=language,
+        idempotency_key=key,
         timeout_seconds=float(notifications_settings.CODE_DELIVERY_TIMEOUT),
     )
+
+
+def provider_timeout() -> float:
+    """The longest a provider call may take: the flash-call providers' bound
+    (``CODE_DELIVERY_TIMEOUT``) or the SMS classes' own (``SMS_WIRE_TIMEOUT``)."""
+    from .conf import notifications_settings
+
+    try:
+        flash = float(notifications_settings.CODE_DELIVERY_TIMEOUT)
+    except (TypeError, ValueError):
+        flash = 10.0
+    return max(flash, float(SMS_WIRE_TIMEOUT))
+
+
+def recommended_function_timeouts() -> dict:
+    """The ``STAPEL_COMM["FUNCTION_TIMEOUTS"]`` entry a caller needs.
+
+    The comm default (5 s) is shorter than a provider may legitimately take,
+    so a caller using it would time out on a code that was in fact sent —
+    and, if it then retries under a new key, send a second one."""
+    return {"notifications.": provider_timeout() + FUNCTION_TIMEOUT_MARGIN}
 
 
 __all__ = [
@@ -447,5 +630,7 @@ __all__ = [
     "CodeRequest", "CodeDelivery", "CodeDeliveryError", "CodeProvider",
     "PipelineSMSCodeProvider", "classify_failure", "code_provider",
     "deliver_code", "check_code", "report_code_outcome", "request_from_payload",
-    "secret_from_env", "mask_phone",
+    "secret_from_env", "mask_phone", "CodePayloadError", "expiry_minutes",
+    "provider_timeout", "recommended_function_timeouts",
+    "IN_PROGRESS", "IDEMPOTENCY_CONFLICT", "SMS_WIRE_TIMEOUT",
 ]

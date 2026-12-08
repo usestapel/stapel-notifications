@@ -871,11 +871,20 @@ def check_flash_call_provider_shape(app_configs, **kwargs):
         return []  # E003 reports it
     problems = []
     mode = getattr(cls, "mode", None)
+    subject = cls
+    if mode is None:
+        # Declared per instance (set in __init__): ask an instance. One that
+        # cannot be built here (a secret read at construction) is not judged.
+        try:
+            subject = cls()
+        except Exception:
+            return []
+        mode = getattr(subject, "mode", None)
     if mode not in MODES:
         problems.append(f"declares mode {mode!r}, not one of {list(MODES)}")
-    if not callable(getattr(cls, "deliver", None)):
+    if not callable(getattr(subject, "deliver", None)):
         problems.append("has no deliver(request)")
-    if mode == MODE_PROVIDER_VERIFY and not callable(getattr(cls, "check", None)):
+    if mode == MODE_PROVIDER_VERIFY and not callable(getattr(subject, "check", None)):
         problems.append("is provider_verify but has no check(provider_ref, code)")
     return [checks.Error(
         f"STAPEL_NOTIFICATIONS['{SETTING}']={notifications_settings.FLASH_CALL_PROVIDER!r} "
@@ -883,3 +892,33 @@ def check_flash_call_provider_shape(app_configs, **kwargs):
         hint="Implement stapel_notifications.code_delivery.CodeProvider.",
         id="stapel_notifications.E012",
     )] if problems else []
+
+
+@checks.register(checks.Tags.compatibility)
+def check_code_function_timeout(app_configs, **kwargs):
+    """W009 — this process would call the code facade with too short a timeout.
+
+    Over a wire (``FUNCTION_TRANSPORT`` other than ``inprocess``) a call to
+    ``notifications.deliver_code`` is bounded by the comm function timeout,
+    5 s by default, while a provider may take ``provider_timeout()``. A
+    caller that gives up first reports a code that was sent as lost.
+    In-process calls have no wire and are not checked.
+    """
+    from stapel_core.comm.config import comm_setting
+    from stapel_core.comm.functions import resolve_timeout
+
+    from .code_delivery import FUNCTION_TIMEOUT_MARGIN, provider_timeout, recommended_function_timeouts
+
+    if comm_setting("FUNCTION_TRANSPORT", "inprocess") == "inprocess":
+        return []
+    effective = resolve_timeout("notifications.deliver_code", None)
+    needed = provider_timeout() + FUNCTION_TIMEOUT_MARGIN
+    if effective >= needed:
+        return []
+    return [checks.Warning(
+        f"notifications.deliver_code is called with a {effective:g} s function timeout, "
+        f"but a code provider may take {provider_timeout():g} s: a caller that gives up "
+        "first reports a sent code as lost.",
+        hint=f"STAPEL_COMM['FUNCTION_TIMEOUTS'] = {recommended_function_timeouts()!r}",
+        id="stapel_notifications.W009",
+    )]

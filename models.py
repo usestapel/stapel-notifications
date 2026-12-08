@@ -181,12 +181,37 @@ class NotificationLog(models.Model):
         back in the feed, so they are only stripped of credential carriers,
         not filtered by key.
         """
-        from .telemetry import redact_text, scrub_data
+        from .telemetry import library_facts, redact_text, scrub_data
 
-        self.data = scrub_data(self.notification_type, self.data)
+        self.data = {**scrub_data(self.notification_type, self.data),
+                     **library_facts(self.library_facts)}
         self.title = redact_text(self.title)
         self.body = redact_text(self.body)
         super().save(*args, **kwargs)
+
+    @property
+    def library_facts(self) -> dict:
+        """Facts this library writes about the delivery itself (a provider's
+        delivery id), merged into ``data`` after the filter. Set through
+        ``NotificationLog(library_facts=...)``; a value placed in ``data``
+        directly is filtered like any other key."""
+        return getattr(self, "_library_facts", None) or {}
+
+    @library_facts.setter
+    def library_facts(self, value) -> None:
+        self._library_facts = dict(value or {})
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        # A row read back keeps the facts the library wrote when it saved
+        # it, so a later save() (contact_gap's replay) does not drop them.
+        from .telemetry import LIBRARY_FACT_KEYS
+
+        instance = super().from_db(db, field_names, values)
+        data = instance.__dict__.get("data")
+        if isinstance(data, dict):
+            instance._library_facts = {k: data[k] for k in LIBRARY_FACT_KEYS if k in data}
+        return instance
 
     class Meta:
         verbose_name = "Notification Log"

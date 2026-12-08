@@ -137,7 +137,10 @@ def _scrub(obj):
     if isinstance(obj, (list, tuple)):
         return [_scrub(v) for v in obj]
     if isinstance(obj, str):
-        return _UUID.sub("<uuid>", obj)
+        # This module's import path depends on how pytest was invoked
+        # (``tests.…`` in the repo, ``stapel_notifications.tests.…`` from
+        # site-packages); the transcript records it as a placeholder.
+        return _UUID.sub("<uuid>", obj.replace(f"{__name__}.", "<golden module>."))
     return obj
 
 

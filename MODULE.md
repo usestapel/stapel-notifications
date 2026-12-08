@@ -947,9 +947,15 @@ and who will check it calls:
 | `notifications.report_code_outcome` | `channel`, `provider_ref`, `verified` | `null`, best effort |
 
 `status`: `accepted`, `rejected` (confirmed refusal), `unavailable` (this
-deployment cannot deliver on the channel), `unknown` (a timeout: it may have
-left). `reason`: `invalid_number`, `insufficient_funds`, `provider_error`,
-`timeout`, `unconfigured`, `rate_limited`, `code_length_mismatch`.
+deployment cannot deliver on the channel), `unknown` (it may have left: a
+timeout, or the first call under the key still running). `reason`:
+`invalid_number`, `insufficient_funds`, `provider_error`, `timeout`,
+`unconfigured`, `rate_limited`, `code_length_mismatch`, `in_progress`,
+`idempotency_conflict`; a provider's own reason outside this list arrives as
+`provider_error`, and `code_length` is the length of the returned code
+whenever one is returned. A payload that breaks the schema (non-E.164 number,
+non-digit code, …) is refused with `CodePayloadError` even when comm schema
+validation is off.
 `check_code` answers `unavailable` for any infrastructure failure: it is never
 a verdict on the code, and a caller must not count it as a wrong guess.
 
@@ -971,30 +977,75 @@ difference is that the outcome is read back. An `SMS_PROVIDER` class that
 knows why it failed may raise `code_delivery.CodeDeliveryError(status,
 reason)`; anything else it raises is `rejected/provider_error`, a timeout is
 `unknown/timeout`. An `otp_code` sent over the bus never touches the facade.
+The text's `expiry_minutes` is `ttl_seconds` rounded up to whole minutes and
+never zero — `ttl // 60` for whole minutes, which is what the bus path sends.
 
 **Flash call** resolves `FLASH_CALL_PROVIDER`: `mock` (caller mode, logs a
 masked number), `unconfigured` (the default: `unavailable/unconfigured`) or a
 dotted path to a `CodeProvider`. Real adapters ship as their own packages.
 Each call writes one `NotificationLog` row (`channel="flash_call"`,
 `data={notification_type, event_id, mode, provider_ref}`, never the code).
+`mode` and `provider_ref` are library facts, passed as
+`NotificationLog(library_facts=...)` and merged after the journal's filter;
+the same keys arriving in `data` (a caller's variables, a host-written row)
+are filtered like any other key — dropped unless declared in `TELEMETRY`, and
+sieved for credential shapes when declared.
 `flash_call` joins the channel registry, and with it the preference
 vocabulary, only once a provider is set; until then a deployment has exactly
 the four channels it had. `checks.E003` refuses a provider that does not
 resolve, `checks.E012` one the facade cannot drive (no known `mode`, no
 `deliver`, `provider_verify` without `check`).
 
-**Idempotency.** The answer is checkpointed in the cache under
-`(channel, idempotency_key)` for `ttl_seconds`: a retry after a lost reply
-gets the first answer and calls nobody. A retry while the first call is still
-running answers `unknown`. For SMS the delivery claim holds even if the cache
-loses the answer. In `provider_code` mode the checkpoint holds the code for
-its lifetime, as the caller's own store does.
+**Idempotency.** The answer is checkpointed in the Django cache under
+`(channel, idempotency_key)` for the code's own lifetime (`ttl_seconds`),
+bound to the channel, number, code and length it was first used with (an
+HMAC under `SECRET_KEY`, so the binding does not reveal the code):
+
+- the same request again — a retry after a lost reply — gets the first answer
+  and calls nobody;
+- the same key with another number or code is `rejected/idempotency_conflict`
+  and calls nobody;
+- a retry while the first call is still running is `unknown/in_progress`;
+- an exception between taking the key and storing the answer releases the
+  key, so the retry is heard.
+
+For SMS the delivery claim also holds when the cache loses the checkpoint: a
+claim confirmed as delivered answers `accepted`, a claim still in flight
+`unknown/in_progress`, and the key already claimed for another number
+`rejected/idempotency_conflict`. One gap remains after a cache loss: the claim
+does not record the code, so a retry with the same key and number but a
+different code is answered `accepted` for the code that was sent first.
+Callers must reuse a key only with the code they stored for it.
+
+**Exposure of a provider's code.** In `provider_code` mode the checkpoint
+keeps the code for its lifetime so a retrying caller can be given it again.
+It is stored sealed — AES-GCM, key derived from `SECRET_KEY` and the
+checkpoint key, the checkpoint key as associated data — and opened only to
+answer that retry. Reading the cache alone does not reveal it; anyone holding
+both the cache contents and `SECRET_KEY` can open it while it lives. The
+caller's own store, by contrast, keeps only a hash. A seal that cannot be
+opened (tampered, or `SECRET_KEY` changed) answers `unknown`, never a code.
+
+**Timeouts.** `CODE_DELIVERY_TIMEOUT` (10 s) bounds a flash-call provider: it
+is handed to the provider with every `deliver`/`check`. The SMS channel keeps
+its classes' own timeouts unchanged (`gatewayapi` 15 s; `twilio` sets none
+and is bounded only by the caller), because changing them would change the
+0.32 request. A caller over a wire therefore needs a function timeout above
+`max(CODE_DELIVERY_TIMEOUT, 15) + 5` — the comm default of 5 s is not enough:
+
+```python
+STAPEL_COMM = {"FUNCTION_TIMEOUTS": {"notifications.": 20}}  # code_delivery.recommended_function_timeouts()
+```
+
+`checks.W009` warns when this process would call the facade over a wire
+with a shorter timeout. A caller that does time out must treat the attempt
+as `unknown` (the code may have left), not as a failure to resend under a
+new key.
 
 **Secrets** come from the environment only: an adapter reads its credential
 with `code_delivery.secret_from_env(NAME)`, which raises
 `ImproperlyConfigured` (`unavailable/unconfigured`) when it is missing. Logs
-carry a masked number and never a code. `CODE_DELIVERY_TIMEOUT` (10 s) is
-handed to the provider with every request.
+carry a masked number and never a code.
 
 **Testing.** `code_delivery_testing` ships one scripted provider per mode
 (`CallerTestProvider`, `ProviderCodeTestProvider`,

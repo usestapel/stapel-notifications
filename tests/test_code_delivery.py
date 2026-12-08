@@ -516,3 +516,264 @@ def test_a_type_routed_to_flash_call_journals_the_provider_ref():
     row = NotificationLog.objects.get(channel="flash_call")
     assert row.data["provider_ref"] == "caller-1"
     assert scripted.CallerTestProvider.calls[0].code == "4821"
+
+
+# ── Review regressions (each was a repro against fbf960d) ────────────────────
+
+
+def test_an_inflight_sms_claim_is_unknown_not_accepted(monkeypatch):
+    """Cache lost while the first send still holds the claim: nothing confirmed."""
+    from stapel_notifications.models import NotificationDelivery
+
+    wire = _Wire(monkeypatch)
+    with override_settings(STAPEL_NOTIFICATIONS=GATEWAYAPI):
+        assert call("notifications.deliver_code", _sms(key="attempt-race-1"))["status"] == "accepted"
+        NotificationDelivery.objects.filter(event_id="attempt-race-1").update(state="claimed")
+        cache.clear()
+        second = call("notifications.deliver_code", _sms(key="attempt-race-1"))
+    assert (second["status"], second["reason"]) == ("unknown", "in_progress")
+    assert len(wire.calls) == 1
+
+
+def test_a_confirmed_sms_is_accepted_after_cache_loss(monkeypatch):
+    wire = _Wire(monkeypatch)
+    with override_settings(STAPEL_NOTIFICATIONS=GATEWAYAPI):
+        call("notifications.deliver_code", _sms(key="attempt-done-1"))
+        cache.clear()
+        again = call("notifications.deliver_code", _sms(key="attempt-done-1"))
+    assert again["status"] == "accepted"
+    assert len(wire.calls) == 1
+
+
+def test_the_same_key_for_another_number_is_refused():
+    with _flash("ProviderCodeTestProvider"):
+        first = call("notifications.deliver_code", _req(key="attempt-same-1"))
+        other = call("notifications.deliver_code", _req(key="attempt-same-1", phone="+4587654321"))
+    assert first["code"] == "0427"
+    assert (other["status"], other["reason"], other["code"]) == (
+        "rejected", "idempotency_conflict", None)
+    assert len(scripted.ProviderCodeTestProvider.calls) == 1
+
+
+def test_the_same_key_for_another_code_is_refused(monkeypatch):
+    wire = _Wire(monkeypatch)
+    with override_settings(STAPEL_NOTIFICATIONS=GATEWAYAPI):
+        call("notifications.deliver_code", _sms(key="attempt-code-1"))
+        other = call("notifications.deliver_code", _sms(key="attempt-code-1", code="111111"))
+    assert (other["status"], other["reason"]) == ("rejected", "idempotency_conflict")
+    assert len(wire.calls) == 1
+
+
+def test_an_sms_key_reused_for_another_number_is_refused_after_cache_loss(monkeypatch):
+    """The claim is per recipient; the facade checks the key's other claims."""
+    wire = _Wire(monkeypatch)
+    with override_settings(STAPEL_NOTIFICATIONS=GATEWAYAPI):
+        call("notifications.deliver_code", _sms(key="attempt-num-1"))
+        cache.clear()
+        other = call("notifications.deliver_code", {**_sms(key="attempt-num-1"), "phone": "+4587654321"})
+    assert (other["status"], other["reason"]) == ("rejected", "idempotency_conflict")
+    assert len(wire.calls) == 1
+
+
+def test_the_checkpoint_never_holds_the_code_in_the_clear(monkeypatch):
+    from stapel_notifications.code_delivery import _checkpoint_key
+
+    timeouts = []
+    real_set = cache.set
+
+    def spy_set(key, value, timeout=None, *a, **k):
+        timeouts.append(timeout)
+        return real_set(key, value, timeout, *a, **k)
+
+    monkeypatch.setattr(cache, "set", spy_set)
+    with _flash("ProviderCodeTestProvider"):
+        first = call("notifications.deliver_code", _req(key="attempt-cache-1"))
+        stored = cache.get(_checkpoint_key("flash_call", "attempt-cache-1"))
+        again = call("notifications.deliver_code", _req(key="attempt-cache-1"))
+    assert first["code"] == "0427"
+    assert "0427" not in json.dumps(stored)
+    assert stored["answer"]["code"] is None and stored["sealed_code"]
+    assert again == first  # a retry still gets the code back
+    assert timeouts == [300]  # the code's own lifetime, not a day
+
+
+def test_a_rotated_secret_never_replays_a_code_nor_calls_twice():
+    with _flash("ProviderCodeTestProvider"):
+        call("notifications.deliver_code", _req(key="attempt-rot-1"))
+        with override_settings(SECRET_KEY="another-secret-key-for-the-test-0123456789"):
+            again = call("notifications.deliver_code", _req(key="attempt-rot-1"))
+    assert again["status"] != "accepted" and again["code"] is None
+    assert len(scripted.ProviderCodeTestProvider.calls) == 1
+
+
+def test_a_tampered_seal_is_unknown_not_a_code(monkeypatch):
+    from stapel_notifications.code_delivery import _checkpoint_key
+
+    with _flash("ProviderCodeTestProvider"):
+        call("notifications.deliver_code", _req(key="attempt-tamper-1"))
+        key = _checkpoint_key("flash_call", "attempt-tamper-1")
+        stored = cache.get(key)
+        cache.set(key, {**stored, "sealed_code": stored["sealed_code"][:-4] + "AAAA"}, 300)
+        again = call("notifications.deliver_code", _req(key="attempt-tamper-1"))
+    assert (again["status"], again["code"]) == ("unknown", None)
+
+
+class InitModeProvider:
+    code_length = 4
+
+    def __init__(self):
+        self.mode = "provider_code"
+
+    def deliver(self, request):
+        from stapel_notifications.code_delivery import CodeDelivery
+
+        return CodeDelivery(status="accepted", code="1234", provider_ref="r")
+
+
+def test_e012_accepts_a_mode_set_in_init():
+    from stapel_notifications.checks import check_flash_call_provider_shape
+
+    with override_settings(STAPEL_NOTIFICATIONS={**BRAND, "FLASH_CALL_PROVIDER": f"{__name__}.InitModeProvider"}):
+        notifications_settings.reload()
+        assert check_flash_call_provider_shape(None) == []
+        answer = call("notifications.deliver_code", _req(key="attempt-init-1"))
+    assert (answer["status"], answer["code"]) == ("accepted", "1234")
+
+
+class BrokenInitProvider:
+    mode = "caller"
+    code_length = None
+
+    def __init__(self):
+        raise KeyError("boom")
+
+    def deliver(self, request):
+        raise AssertionError
+
+
+def test_a_provider_that_cannot_be_built_is_unavailable_not_a_wedge():
+    with override_settings(STAPEL_NOTIFICATIONS={**BRAND, "FLASH_CALL_PROVIDER": f"{__name__}.BrokenInitProvider"}):
+        notifications_settings.reload()
+        answer = call("notifications.deliver_code", _req(code="1234", key="attempt-wedge-1"))
+    assert (answer["status"], answer["reason"]) == ("unavailable", "unconfigured")
+
+
+def test_a_failure_after_the_marker_does_not_block_the_retry(monkeypatch):
+    from stapel_core.comm import FunctionCallError
+
+    from stapel_notifications import code_delivery
+
+    def broken_journal(*a, **k):
+        raise RuntimeError("database went away")
+
+    with _flash("CallerTestProvider"):
+        monkeypatch.setattr(code_delivery, "_journal", broken_journal)
+        with pytest.raises(FunctionCallError):
+            call("notifications.deliver_code", _req(code="1234", key="attempt-wedge-2"))
+        monkeypatch.undo()
+        again = call("notifications.deliver_code", _req(code="1234", key="attempt-wedge-2"))
+    assert again["status"] == "accepted"
+    assert len(scripted.CallerTestProvider.calls) == 2
+
+
+@pytest.mark.parametrize("bad", [
+    {"phone": "999"}, {"code": "12ab"}, {"code_length": 2}, {"ttl_seconds": 0},
+    {"idempotency_key": "k"}, {"channel": "voice"},
+])
+def test_a_bad_payload_is_refused_with_schema_validation_off(bad):
+    from stapel_core.comm import FunctionCallError
+
+    payload = {**_req(code="1234", key="attempt-bad-1"), **bad}
+    with override_settings(STAPEL_COMM={"VALIDATE_SCHEMAS": False}), _flash("CallerTestProvider"):
+        with pytest.raises(FunctionCallError) as caught:
+            call("notifications.deliver_code", payload)
+    assert "CodePayloadError" in repr(caught.value.__cause__) or "deliver_code" in str(caught.value)
+    assert scripted.CallerTestProvider.calls == []
+
+
+def test_a_short_lived_sms_code_never_says_zero_minutes(monkeypatch):
+    wire = _Wire(monkeypatch)
+    with override_settings(STAPEL_NOTIFICATIONS=GATEWAYAPI):
+        call("notifications.deliver_code", {**_sms(key="attempt-ttl-1"), "ttl_seconds": 59})
+    message = wire.calls[0]["kwargs"]["json"]["message"]
+    assert "Expires in 1 min" in message
+
+
+class SloppyProvider:
+    mode = "provider_code"
+    code_length = 4
+    answer = None
+
+    def deliver(self, request):
+        return type(self).answer
+
+
+@pytest.mark.parametrize("given, expected", [
+    ({"status": "rejected", "reason": "carrier_said_no"}, ("rejected", "provider_error", None, 4)),
+    ({"status": "accepted", "code": "0427", "code_length": 9}, ("accepted", None, "0427", 4)),
+    ({"status": "unavailable"}, ("unavailable", "provider_error", None, 4)),
+])
+def test_provider_answers_are_normalized(given, expected):
+    from stapel_notifications.code_delivery import CodeDelivery
+
+    SloppyProvider.answer = CodeDelivery(**given)
+    with override_settings(STAPEL_NOTIFICATIONS={**BRAND, "FLASH_CALL_PROVIDER": f"{__name__}.SloppyProvider"}):
+        notifications_settings.reload()
+        answer = call("notifications.deliver_code", _req(key="attempt-norm-1"))
+    assert (answer["status"], answer["reason"], answer["code"], answer["code_length"]) == expected
+
+
+def test_the_function_timeout_check():
+    from stapel_notifications.checks import check_code_function_timeout
+    from stapel_notifications.code_delivery import recommended_function_timeouts
+
+    assert recommended_function_timeouts() == {"notifications.": 20.0}
+    assert check_code_function_timeout(None) == []  # in process: no wire
+    with override_settings(STAPEL_COMM={"FUNCTION_TRANSPORT": "http"}):
+        (warning,) = check_code_function_timeout(None)
+        assert warning.id == "stapel_notifications.W009"
+        with override_settings(STAPEL_COMM={"FUNCTION_TRANSPORT": "http",
+                                            "FUNCTION_TIMEOUTS": recommended_function_timeouts()}):
+            assert check_code_function_timeout(None) == []
+
+
+# ── The journal: library facts vs caller data ────────────────────────────────
+
+
+def test_a_caller_declared_provider_ref_stays_sieved():
+    """Declared telemetry named like a library fact gets no exemption."""
+    from stapel_notifications.services import process_notification
+    from stapel_notifications.models import NotificationLog
+    from stapel_notifications.telemetry import REDACTED
+
+    secretish = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
+    with override_settings(STAPEL_NOTIFICATIONS={
+        **BRAND, "SMS_PROVIDER": "mock", "TELEMETRY": {"otp_code": ["provider_ref", "mode"]},
+    }):
+        notifications_settings.reload()
+        process_notification("otp_code", None, {"code": "482913", "expiry_minutes": 10,
+                                                 "provider_ref": secretish, "mode": "x"}, phone=PHONE)
+    row = NotificationLog.objects.get(channel="sms")
+    assert row.data["provider_ref"] == REDACTED
+    assert row.data["mode"] == "x"
+
+
+def test_a_host_written_provider_ref_is_filtered_and_library_facts_survive_a_resave():
+    from stapel_notifications.models import NotificationLog
+
+    row = NotificationLog.objects.create(
+        user_id=None, notification_type="otp_code", channel="flash_call", status="sent",
+        recipient=PHONE, data={"provider_ref": "smuggled", "event_id": "e-1"},
+    )
+    assert "provider_ref" not in row.data
+    row = NotificationLog.objects.create(
+        user_id=None, notification_type="otp_code", channel="flash_call", status="sent",
+        recipient=PHONE, data={"event_id": "e-2"},
+        library_facts={"provider_ref": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6", "mode": "caller"},
+    )
+    reloaded = NotificationLog.objects.get(pk=row.pk)
+    reloaded.status = "failed"
+    reloaded.save()
+    data = NotificationLog.objects.get(pk=row.pk).data
+    assert data["provider_ref"] == "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
+    assert data["mode"] == "caller"

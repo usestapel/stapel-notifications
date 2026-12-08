@@ -59,20 +59,29 @@ JOURNAL_KEYS = frozenset({
     "resent_from_skipped",
 })
 
-#: Facts only the library writes, never taken from a caller's variables: a
-#: code delivery's mode and the provider's id for it (``code_delivery.py``),
-#: the handle a support case quotes to the provider. Allowed when the journal
-#: filters a row it is saving; ``telemetry()`` over a caller's variables does
-#: not admit them unless the host declared them itself.
+#: Facts only the library writes: a code delivery's mode and the provider's
+#: id for it (``code_delivery.py``), the handle a support case quotes to the
+#: provider. They never travel in ``data``: the library hands them to
+#: ``NotificationLog(library_facts=...)``, which merges them after the
+#: filter. A ``provider_ref`` that arrives in ``data`` — a caller's variable,
+#: a host-written row — is filtered like any other key (dropped unless
+#: declared, sieved when declared).
 LIBRARY_FACT_KEYS = frozenset({"mode", "provider_ref"})
 
 #: The one journal key that is opaque BY DESIGN: a bus message id is not a
 #: credential, it is the handle an operator needs to tie a delivery row back
 #: to the event that caused it. Exempt from the shape sieve, which would
-#: otherwise read a 32-char message id as a token. ``provider_ref`` is opaque
-#: the same way, but only where the library wrote it (``scrub_data``).
+#: otherwise read a 32-char message id as a token.
 _OPAQUE_BY_DESIGN = frozenset({"event_id"})
-_OPAQUE_LIBRARY_FACTS = frozenset({"provider_ref"})
+
+
+def library_facts(facts: dict | None) -> dict:
+    """The library-written facts worth keeping: known keys, short strings."""
+    kept = {}
+    for key, value in (facts or {}).items():
+        if key in LIBRARY_FACT_KEYS and isinstance(value, str) and value:
+            kept[key] = value[:255]
+    return kept
 
 #: Placeholder left where a secret-shaped value was removed. A visible marker
 #: rather than a silent drop: an operator reading the journal should be able
@@ -207,17 +216,15 @@ def scrub_data(notification_type: str, data: dict | None) -> dict:
     """
     if not isinstance(data, dict) or not data:
         return data if isinstance(data, dict) else {}
-    return _scrub(data, telemetry_keys(notification_type) | LIBRARY_FACT_KEYS,
-                  opaque=_OPAQUE_BY_DESIGN | _OPAQUE_LIBRARY_FACTS)
+    return _scrub(data, telemetry_keys(notification_type))
 
 
-def _scrub(data: dict | None, allowed: frozenset[str],
-           opaque: frozenset[str] = _OPAQUE_BY_DESIGN) -> dict:
+def _scrub(data: dict | None, allowed: frozenset[str]) -> dict:
     scrubbed = {}
     for key, value in (data or {}).items():
         if key not in allowed:
             continue  # deny-by-default: nobody declared this one
-        if key in opaque:
+        if key in _OPAQUE_BY_DESIGN:
             scrubbed[key] = value
             continue
         if isinstance(value, str) and looks_secret(value):

@@ -21,11 +21,30 @@ the wire (held by the 0.32.1 golden transcript in
 - `FLASH_CALL_PROVIDER` (`mock` | `unconfigured`, default `unconfigured`, or a
   dotted path) and `CODE_DELIVERY_TIMEOUT` (10). The `flash_call` channel
   joins the registry only once a provider is set. `checks.E012`.
-- Answers are checkpointed per `(channel, idempotency_key)`: a retry calls
-  nobody twice. Flash calls are journalled (`mode`, `provider_ref`, never the
-  code); logs carry masked numbers only; `secret_from_env` for adapters.
+- Answers are checkpointed per `(channel, idempotency_key)` for the code's
+  lifetime and bound to channel, number and code: a retry calls nobody twice,
+  a reused key for another number or code is `idempotency_conflict`, a call
+  still running is `unknown/in_progress`, a failure releases the key. A
+  provider's code is kept sealed (AES-GCM under a `SECRET_KEY`-derived key),
+  never in the clear. An SMS claim still in flight is `unknown`, only a
+  delivered one `accepted`.
+- Flash calls are journalled (`mode`, `provider_ref`, never the code) through
+  `NotificationLog(library_facts=...)`, merged after the journal's filter; the
+  same keys in `data` are filtered as before. Logs carry masked numbers only;
+  `secret_from_env` for adapters.
+- Payloads are validated in the facade too (E.164 number, digit code), with
+  comm schema validation off. `expiry_minutes` rounds up, never zero.
+- `checks.W009`: a wire transport whose function timeout is shorter than a
+  provider may take; `code_delivery.recommended_function_timeouts()`
+  (`{"notifications.": 20}` by default). `checks.E012` judges a provider that
+  sets `mode` in `__init__` by an instance.
 - `ChannelOutcome.error` (not compared): the exception a failed provider
   raised, so a caller can tell a timeout from a refusal.
+
+### Tests
+
+- The 0.32.1 golden records the dotted-path provider's module as a
+  placeholder, so it passes whichever way pytest imports the tests.
 
 ## [0.32.1] — 2026-12-02
 

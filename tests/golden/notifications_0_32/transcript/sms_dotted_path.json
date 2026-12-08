@@ -60,7 +60,7 @@
  "raised": null,
  "settings": {
   "COMPANY_NAME": "Acme",
-  "SMS_PROVIDER": "tests.test_compat_golden_0_32.RecordingSMSProvider"
+  "SMS_PROVIDER": "<golden module>.RecordingSMSProvider"
  },
  "wire": [
   {
