@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "notifications.report_code_outcome",
+  "description": "Tell the provider how a code attempt ended (some providers tune their routes on it). Best effort; answers null.",
+  "type": "object",
+  "properties": {
+    "channel": {"type": "string", "enum": ["sms", "flash_call"]},
+    "provider_ref": {"type": "string", "minLength": 1, "maxLength": 255},
+    "verified": {"type": "boolean"}
+  },
+  "required": ["channel", "provider_ref", "verified"],
+  "additionalProperties": false
+}

@@ -155,21 +155,30 @@ def _builtin_channels() -> dict[str, Channel]:
     imports where it does.
     """
     from .email import email_channel
+    from .flash_call import configured as flash_call_configured
+    from .flash_call import flash_call_channel
     from .push import push_channel
     from .sms import sms_channel
     from .telegram import telegram_channel
 
-    return {
+    builtins = {
         "email": email_channel,
         "push": push_channel,
         "sms": sms_channel,
         "telegram": telegram_channel,
     }
+    # Opt-in: a deployment that has not chosen a flash-call provider keeps
+    # exactly the four channels (and preference switches) it always had.
+    if flash_call_configured():
+        builtins["flash_call"] = flash_call_channel
+    return builtins
 
 
 #: The channel names this library ships. A host adds to this set through
-#: ``STAPEL_NOTIFICATIONS["CHANNELS"]``; it never edits it.
+#: ``STAPEL_NOTIFICATIONS["CHANNELS"]``; it never edits it. ``flash_call``
+#: joins them when ``FLASH_CALL_PROVIDER`` is set.
 BUILTIN_CHANNEL_NAMES = ("email", "push", "sms", "telegram")
+OPT_IN_CHANNEL_NAMES = ("flash_call",)
 
 
 def _resolve(name: str, value) -> Optional[Channel]:

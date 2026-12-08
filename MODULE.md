@@ -273,6 +273,7 @@ force with `DEBUG=False` **on a channel the effective registry routes to**.
 | SMS | `SMS_PROVIDER` | `gatewayapi`, `twilio`, `mock`, `unconfigured` | `.send(phone, body) -> None` |
 | Push | `PUSH_PROVIDER` | `fcm`, `mock`, `unconfigured` | `.send(user_id, title, body, data: dict \| None) -> int` (count sent) |
 | Telegram | `TELEGRAM_PROVIDER` | `mock`, `unconfigured` — **no delivering built-in** | `.send(chat_id, text) -> None` |
+| Flash call | `FLASH_CALL_PROVIDER` | `mock`, `unconfigured` — **no delivering built-in** | `code_delivery.CodeProvider`: `mode`, `code_length`, `.deliver(CodeRequest) -> CodeDelivery`, `.check(...)` in `provider_verify` mode — see **The code facade** below |
 
 A new provider (SendGrid, Postmark, APNs direct, a Bot API client, …) is a
 class in the **host project** with the matching `send` signature plus
@@ -509,8 +510,11 @@ transports call `intake.handle_notification_requested`:
 
 Functions: this module **calls** `translate.resolve` and `profiles.language`
 (the recipient's own language, asked at send time — stapel-profiles >= 0.12.1,
-or any provider registered under that name); it registers no comm Functions of
-its own. The only events it publishes are the two GDPR answers below —
+or any provider registered under that name). It registers three Functions of
+its own, the code facade: `notifications.deliver_code`,
+`notifications.check_code`, `notifications.report_code_outcome`
+(`functions.py`, schemas in `schemas/functions/`; see **The code facade**
+below). The only events it publishes are the two GDPR answers below —
 the notification publish side (`request_notification`) lives in
 `stapel_core.notifications.publish` so any module can request a notification
 without importing this package. JSON schemas: `schemas/consumes/*.json`,
@@ -929,6 +933,73 @@ Priority reaches the platforms: `important`/`critical` → Android
 (survivor wins on a duplicate key) and keeps the survivor's switches and
 window; GDPR export carries `inbox`, `category_preferences`, `quiet_hours`,
 `deferred`; erasure deletes all four.
+
+## The code facade — SMS and flash call (0.33.0)
+
+`code_delivery.py`, exposed as comm Functions by `functions.py`. A caller
+(usually auth) that needs to know whether a one-time code left, which code,
+and who will check it calls:
+
+| Function | Payload | Answer |
+|---|---|---|
+| `notifications.deliver_code` | `channel` (`sms` \| `flash_call`), `phone` (E.164), `code` (null in the provider modes), `code_length`, `ttl_seconds`, `language`, `idempotency_key` | `{status, mode, code, code_length, provider_ref, reason}` |
+| `notifications.check_code` | `channel`, `provider_ref`, `code` | `{result: ok \| mismatch \| expired \| unavailable}` |
+| `notifications.report_code_outcome` | `channel`, `provider_ref`, `verified` | `null`, best effort |
+
+`status`: `accepted`, `rejected` (confirmed refusal), `unavailable` (this
+deployment cannot deliver on the channel), `unknown` (a timeout: it may have
+left). `reason`: `invalid_number`, `insufficient_funds`, `provider_error`,
+`timeout`, `unconfigured`, `rate_limited`, `code_length_mismatch`.
+`check_code` answers `unavailable` for any infrastructure failure: it is never
+a verdict on the code, and a caller must not count it as a wrong guess.
+
+**Three modes**, declared by the provider:
+
+| Mode | Code chosen by | Checked by | `deliver_code` returns |
+|---|---|---|---|
+| `caller` | the caller (`code` in the payload) | the caller | no code |
+| `provider_code` | the provider | the caller | `code` — a string, leading zeros kept |
+| `provider_verify` | the provider | the provider, via `check_code` | `provider_ref` only |
+
+Attempt counting, blocks and single use stay with the caller in every mode.
+
+**SMS is the existing pipeline, unchanged.** `channel=sms` runs
+`process_notification("otp_code", …, only_channels=["sms"],
+event_id=idempotency_key)`: the same text, the same `SMS_PROVIDER` class, the
+same `send(phone, body)`, the same journal row and delivery claim. The only
+difference is that the outcome is read back. An `SMS_PROVIDER` class that
+knows why it failed may raise `code_delivery.CodeDeliveryError(status,
+reason)`; anything else it raises is `rejected/provider_error`, a timeout is
+`unknown/timeout`. An `otp_code` sent over the bus never touches the facade.
+
+**Flash call** resolves `FLASH_CALL_PROVIDER`: `mock` (caller mode, logs a
+masked number), `unconfigured` (the default: `unavailable/unconfigured`) or a
+dotted path to a `CodeProvider`. Real adapters ship as their own packages.
+Each call writes one `NotificationLog` row (`channel="flash_call"`,
+`data={notification_type, event_id, mode, provider_ref}`, never the code).
+`flash_call` joins the channel registry, and with it the preference
+vocabulary, only once a provider is set; until then a deployment has exactly
+the four channels it had. `checks.E003` refuses a provider that does not
+resolve, `checks.E012` one the facade cannot drive (no known `mode`, no
+`deliver`, `provider_verify` without `check`).
+
+**Idempotency.** The answer is checkpointed in the cache under
+`(channel, idempotency_key)` for `ttl_seconds`: a retry after a lost reply
+gets the first answer and calls nobody. A retry while the first call is still
+running answers `unknown`. For SMS the delivery claim holds even if the cache
+loses the answer. In `provider_code` mode the checkpoint holds the code for
+its lifetime, as the caller's own store does.
+
+**Secrets** come from the environment only: an adapter reads its credential
+with `code_delivery.secret_from_env(NAME)`, which raises
+`ImproperlyConfigured` (`unavailable/unconfigured`) when it is missing. Logs
+carry a masked number and never a code. `CODE_DELIVERY_TIMEOUT` (10 s) is
+handed to the provider with every request.
+
+**Testing.** `code_delivery_testing` ships one scripted provider per mode
+(`CallerTestProvider`, `ProviderCodeTestProvider`,
+`ProviderVerifyTestProvider`) and `FailingTestProvider`; point
+`FLASH_CALL_PROVIDER` at one and call `reset_test_providers()` between tests.
 
 ## Admin categories (`stapel_core.access`, admin-suite AS-5)
 

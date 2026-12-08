@@ -49,6 +49,8 @@ is in force with `DEBUG=False` on a channel the effective registry routes to.
 | SMS_PROVIDER | str | env | axis: `gatewayapi` \| `twilio` \| `mock` \| `unconfigured`, or a dotted path to a class with `.send(phone, body)`. Env-closed. | no | unconfigured |
 | PUSH_PROVIDER | str | env | axis: `fcm` \| `mock` \| `unconfigured`, or a dotted path to a class with `.send(user_id, title, body, data) -> int`. Env-closed. Keeps `fcm`: it already refuses loudly without credentials. | no | fcm |
 | TELEGRAM_PROVIDER | str | env | axis: `mock` \| `unconfigured`, or a dotted path to a class with `.send(chat_id, text)`. No delivering built-in ships — a bot token is the deployment's own sending identity, so the client is app-layer. Env-closed. | no | unconfigured |
+| FLASH_CALL_PROVIDER | str | env | axis: `mock` \| `unconfigured`, or a dotted path to a `code_delivery.CodeProvider` (mode `caller` \| `provider_code` \| `provider_verify`). Drives `channel=flash_call` of `notifications.deliver_code`; the `flash_call` channel exists only once this is set. Env-closed. | no | unconfigured |
+| CODE_DELIVERY_TIMEOUT | int | settings | seconds a code provider may spend on the wire per `deliver_code` / `check_code`, handed to the provider with each request. | no | 10 |
 
 ### Provider credentials
 

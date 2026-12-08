@@ -47,7 +47,7 @@
     {
       "name": "channel_providers",
       "kind": "dotted_path",
-      "summary": "The EMAIL/SMS/PUSH/TELEGRAM provider settings accept any dotted path to a class with the matching send() signature — add SendGrid, Postmark, APNs, a Telegram bot client etc. as host-project classes, no fork."
+      "summary": "The EMAIL/SMS/PUSH/TELEGRAM provider settings accept any dotted path to a class with the matching send() signature — add SendGrid, Postmark, APNs, a Telegram bot client etc. as host-project classes, no fork. FLASH_CALL_PROVIDER accepts a code_delivery.CodeProvider (mode caller, provider_code or provider_verify), driven through the notifications.deliver_code / check_code functions."
     },
     {
       "name": "template_overrides",
@@ -76,6 +76,10 @@
     "TELEGRAM_PROVIDER": {
       "business_label": "Telegram delivery bot",
       "summary": "Which class writes the Telegram messages. There is no built-in one: a bot token is the deployment's own sending identity, so the client is always a host-project class named by dotted path ('mock' for log-only development). Defaults to 'unconfigured', which keeps the channel shut until the business decides to run a bot."
+    },
+    "FLASH_CALL_PROVIDER": {
+      "business_label": "Flash-call code service",
+      "summary": "Which service places the flash calls that carry a one-time code in the calling number. No built-in one: an adapter package or host-project class is named by dotted path ('mock' for log-only development). Defaults to 'unconfigured': the flash-call channel does not exist until a service is chosen, and the code facade answers 'unavailable' for it."
     }
   },
   "surface_roots": [

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "notifications.check_code",
+  "description": "Ask a provider_verify provider to compare a code. Answer: {result: ok|mismatch|expired|unavailable}. unavailable is an infrastructure answer, never a verdict on the code.",
+  "type": "object",
+  "properties": {
+    "channel": {"type": "string", "enum": ["sms", "flash_call"]},
+    "provider_ref": {"type": "string", "minLength": 1, "maxLength": 255, "description": "The provider_ref deliver_code returned."},
+    "code": {"type": "string", "pattern": "^[0-9]{3,10}$"}
+  },
+  "required": ["channel", "provider_ref", "code"],
+  "additionalProperties": false
+}

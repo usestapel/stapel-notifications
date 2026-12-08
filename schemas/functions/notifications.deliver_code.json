@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "notifications.deliver_code",
+  "description": "Deliver a one-time code by SMS or flash call. Answer: {status: accepted|rejected|unavailable|unknown, mode: caller|provider_code|provider_verify, code (provider_code only, else null), code_length, provider_ref, reason: invalid_number|insufficient_funds|provider_error|timeout|unconfigured|rate_limited|code_length_mismatch|null}. A repeated call with the same idempotency_key returns the first answer and sends nothing.",
+  "type": "object",
+  "properties": {
+    "channel": {"type": "string", "enum": ["sms", "flash_call"], "description": "Which code-delivery channel."},
+    "phone": {"type": "string", "pattern": "^\\+[1-9][0-9]{6,14}$", "description": "Destination in E.164."},
+    "code": {"type": ["string", "null"], "pattern": "^[0-9]{3,10}$", "description": "The code to deliver (caller mode). Null asks a provider-mode provider to choose it."},
+    "code_length": {"type": "integer", "minimum": 3, "maximum": 10, "description": "Digits the caller expects."},
+    "ttl_seconds": {"type": "integer", "minimum": 1, "maximum": 86400, "description": "Lifetime of the code; also how long the answer is kept for a retry."},
+    "language": {"type": ["string", "null"], "maxLength": 16, "description": "Language of the SMS text."},
+    "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 128, "description": "The caller's attempt id."}
+  },
+  "required": ["channel", "phone", "code_length", "ttl_seconds", "idempotency_key"],
+  "additionalProperties": false
+}

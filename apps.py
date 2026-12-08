@@ -16,6 +16,10 @@ class NotificationsConfig(AppConfig):
         # microservices — same code, transport chosen by STAPEL_COMM).
         from . import actions  # noqa: F401
 
+        # The code facade (notifications.deliver_code / check_code /
+        # report_code_outcome). Inert until called.
+        from . import functions  # noqa: F401
+
         # request_notification() is a bus publish. On an in-process bus no
         # consumer process can exist, so the handler subscribes in-process
         # here (inert on a broker, where consume_notifications reads it).

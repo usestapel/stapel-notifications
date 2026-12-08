@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.33.0] — unreleased
+
+Minor, additive. No migration. A host that sets nothing new behaves as 0.32.1
+did: the same four channels and preference switches, the same SMS bytes on
+the wire (held by the 0.32.1 golden transcript in
+`tests/test_compat_golden_0_32.py`).
+
+### Added — the code facade
+
+- Comm Functions `notifications.deliver_code`, `notifications.check_code`,
+  `notifications.report_code_outcome` (`code_delivery.py`, `functions.py`,
+  `schemas/functions/`). One answer for SMS and flash call:
+  `{status, mode, code, code_length, provider_ref, reason}`.
+- Three provider modes: `caller`, `provider_code`, `provider_verify`;
+  scripted test providers for each in `code_delivery_testing`.
+- `channel=sms` runs the existing `otp_code` SMS pipeline restricted to SMS,
+  with the idempotency key as the event id; `SMS_PROVIDER` classes are
+  unchanged and may raise `CodeDeliveryError(status, reason)` to be heard.
+- `FLASH_CALL_PROVIDER` (`mock` | `unconfigured`, default `unconfigured`, or a
+  dotted path) and `CODE_DELIVERY_TIMEOUT` (10). The `flash_call` channel
+  joins the registry only once a provider is set. `checks.E012`.
+- Answers are checkpointed per `(channel, idempotency_key)`: a retry calls
+  nobody twice. Flash calls are journalled (`mode`, `provider_ref`, never the
+  code); logs carry masked numbers only; `secret_from_env` for adapters.
+- `ChannelOutcome.error` (not compared): the exception a failed provider
+  raised, so a caller can tell a timeout from a refusal.
+
+## [0.32.1] — 2026-12-02
+
 ## [0.32.1] — 2026-12-02
 
 Contract artifacts regenerated under stapel-core 0.100.0; floor raised.

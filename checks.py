@@ -350,6 +350,7 @@ def _provider_axes():
     this module is loaded from ``AppConfig.ready``.
     """
     from .channels.email import _PROVIDERS as EMAIL_PROVIDERS
+    from .channels.flash_call import _PROVIDERS as FLASH_CALL_PROVIDERS
     from .channels.push import _PROVIDERS as PUSH_PROVIDERS
     from .channels.sms import _PROVIDERS as SMS_PROVIDERS
     from .channels.telegram import _PROVIDERS as TELEGRAM_PROVIDERS
@@ -359,6 +360,7 @@ def _provider_axes():
         ("SMS_PROVIDER", "sms", SMS_PROVIDERS),
         ("PUSH_PROVIDER", "push", PUSH_PROVIDERS),
         ("TELEGRAM_PROVIDER", "telegram", TELEGRAM_PROVIDERS),
+        ("FLASH_CALL_PROVIDER", "flash_call", FLASH_CALL_PROVIDERS),
     )
 
 
@@ -841,3 +843,43 @@ def check_quiet_hours_settings(app_configs, **kwargs):
                 id="stapel_notifications.W008",
             ))
     return warnings
+
+
+@checks.register(checks.Tags.compatibility)
+def check_flash_call_provider_shape(app_configs, **kwargs):
+    """E012 — a flash-call provider the code facade cannot drive.
+
+    Silent while ``FLASH_CALL_PROVIDER`` is ``unconfigured`` (E003 covers a
+    value that does not resolve at all). A provider must declare a ``mode``
+    the facade knows and a ``deliver``; a ``provider_verify`` provider must
+    also ``check``, or every code it sends is one nobody can verify.
+    """
+    from django.core.exceptions import ImproperlyConfigured
+
+    from .channels.flash_call import _PROVIDERS, SETTING, configured
+    from .channels.sms import _resolve_provider_class
+    from .code_delivery import MODE_PROVIDER_VERIFY, MODES
+    from .conf import notifications_settings
+
+    if not configured():
+        return []
+    try:
+        cls = _resolve_provider_class(
+            notifications_settings.FLASH_CALL_PROVIDER, _PROVIDERS, "flash call", SETTING
+        )
+    except ImproperlyConfigured:
+        return []  # E003 reports it
+    problems = []
+    mode = getattr(cls, "mode", None)
+    if mode not in MODES:
+        problems.append(f"declares mode {mode!r}, not one of {list(MODES)}")
+    if not callable(getattr(cls, "deliver", None)):
+        problems.append("has no deliver(request)")
+    if mode == MODE_PROVIDER_VERIFY and not callable(getattr(cls, "check", None)):
+        problems.append("is provider_verify but has no check(provider_ref, code)")
+    return [checks.Error(
+        f"STAPEL_NOTIFICATIONS['{SETTING}']={notifications_settings.FLASH_CALL_PROVIDER!r} "
+        f"{'; '.join(problems)}: the code facade cannot deliver or verify a code with it.",
+        hint="Implement stapel_notifications.code_delivery.CodeProvider.",
+        id="stapel_notifications.E012",
+    )] if problems else []

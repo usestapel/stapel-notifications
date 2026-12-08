@@ -53,6 +53,9 @@ REASONS = (
 class ChannelOutcome:
     status: str
     reason: str = ""
+    #: The exception a failed provider raised, for a caller that must tell a
+    #: timeout from a refusal (``code_delivery``). Not part of equality.
+    error: BaseException | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass

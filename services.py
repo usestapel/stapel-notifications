@@ -907,6 +907,9 @@ def process_notification(
                     "language_source": choice.source,
                     **({"recipient_language_unaskable": True} if not choice.recipient_reachable else {}),
                     **({"event_id": event_id} if event_id else {}),
+                    # A channel whose provider names the delivery (a flash
+                    # call's id) records it, so a support case can find it.
+                    **({"provider_ref": msg.facts["provider_ref"]} if msg.facts.get("provider_ref") else {}),
                 },
             )
             # The feed is the push journal (NotificationFeedView reads
@@ -940,7 +943,7 @@ def process_notification(
                 recipient=recipient,
                 error_message=str(e)[:500],
             )
-            result.channels[channel] = ChannelOutcome(FAILED, reason)
+            result.channels[channel] = ChannelOutcome(FAILED, reason, error=e)
             any_reachability_gap = True
 
     # This is the "must not be able to stay silent" guarantee: a caller

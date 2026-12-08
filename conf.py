@@ -51,6 +51,7 @@ PROVIDER_SETTINGS = (
     "SMS_PROVIDER",
     "PUSH_PROVIDER",
     "TELEGRAM_PROVIDER",
+    "FLASH_CALL_PROVIDER",
 )
 
 
@@ -93,6 +94,7 @@ PROVIDER_ENV_ENUM = {
     "SMS_PROVIDER": _provider_names("stapel_notifications.channels.sms"),
     "PUSH_PROVIDER": _provider_names("stapel_notifications.channels.push"),
     "TELEGRAM_PROVIDER": _provider_names("stapel_notifications.channels.telegram"),
+    "FLASH_CALL_PROVIDER": _provider_names("stapel_notifications.channels.flash_call"),
 }
 
 
@@ -218,6 +220,14 @@ DEFAULTS = {
     "SMS_PROVIDER": "unconfigured",
     "PUSH_PROVIDER": "fcm",
     "TELEGRAM_PROVIDER": "unconfigured",
+    # The provider behind the flash-call channel of the code facade
+    # (code_delivery.py, channels/flash_call.py): "mock", "unconfigured" or a
+    # dotted path to a code provider. "unconfigured" refuses, like the other
+    # channels; until it is set the channel does not exist on this deployment.
+    "FLASH_CALL_PROVIDER": "unconfigured",
+    # Seconds a code provider may spend on the wire per call, handed to the
+    # provider with every request (notifications.deliver_code/check_code).
+    "CODE_DELIVERY_TIMEOUT": 10,
     # Provider credentials (read lazily, never frozen at import)
     "RESEND_API_KEY": "",
     "MAILGUN_API_KEY": "",

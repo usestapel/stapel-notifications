@@ -59,11 +59,20 @@ JOURNAL_KEYS = frozenset({
     "resent_from_skipped",
 })
 
+#: Facts only the library writes, never taken from a caller's variables: a
+#: code delivery's mode and the provider's id for it (``code_delivery.py``),
+#: the handle a support case quotes to the provider. Allowed when the journal
+#: filters a row it is saving; ``telemetry()`` over a caller's variables does
+#: not admit them unless the host declared them itself.
+LIBRARY_FACT_KEYS = frozenset({"mode", "provider_ref"})
+
 #: The one journal key that is opaque BY DESIGN: a bus message id is not a
 #: credential, it is the handle an operator needs to tie a delivery row back
 #: to the event that caused it. Exempt from the shape sieve, which would
-#: otherwise read a 32-char message id as a token.
+#: otherwise read a 32-char message id as a token. ``provider_ref`` is opaque
+#: the same way, but only where the library wrote it (``scrub_data``).
 _OPAQUE_BY_DESIGN = frozenset({"event_id"})
+_OPAQUE_LIBRARY_FACTS = frozenset({"provider_ref"})
 
 #: Placeholder left where a secret-shaped value was removed. A visible marker
 #: rather than a silent drop: an operator reading the journal should be able
@@ -198,15 +207,17 @@ def scrub_data(notification_type: str, data: dict | None) -> dict:
     """
     if not isinstance(data, dict) or not data:
         return data if isinstance(data, dict) else {}
-    return _scrub(data, telemetry_keys(notification_type))
+    return _scrub(data, telemetry_keys(notification_type) | LIBRARY_FACT_KEYS,
+                  opaque=_OPAQUE_BY_DESIGN | _OPAQUE_LIBRARY_FACTS)
 
 
-def _scrub(data: dict | None, allowed: frozenset[str]) -> dict:
+def _scrub(data: dict | None, allowed: frozenset[str],
+           opaque: frozenset[str] = _OPAQUE_BY_DESIGN) -> dict:
     scrubbed = {}
     for key, value in (data or {}).items():
         if key not in allowed:
             continue  # deny-by-default: nobody declared this one
-        if key in _OPAQUE_BY_DESIGN:
+        if key in opaque:
             scrubbed[key] = value
             continue
         if isinstance(value, str) and looks_secret(value):
