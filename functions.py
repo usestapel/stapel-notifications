@@ -26,11 +26,9 @@ def deliver_code(payload: dict) -> dict:
 
 @function("notifications.check_code", schema=_schema("notifications.check_code"))
 def check_code(payload: dict) -> dict:
-    from .conf import notifications_settings
-
     return code_delivery.check_code(
         payload["channel"], payload["provider_ref"], payload["code"],
-        timeout_seconds=float(notifications_settings.CODE_DELIVERY_TIMEOUT),
+        timeout_seconds=code_delivery.code_delivery_timeout(),
     )
 
 

@@ -597,13 +597,69 @@ def test_the_checkpoint_never_holds_the_code_in_the_clear(monkeypatch):
     assert timeouts == [300]  # the code's own lifetime, not a day
 
 
-def test_a_rotated_secret_never_replays_a_code_nor_calls_twice():
+NEW_SECRET = "another-secret-key-for-the-test-0123456789"
+
+
+def test_a_secret_rotated_without_fallback_is_unknown_never_a_refusal():
     with _flash("ProviderCodeTestProvider"):
         call("notifications.deliver_code", _req(key="attempt-rot-1"))
-        with override_settings(SECRET_KEY="another-secret-key-for-the-test-0123456789"):
+        with override_settings(SECRET_KEY=NEW_SECRET):
             again = call("notifications.deliver_code", _req(key="attempt-rot-1"))
-    assert again["status"] != "accepted" and again["code"] is None
+    assert (again["status"], again["reason"], again["code"]) == (
+        "unknown", "checkpoint_unreadable", None)
     assert len(scripted.ProviderCodeTestProvider.calls) == 1
+
+
+def test_a_secret_rotated_with_the_old_one_as_fallback_replays_the_answer():
+    from django.conf import settings
+
+    old = settings.SECRET_KEY
+    with _flash("ProviderCodeTestProvider"):
+        first = call("notifications.deliver_code", _req(key="attempt-rot-2"))
+        with override_settings(SECRET_KEY=NEW_SECRET, SECRET_KEY_FALLBACKS=[old]):
+            again = call("notifications.deliver_code", _req(key="attempt-rot-2"))
+            other = call("notifications.deliver_code", _req(key="attempt-rot-2", phone="+4587654321"))
+    assert again == first and again["code"] == "0427"
+    assert (other["status"], other["reason"]) == ("rejected", "idempotency_conflict")
+    assert len(scripted.ProviderCodeTestProvider.calls) == 1
+
+
+def test_a_sealed_code_moved_to_another_key_does_not_open():
+    from stapel_notifications.code_delivery import _checkpoint_key
+
+    with _flash("ProviderCodeTestProvider"):
+        call("notifications.deliver_code", _req(key="attempt-src-1"))
+        call("notifications.deliver_code", _req(key="attempt-dst-1"))
+        src = cache.get(_checkpoint_key("flash_call", "attempt-src-1"))
+        dst = _checkpoint_key("flash_call", "attempt-dst-1")
+        cache.set(dst, {**cache.get(dst), "sealed_code": src["sealed_code"]}, 300)
+        again = call("notifications.deliver_code", _req(key="attempt-dst-1"))
+    assert (again["status"], again["reason"], again["code"]) == (
+        "unknown", "checkpoint_unreadable", None)
+
+
+def test_seals_use_a_fresh_nonce():
+    import base64
+
+    from stapel_notifications.code_delivery import _seal
+
+    a, b = (base64.urlsafe_b64decode(_seal("k", "0427")) for _ in range(2))
+    assert a[:12] != b[:12]
+
+
+def test_a_pending_marker_left_by_a_killed_worker_blocks_retries_for_the_ttl():
+    """Documented: a hard kill (no finally) leaves the key in progress."""
+    from stapel_notifications.code_delivery import _checkpoint_key, _fingerprint, _key_id, _secrets
+    from stapel_notifications.code_delivery import request_from_payload
+
+    with _flash("CallerTestProvider"):
+        req = request_from_payload(_req(code="1234", key="attempt-kill-1"))
+        cache.add(_checkpoint_key("flash_call", "attempt-kill-1"),
+                  {"state": "pending", "key_id": _key_id(_secrets()[0]),
+                   "binding": _fingerprint(req)}, 300)
+        answer = call("notifications.deliver_code", _req(code="1234", key="attempt-kill-1"))
+    assert (answer["status"], answer["reason"]) == ("unknown", "in_progress")
+    assert scripted.CallerTestProvider.calls == []
 
 
 def test_a_tampered_seal_is_unknown_not_a_code(monkeypatch):
@@ -683,11 +739,13 @@ def test_a_failure_after_the_marker_does_not_block_the_retry(monkeypatch):
 def test_a_bad_payload_is_refused_with_schema_validation_off(bad):
     from stapel_core.comm import FunctionCallError
 
+    from stapel_notifications.code_delivery import CodePayloadError
+
     payload = {**_req(code="1234", key="attempt-bad-1"), **bad}
     with override_settings(STAPEL_COMM={"VALIDATE_SCHEMAS": False}), _flash("CallerTestProvider"):
         with pytest.raises(FunctionCallError) as caught:
             call("notifications.deliver_code", payload)
-    assert "CodePayloadError" in repr(caught.value.__cause__) or "deliver_code" in str(caught.value)
+    assert isinstance(caught.value.__cause__, CodePayloadError)
     assert scripted.CallerTestProvider.calls == []
 
 
@@ -727,14 +785,69 @@ def test_the_function_timeout_check():
     from stapel_notifications.checks import check_code_function_timeout
     from stapel_notifications.code_delivery import recommended_function_timeouts
 
+    routed = {"notifications.": "http://notifications.internal/notifications/"}
     assert recommended_function_timeouts() == {"notifications.": 20.0}
     assert check_code_function_timeout(None) == []  # in process: no wire
-    with override_settings(STAPEL_COMM={"FUNCTION_TRANSPORT": "http"}):
+    # The serving side: http, but nothing routes notifications. away from it.
+    with override_settings(STAPEL_COMM={"FUNCTION_TRANSPORT": "http",
+                                        "FUNCTION_ROUTES": {"users.": "http://users/"}}):
+        assert check_code_function_timeout(None) == []
+    # nats/custom: caller and callee look alike, nothing is judged.
+    with override_settings(STAPEL_COMM={"FUNCTION_TRANSPORT": "nats"}):
+        assert check_code_function_timeout(None) == []
+    # A caller that routes the function over HTTP with the 5 s default.
+    with override_settings(STAPEL_COMM={"FUNCTION_TRANSPORT": "http", "FUNCTION_ROUTES": routed}):
         (warning,) = check_code_function_timeout(None)
         assert warning.id == "stapel_notifications.W009"
-        with override_settings(STAPEL_COMM={"FUNCTION_TRANSPORT": "http",
-                                            "FUNCTION_TIMEOUTS": recommended_function_timeouts()}):
-            assert check_code_function_timeout(None) == []
+    with override_settings(STAPEL_COMM={"FUNCTION_TRANSPORT": "http", "FUNCTION_ROUTES": routed,
+                                        "FUNCTION_TIMEOUTS": recommended_function_timeouts()}):
+        assert check_code_function_timeout(None) == []
+
+
+def test_a_bad_code_delivery_timeout_falls_back_and_warns():
+    from stapel_notifications.checks import check_code_delivery_timeout_value
+    from stapel_notifications.code_delivery import provider_timeout, request_from_payload
+
+    assert check_code_delivery_timeout_value(None) == []
+    for bad in ("abc", 0, -3, None, True):
+        with override_settings(STAPEL_NOTIFICATIONS={**BRAND, "CODE_DELIVERY_TIMEOUT": bad}):
+            notifications_settings.reload()
+            assert request_from_payload(_req(code="1234")).timeout_seconds == 10.0
+            assert provider_timeout() == 15.0
+            (warning,) = check_code_delivery_timeout_value(None)
+            assert warning.id == "stapel_notifications.W010"
+    with override_settings(STAPEL_NOTIFICATIONS={**BRAND, "CODE_DELIVERY_TIMEOUT": "25"}):
+        notifications_settings.reload()
+        assert request_from_payload(_req(code="1234")).timeout_seconds == 25.0
+
+
+def test_a_type_routed_to_flash_call_hands_the_provider_its_timeout():
+    from stapel_notifications.services import process_notification
+
+    with _flash("CallerTestProvider", CODE_DELIVERY_TIMEOUT=7, TYPES={
+        "login_call": {"channels": ["flash_call"], "group": "auth"},
+    }):
+        notifications_settings.reload()
+        process_notification("login_call", None, {"code": "4821"}, phone=PHONE)
+    assert scripted.CallerTestProvider.calls[0].timeout_seconds == 7.0
+
+
+def test_the_scrub_command_keeps_library_facts():
+    from django.core.management import call_command
+
+    from stapel_notifications.models import NotificationLog
+
+    with _flash("ProviderCodeTestProvider"):
+        call("notifications.deliver_code", _req(key="attempt-scrub-1"))
+    NotificationLog.objects.create(
+        user_id=None, notification_type="otp_code", channel="sms", status="sent",
+        recipient=PHONE, data={"event_id": "e-9"})
+    # A legacy row the command must still rewrite: an undeclared key.
+    NotificationLog.objects.filter(channel="sms").update(data={"event_id": "e-9", "code": "482913"})
+    call_command("scrub_notification_logs", "--commit", stdout=__import__("io").StringIO())
+    data = NotificationLog.objects.get(channel="flash_call").data
+    assert (data["mode"], data["provider_ref"]) == ("provider_code", "code-1")
+    assert NotificationLog.objects.get(channel="sms").data == {"event_id": "e-9"}
 
 
 # ── The journal: library facts vs caller data ────────────────────────────────

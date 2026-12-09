@@ -181,13 +181,21 @@ class NotificationLog(models.Model):
         back in the feed, so they are only stripped of credential carriers,
         not filtered by key.
         """
-        from .telemetry import library_facts, redact_text, scrub_data
+        from .telemetry import redact_text
 
-        self.data = {**scrub_data(self.notification_type, self.data),
-                     **library_facts(self.library_facts)}
+        self.data = self.filtered_data()
         self.title = redact_text(self.title)
         self.body = redact_text(self.body)
         super().save(*args, **kwargs)
+
+    def filtered_data(self) -> dict:
+        """``data`` as the journal keeps it: the filter, then the library's
+        own facts. Every path that rewrites ``data`` goes through this —
+        ``save()`` and the bulk ``scrub_notification_logs`` command alike."""
+        from .telemetry import library_facts, scrub_data
+
+        return {**scrub_data(self.notification_type, self.data),
+                **library_facts(self.library_facts)}
 
     @property
     def library_facts(self) -> dict:
@@ -209,7 +217,9 @@ class NotificationLog(models.Model):
 
         instance = super().from_db(db, field_names, values)
         data = instance.__dict__.get("data")
-        if isinstance(data, dict):
+        # Only the flash-call channel writes library facts; on any other row
+        # the same keys came from declared telemetry and stay under its rule.
+        if isinstance(data, dict) and instance.__dict__.get("channel") == "flash_call":
             instance._library_facts = {k: data[k] for k in LIBRARY_FACT_KEYS if k in data}
         return instance
 

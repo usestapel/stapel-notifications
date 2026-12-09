@@ -3,7 +3,7 @@
 Rows written before the journal filtered itself (stapel-notifications
 < 0.11) hold whatever the caller passed: one-time passcodes, sign-in and
 invitation links with their tokens, the initial password of a provisioned
-account. New rows cannot (``NotificationLog.save`` → ``telemetry.scrub_data``);
+account. New rows cannot (``NotificationLog.save`` → ``filtered_data``);
 the old ones sit there until somebody rewrites them, and nothing in a
 migration should silently edit an audit table.
 
@@ -26,7 +26,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from stapel_notifications.models import NotificationLog
-from stapel_notifications.telemetry import redact_text, scrub_data
+from stapel_notifications.telemetry import redact_text
 
 BATCH = 500
 
@@ -75,7 +75,8 @@ class Command(BaseCommand):
         batch: list[NotificationLog] = []
         for row in queryset.iterator(chunk_size=BATCH):
             scanned += 1
-            data = scrub_data(row.notification_type, row.data)
+            # The same filter save() applies, library facts included.
+            data = row.filtered_data()
             title = redact_text(row.title)
             body = redact_text(row.body)
             if data == row.data and title == row.title and body == row.body:

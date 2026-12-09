@@ -896,20 +896,30 @@ def check_flash_call_provider_shape(app_configs, **kwargs):
 
 @checks.register(checks.Tags.compatibility)
 def check_code_function_timeout(app_configs, **kwargs):
-    """W009 — this process would call the code facade with too short a timeout.
+    """W009 — this process calls the code facade with too short a timeout.
 
-    Over a wire (``FUNCTION_TRANSPORT`` other than ``inprocess``) a call to
-    ``notifications.deliver_code`` is bounded by the comm function timeout,
-    5 s by default, while a provider may take ``provider_timeout()``. A
-    caller that gives up first reports a code that was sent as lost.
-    In-process calls have no wire and are not checked.
+    A call to ``notifications.deliver_code`` over HTTP is bounded by the comm
+    function timeout, 5 s by default, while a provider may take
+    ``provider_timeout()``. A caller that gives up first reports a code that
+    was sent as lost.
+
+    Only a process that is a CALLER over a wire is judged: ``http`` transport
+    with a ``FUNCTION_ROUTES`` prefix matching the function. The service
+    that serves the function has no such route and is never warned; over
+    ``nats`` or a custom transport caller and callee look alike, so nothing
+    is checked — the caller applies ``recommended_function_timeouts()``
+    itself (MODULE.md, "Timeouts"). This check only runs where
+    stapel-notifications is installed; a split caller (auth) does not run it.
     """
     from stapel_core.comm.config import comm_setting
     from stapel_core.comm.functions import resolve_timeout
 
     from .code_delivery import FUNCTION_TIMEOUT_MARGIN, provider_timeout, recommended_function_timeouts
 
-    if comm_setting("FUNCTION_TRANSPORT", "inprocess") == "inprocess":
+    if comm_setting("FUNCTION_TRANSPORT", "inprocess") != "http":
+        return []
+    routes = comm_setting("FUNCTION_ROUTES", {}) or {}
+    if not any("notifications.deliver_code".startswith(prefix) for prefix in routes):
         return []
     effective = resolve_timeout("notifications.deliver_code", None)
     needed = provider_timeout() + FUNCTION_TIMEOUT_MARGIN
@@ -921,4 +931,20 @@ def check_code_function_timeout(app_configs, **kwargs):
         "first reports a sent code as lost.",
         hint=f"STAPEL_COMM['FUNCTION_TIMEOUTS'] = {recommended_function_timeouts()!r}",
         id="stapel_notifications.W009",
+    )]
+
+
+@checks.register(checks.Tags.compatibility)
+def check_code_delivery_timeout_value(app_configs, **kwargs):
+    """W010 — ``CODE_DELIVERY_TIMEOUT`` is not a positive number; 10 s is used."""
+    from .code_delivery import DEFAULT_CODE_DELIVERY_TIMEOUT, parse_timeout
+    from .conf import notifications_settings
+
+    value = notifications_settings.CODE_DELIVERY_TIMEOUT
+    if parse_timeout(value) is not None:
+        return []
+    return [checks.Warning(
+        f"STAPEL_NOTIFICATIONS['CODE_DELIVERY_TIMEOUT']={value!r} is not a positive "
+        f"number of seconds; {DEFAULT_CODE_DELIVERY_TIMEOUT:g} is used.",
+        id="stapel_notifications.W010",
     )]

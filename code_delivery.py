@@ -79,10 +79,13 @@ IN_PROGRESS = "in_progress"
 #: ``rejected``: this idempotency key was used with another channel, number
 #: or code. Nothing was sent for this call.
 IDEMPOTENCY_CONFLICT = "idempotency_conflict"
+#: ``unknown``: this key's checkpoint cannot be read (written under a secret
+#: no longer known, or tampered with). Something may have been sent.
+CHECKPOINT_UNREADABLE = "checkpoint_unreadable"
 REASONS = (
     INVALID_NUMBER, INSUFFICIENT_FUNDS, PROVIDER_ERROR, TIMEOUT,
     UNCONFIGURED, RATE_LIMITED, CODE_LENGTH_MISMATCH, IN_PROGRESS,
-    IDEMPOTENCY_CONFLICT,
+    IDEMPOTENCY_CONFLICT, CHECKPOINT_UNREADABLE,
 )
 
 #: Seconds the SMS channel may spend on the wire: the ``gatewayapi`` class's
@@ -380,65 +383,109 @@ def _journal(request: CodeRequest, mode: str, answer: dict) -> None:
     )
 
 
-def _fingerprint(request: CodeRequest) -> str:
-    """What the idempotency key was first used for, keyed with SECRET_KEY so
-    the checkpoint does not reveal the code it binds."""
+def _secrets() -> list[str]:
+    """SECRET_KEY first, then SECRET_KEY_FALLBACKS: a checkpoint written
+    before a rotation stays readable while the old key is a fallback."""
+    from django.conf import settings
+
+    return [settings.SECRET_KEY, *getattr(settings, "SECRET_KEY_FALLBACKS", [])]
+
+
+def _hmac(salt: str, value: str, secret: str):
     from django.utils.crypto import salted_hmac
 
+    return salted_hmac(salt, value, secret=secret, algorithm="sha256")
+
+
+def _fingerprint(request: CodeRequest, secret: Optional[str] = None) -> str:
+    """What the idempotency key was first used for, keyed with a secret so
+    the checkpoint does not reveal the code it binds."""
     material = "\x1f".join((request.channel, request.phone, request.code or "",
                             str(request.code_length)))
-    return salted_hmac("stapel_notifications.code_delivery.binding", material,
-                       algorithm="sha256").hexdigest()
+    return _hmac("stapel_notifications.code_delivery.binding", material,
+                 secret if secret is not None else _secrets()[0]).hexdigest()
 
 
-def _cipher_key(checkpoint_key: str) -> bytes:
-    from django.utils.crypto import salted_hmac
-
-    return salted_hmac("stapel_notifications.code_delivery.seal", checkpoint_key,
-                       algorithm="sha256").digest()
+def _key_id(secret: str) -> str:
+    """Names the secret a checkpoint was written under, without revealing it."""
+    return _hmac("stapel_notifications.code_delivery.key_id", "", secret).hexdigest()[:16]
 
 
-def _seal(checkpoint_key: str, code: str) -> str:
-    """AES-GCM under a key derived from SECRET_KEY and the checkpoint key."""
+def _known_key(stored: dict) -> Optional[str]:
+    """The current or fallback secret *stored* was written under, if any."""
+    for secret in _secrets():
+        if stored.get("key_id") == _key_id(secret):
+            return secret
+    return None
+
+
+def _cipher_key(checkpoint_key: str, secret: str) -> bytes:
+    return _hmac("stapel_notifications.code_delivery.seal", checkpoint_key, secret).digest()
+
+
+def _seal(checkpoint_key: str, code: str, secret: Optional[str] = None) -> str:
+    """AES-GCM under a key derived from the secret and the checkpoint key,
+    which is also the associated data: a blob is readable only where it was
+    written."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
     nonce = os.urandom(12)
-    sealed = AESGCM(_cipher_key(checkpoint_key)).encrypt(
-        nonce, code.encode(), checkpoint_key.encode())
+    key = _cipher_key(checkpoint_key, secret if secret is not None else _secrets()[0])
+    sealed = AESGCM(key).encrypt(nonce, code.encode(), checkpoint_key.encode())
     return base64.urlsafe_b64encode(nonce + sealed).decode()
 
 
-def _unseal(checkpoint_key: str, token: str) -> Optional[str]:
+def _unseal(checkpoint_key: str, token: str, secret: str) -> Optional[str]:
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
     try:
         raw = base64.urlsafe_b64decode(token.encode())
-        return AESGCM(_cipher_key(checkpoint_key)).decrypt(
+        return AESGCM(_cipher_key(checkpoint_key, secret)).decrypt(
             raw[:12], raw[12:], checkpoint_key.encode()).decode()
     except (InvalidTag, ValueError, TypeError):
         return None
 
 
-def _store(cache, key: str, fingerprint: str, answer: dict, ttl: int) -> None:
+def _store(cache, key: str, request: CodeRequest, answer: dict, ttl: int) -> None:
     """The answer as kept for a retry: never the code in the clear."""
+    secret = _secrets()[0]
     kept = {**answer, "code": None}
-    sealed = _seal(key, answer["code"]) if answer.get("code") else None
-    cache.set(key, {"state": "done", "binding": fingerprint, "answer": kept,
+    sealed = _seal(key, answer["code"], secret) if answer.get("code") else None
+    cache.set(key, {"state": "done", "key_id": _key_id(secret),
+                    "binding": _fingerprint(request, secret), "answer": kept,
                     "sealed_code": sealed}, ttl)
 
 
-def _replay(key: str, stored: dict) -> dict:
+def _replay(key: str, stored: dict, secret: str) -> dict:
     answer = dict(stored["answer"])
     if stored.get("sealed_code"):
-        code = _unseal(key, stored["sealed_code"])
+        code = _unseal(key, stored["sealed_code"], secret)
         if code is None:
-            # SECRET_KEY rotated under the checkpoint: the code is gone, and
-            # an accepted answer without it would be unusable.
+            # Tampered, or moved from another key: an accepted answer without
+            # its code would be unusable, and the code may have left.
             logger.error("code delivery checkpoint %s cannot be unsealed", key)
-            return {**answer, "status": UNKNOWN, "code": None, "reason": PROVIDER_ERROR}
+            return {**answer, "status": UNKNOWN, "code": None, "reason": CHECKPOINT_UNREADABLE}
         answer["code"] = code
     return answer
+
+
+def _from_checkpoint(request: CodeRequest, key: str, stored: dict) -> dict:
+    """The answer for a call that found its key already taken."""
+    secret = _known_key(stored)
+    if secret is None:
+        # Written under a secret that is neither SECRET_KEY nor a fallback:
+        # whether this is the same request cannot be told, and something may
+        # have been sent. Never a refusal that claims nothing went out.
+        logger.error("code delivery checkpoint %s was written under an unknown secret", key)
+        return _refusal(request, UNKNOWN, CHECKPOINT_UNREADABLE)
+    if stored.get("binding") != _fingerprint(request, secret):
+        logger.warning("code delivery on %s: idempotency key reused for another request",
+                       request.channel)
+        return _refusal(request, REJECTED, IDEMPOTENCY_CONFLICT)
+    if stored.get("state") == "done":
+        return _replay(key, stored, secret)
+    return _refusal(request, UNKNOWN, IN_PROGRESS)
 
 
 def _refusal(request: CodeRequest, status: str, reason: str) -> dict:
@@ -462,16 +509,11 @@ def deliver_code(request: CodeRequest) -> dict:
 
     key = _checkpoint_key(request.channel, request.idempotency_key)
     ttl = max(int(request.ttl_seconds), 1)
-    fingerprint = _fingerprint(request)
-    if not cache.add(key, {"state": "pending", "binding": fingerprint}, ttl):
-        stored = cache.get(key) or {}
-        if stored.get("binding") not in (None, fingerprint):
-            logger.warning("code delivery on %s: idempotency key reused for another request",
-                           request.channel)
-            return _refusal(request, REJECTED, IDEMPOTENCY_CONFLICT)
-        if stored.get("state") == "done":
-            return _replay(key, stored)
-        return _refusal(request, UNKNOWN, IN_PROGRESS)
+    secret = _secrets()[0]
+    pending = {"state": "pending", "key_id": _key_id(secret),
+               "binding": _fingerprint(request, secret)}
+    if not cache.add(key, pending, ttl):
+        return _from_checkpoint(request, key, cache.get(key) or {})
 
     try:
         answer = _deliver_once(request)
@@ -480,7 +522,7 @@ def deliver_code(request: CodeRequest) -> dict:
         # code's lifetime: the caller's retry would be turned away unheard.
         cache.delete(key)
         raise
-    _store(cache, key, fingerprint, answer, ttl)
+    _store(cache, key, request, answer, ttl)
     return answer
 
 
@@ -566,8 +608,6 @@ class CodePayloadError(ValueError):
 
 
 def request_from_payload(payload: dict) -> CodeRequest:
-    from .conf import notifications_settings
-
     def need(cond, what):
         if not cond:
             raise CodePayloadError(f"notifications.deliver_code: {what}")
@@ -598,20 +638,37 @@ def request_from_payload(payload: dict) -> CodeRequest:
         ttl_seconds=ttl,
         language=language,
         idempotency_key=key,
-        timeout_seconds=float(notifications_settings.CODE_DELIVERY_TIMEOUT),
+        timeout_seconds=code_delivery_timeout(),
     )
+
+
+DEFAULT_CODE_DELIVERY_TIMEOUT = 10.0
+
+
+def parse_timeout(value) -> Optional[float]:
+    """*value* as a positive, finite number of seconds, else ``None``."""
+    if isinstance(value, bool):
+        return None
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return None
+    return seconds if 0 < seconds < float("inf") else None
+
+
+def code_delivery_timeout() -> float:
+    """``CODE_DELIVERY_TIMEOUT``, or 10 s when it is not a positive number
+    (``checks.W010`` says so at boot)."""
+    from .conf import notifications_settings
+
+    seconds = parse_timeout(notifications_settings.CODE_DELIVERY_TIMEOUT)
+    return DEFAULT_CODE_DELIVERY_TIMEOUT if seconds is None else seconds
 
 
 def provider_timeout() -> float:
     """The longest a provider call may take: the flash-call providers' bound
     (``CODE_DELIVERY_TIMEOUT``) or the SMS classes' own (``SMS_WIRE_TIMEOUT``)."""
-    from .conf import notifications_settings
-
-    try:
-        flash = float(notifications_settings.CODE_DELIVERY_TIMEOUT)
-    except (TypeError, ValueError):
-        flash = 10.0
-    return max(flash, float(SMS_WIRE_TIMEOUT))
+    return max(code_delivery_timeout(), float(SMS_WIRE_TIMEOUT))
 
 
 def recommended_function_timeouts() -> dict:
@@ -631,6 +688,7 @@ __all__ = [
     "PipelineSMSCodeProvider", "classify_failure", "code_provider",
     "deliver_code", "check_code", "report_code_outcome", "request_from_payload",
     "secret_from_env", "mask_phone", "CodePayloadError", "expiry_minutes",
-    "provider_timeout", "recommended_function_timeouts",
+    "provider_timeout", "recommended_function_timeouts", "code_delivery_timeout",
+    "parse_timeout", "DEFAULT_CODE_DELIVERY_TIMEOUT", "CHECKPOINT_UNREADABLE",
     "IN_PROGRESS", "IDEMPOTENCY_CONFLICT", "SMS_WIRE_TIMEOUT",
 ]

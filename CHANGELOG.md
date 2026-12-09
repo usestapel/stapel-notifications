@@ -34,10 +34,19 @@ the wire (held by the 0.32.1 golden transcript in
   `secret_from_env` for adapters.
 - Payloads are validated in the facade too (E.164 number, digit code), with
   comm schema validation off. `expiry_minutes` rounds up, never zero.
-- `checks.W009`: a wire transport whose function timeout is shorter than a
-  provider may take; `code_delivery.recommended_function_timeouts()`
-  (`{"notifications.": 20}` by default). `checks.E012` judges a provider that
-  sets `mode` in `__init__` by an instance.
+- `code_delivery.recommended_function_timeouts()` (`{"notifications.": 20}`
+  by default): the caller's `STAPEL_COMM["FUNCTION_TIMEOUTS"]` must be at
+  least this. `checks.W009` warns a process that routes `notifications.` to a
+  remote URL over HTTP with less; the serving side is never warned.
+  `checks.W010`: `CODE_DELIVERY_TIMEOUT` not a positive number (10 s used).
+  `checks.E012` judges a provider that sets `mode` in `__init__` by an
+  instance.
+- The checkpoint records which secret wrote it and is read with `SECRET_KEY`
+  or any `SECRET_KEY_FALLBACKS` entry; under an unknown secret the retry is
+  `unknown/checkpoint_unreadable`, never a refusal.
+- `NotificationLog.filtered_data()`: the one filter for `data`, used by
+  `save()` and by `scrub_notification_logs`, which no longer drops a flash
+  call's `mode`/`provider_ref`.
 - `ChannelOutcome.error` (not compared): the exception a failed provider
   raised, so a caller can tell a timeout from a refusal.
 

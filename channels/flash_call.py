@@ -101,6 +101,7 @@ def _deliver_flash_call(msg) -> bool:
         MODE_CALLER,
         CodeDeliveryError,
         CodeRequest,
+        code_delivery_timeout,
     )
 
     if not msg.phone:
@@ -121,6 +122,7 @@ def _deliver_flash_call(msg) -> bool:
         ttl_seconds=int(msg.all_vars.get("expiry_minutes") or 10) * 60,
         language=msg.lang,
         idempotency_key=str(msg.log_id),
+        timeout_seconds=code_delivery_timeout(),
     ))
     if answer.status != ACCEPTED:
         raise CodeDeliveryError(answer.status, answer.reason)

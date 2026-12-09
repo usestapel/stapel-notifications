@@ -951,7 +951,7 @@ deployment cannot deliver on the channel), `unknown` (it may have left: a
 timeout, or the first call under the key still running). `reason`:
 `invalid_number`, `insufficient_funds`, `provider_error`, `timeout`,
 `unconfigured`, `rate_limited`, `code_length_mismatch`, `in_progress`,
-`idempotency_conflict`; a provider's own reason outside this list arrives as
+`idempotency_conflict`, `checkpoint_unreadable`; a provider's own reason outside this list arrives as
 `provider_error`, and `code_length` is the length of the returned code
 whenever one is returned. A payload that breaks the schema (non-E.164 number,
 non-digit code, …) is refused with `CodePayloadError` even when comm schema
@@ -1007,7 +1007,18 @@ HMAC under `SECRET_KEY`, so the binding does not reveal the code):
   and calls nobody;
 - a retry while the first call is still running is `unknown/in_progress`;
 - an exception between taking the key and storing the answer releases the
-  key, so the retry is heard.
+  key, so the retry is heard;
+- a worker killed outright (no `finally` runs: SIGKILL, OOM) leaves the key
+  `unknown/in_progress` until `ttl_seconds` runs out. That is the honest
+  answer — the provider may have acted — and the caller's way on is a new
+  attempt with a new key once the user asks again.
+
+**Secret rotation.** The checkpoint records which secret wrote it. It is
+read with `SECRET_KEY` or any `SECRET_KEY_FALLBACKS` entry, so a rotation
+that keeps the old key as a fallback changes nothing. Written under a secret
+that is neither, it cannot be compared or opened: the retry is
+`unknown/checkpoint_unreadable` — never a refusal that claims nothing was
+sent, and nobody is called.
 
 For SMS the delivery claim also holds when the cache loses the checkpoint: a
 claim confirmed as delivered answers `accepted`, a claim still in flight
@@ -1017,14 +1028,22 @@ does not record the code, so a retry with the same key and number but a
 different code is answered `accepted` for the code that was sent first.
 Callers must reuse a key only with the code they stored for it.
 
+**Flash call has no durable fallback.** Its idempotency lives only in the
+cache checkpoint. If the cache loses the key (eviction, flush, restart of a
+non-persistent cache) before the code expires, a retry under that key calls
+the provider again — a second call, and in the provider modes a second code.
+Run the facade on a shared, persistent cache, sized so these entries are not
+evicted before their TTL.
+
 **Exposure of a provider's code.** In `provider_code` mode the checkpoint
 keeps the code for its lifetime so a retrying caller can be given it again.
-It is stored sealed — AES-GCM, key derived from `SECRET_KEY` and the
-checkpoint key, the checkpoint key as associated data — and opened only to
-answer that retry. Reading the cache alone does not reveal it; anyone holding
-both the cache contents and `SECRET_KEY` can open it while it lives. The
-caller's own store, by contrast, keeps only a hash. A seal that cannot be
-opened (tampered, or `SECRET_KEY` changed) answers `unknown`, never a code.
+It is stored sealed — AES-GCM with a fresh nonce, key derived from the secret
+and the checkpoint key, the checkpoint key as associated data (a blob copied
+to another key does not open) — and opened only to answer that retry. Reading
+the cache alone does not reveal it; anyone holding both the cache contents and
+the secret can open it while it lives. The caller's own store, by contrast,
+keeps only a hash. A seal that cannot be opened answers
+`unknown/checkpoint_unreadable`, never a code.
 
 **Timeouts.** `CODE_DELIVERY_TIMEOUT` (10 s) bounds a flash-call provider: it
 is handed to the provider with every `deliver`/`check`. The SMS channel keeps
@@ -1037,10 +1056,22 @@ and is bounded only by the caller), because changing them would change the
 STAPEL_COMM = {"FUNCTION_TIMEOUTS": {"notifications.": 20}}  # code_delivery.recommended_function_timeouts()
 ```
 
-`checks.W009` warns when this process would call the facade over a wire
-with a shorter timeout. A caller that does time out must treat the attempt
-as `unknown` (the code may have left), not as a failure to resend under a
-new key.
+> **Requirement for integrators (auth and any other caller).** The process
+> that CALLS `notifications.deliver_code` / `check_code` over a wire must set
+> `STAPEL_COMM["FUNCTION_TIMEOUTS"]` to at least
+> `recommended_function_timeouts()` — `{"notifications.": 20}` with the
+> defaults, more if this service raises `CODE_DELIVERY_TIMEOUT`. The setting
+> belongs to the caller, not to this service: notifications cannot set it,
+> and in a split deployment the caller does not run this package's checks.
+> A caller that still times out must treat the attempt as `unknown` (the code
+> may have left), never resend under a new key as if nothing was sent.
+
+`checks.W009` covers the cases it can see: a process with this package
+installed that routes `notifications.` to a remote URL over HTTP with a
+shorter timeout. The serving side is never warned; over `nats` or a custom
+transport caller and callee look alike and nothing is checked.
+`CODE_DELIVERY_TIMEOUT` that is not a positive number falls back to 10 s
+(`checks.W010`).
 
 **Secrets** come from the environment only: an adapter reads its credential
 with `code_delivery.secret_from_env(NAME)`, which raises

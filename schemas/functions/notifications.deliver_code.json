@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "notifications.deliver_code",
-  "description": "Deliver a one-time code by SMS or flash call. Answer: {status: accepted|rejected|unavailable|unknown, mode: caller|provider_code|provider_verify, code (provider_code only, else null), code_length, provider_ref, reason: invalid_number|insufficient_funds|provider_error|timeout|unconfigured|rate_limited|code_length_mismatch|in_progress|idempotency_conflict|null}. A repeated call with the same idempotency_key and the same channel, phone and code returns the first answer and sends nothing; the same key with another phone or code is rejected with idempotency_conflict. Callers need a function timeout above the provider's (STAPEL_COMM FUNCTION_TIMEOUTS {\"notifications.\": 20} with the defaults).",
+  "description": "Deliver a one-time code by SMS or flash call. Answer: {status: accepted|rejected|unavailable|unknown, mode: caller|provider_code|provider_verify, code (provider_code only, else null), code_length, provider_ref, reason: invalid_number|insufficient_funds|provider_error|timeout|unconfigured|rate_limited|code_length_mismatch|in_progress|idempotency_conflict|checkpoint_unreadable|null}. A repeated call with the same idempotency_key and the same channel, phone and code returns the first answer and sends nothing; the same key with another phone or code is rejected with idempotency_conflict. Callers need a function timeout above the provider's (STAPEL_COMM FUNCTION_TIMEOUTS {\"notifications.\": 20} with the defaults).",
   "type": "object",
   "properties": {
     "channel": {"type": "string", "enum": ["sms", "flash_call"], "description": "Which code-delivery channel."},
