@@ -1037,3 +1037,145 @@ def test_erasure_takes_further_contacts_from_the_caller(monkeypatch):
     assert not NotificationDelivery.objects.filter(recipient=PHONE).exists()
     assert counts["log_rows_anonymized"] == 1
     assert erase_account(uuid.uuid4(), contacts=[PHONE])["log_rows_anonymized"] == 0
+
+
+# ── Round-4 review regressions ───────────────────────────────────────────────
+
+
+def _log(**kw):
+    from stapel_notifications.models import NotificationLog
+
+    base = dict(user_id=None, notification_type="otp_code", channel="sms", status="sent",
+                recipient=PHONE, data={"event_id": "e"})
+    base.update(kw)
+    return NotificationLog.objects.create(**base)
+
+
+def test_an_account_flash_call_loses_its_provider_ref_on_erasure():
+    """End to end: a type routed to flash_call, sent to an account, erased."""
+    import uuid
+
+    from stapel_notifications.erasure import erase_account
+    from stapel_notifications.models import NotificationLog
+    from stapel_notifications.services import process_notification
+
+    uid = uuid.uuid4()
+    with _flash("CallerTestProvider", TYPES={
+        "login_call": {"channels": ["flash_call"], "group": "auth"},
+    }):
+        notifications_settings.reload()
+        process_notification("login_call", str(uid), {"code": "4821"}, phone=PHONE)
+    row = NotificationLog.objects.get(channel="flash_call")
+    assert row.user_id is not None and row.data["provider_ref"] == "caller-1"
+    erase_account(uid)
+    row = NotificationLog.objects.get(pk=row.pk)
+    assert (row.user_id, row.recipient) == (None, "")
+    assert "provider_ref" not in row.data
+
+
+def test_a_chat_id_never_erases_an_sms_to_the_same_digits():
+    import uuid
+
+    from stapel_notifications.erasure import erase_account
+    from stapel_notifications.models import NotificationDelivery, NotificationLog, UserContact
+
+    uid = uuid.uuid4()
+    UserContact.objects.create(user_id=uid, telegram_chat_id="6505551234")
+    sms = _log(recipient="6505551234")
+    chat = _log(channel="telegram", recipient="6505551234")
+    NotificationDelivery.objects.create(event_id="ev-sms", channel="sms", recipient="6505551234",
+                                        template_version="otp_code", state="delivered")
+    NotificationDelivery.objects.create(event_id="ev-tg", channel="telegram", recipient="6505551234",
+                                        template_version="otp_code", state="delivered")
+    erase_account(uid)
+    assert NotificationLog.objects.get(pk=sms.pk).recipient == "6505551234"
+    assert NotificationLog.objects.get(pk=chat.pk).recipient == ""
+    assert NotificationDelivery.objects.filter(event_id="ev-sms").exists()
+    assert not NotificationDelivery.objects.filter(event_id="ev-tg").exists()
+
+
+def test_a_shared_number_leaves_the_other_accounts_rows_alone():
+    import uuid
+
+    from stapel_notifications.erasure import erase_account
+    from stapel_notifications.models import NotificationLog, UserContact
+
+    a, b = uuid.uuid4(), uuid.uuid4()
+    UserContact.objects.create(user_id=a, phone=PHONE)
+    UserContact.objects.create(user_id=b, phone=PHONE)
+    theirs = _log(user_id=b)
+    nobodys = _log()
+    erase_account(a)
+    assert NotificationLog.objects.get(pk=theirs.pk).recipient == PHONE
+    assert NotificationLog.objects.get(pk=nobodys.pk).recipient == ""
+
+
+@pytest.mark.parametrize("junk", ["()", "-", " . ", "unknown", ""])
+def test_junk_contacts_touch_no_blank_or_placeholder_row(junk):
+    import uuid
+
+    from stapel_notifications.erasure import erase_account
+    from stapel_notifications.models import NotificationDelivery, NotificationLog
+
+    blank = _log(recipient="", body="kept")
+    placeholder = _log(recipient="unknown", body="kept")
+    NotificationDelivery.objects.create(event_id="ev-blank", channel="sms", recipient="",
+                                        template_version="otp_code", state="delivered")
+    counts = erase_account(uuid.uuid4(), contacts=[junk])
+    assert counts["log_rows_anonymized"] == 0 and counts["delivery_claims"] == 0
+    assert NotificationLog.objects.get(pk=blank.pk).body == "kept"
+    assert NotificationLog.objects.get(pk=placeholder.pk).recipient == "unknown"
+    assert NotificationDelivery.objects.filter(event_id="ev-blank").exists()
+
+
+def test_an_email_contact_matches_its_lower_case_spelling():
+    import uuid
+
+    from stapel_notifications.erasure import erase_account
+    from stapel_notifications.models import NotificationLog, UserContact
+
+    uid = uuid.uuid4()
+    UserContact.objects.create(user_id=uid, email="Bob@Shop.example")
+    row = _log(channel="email", recipient="bob@shop.example")
+    sms = _log(recipient="bob@shop.example")
+    erase_account(uid)
+    assert NotificationLog.objects.get(pk=row.pk).recipient == ""
+    assert NotificationLog.objects.get(pk=sms.pk).recipient == "bob@shop.example"
+
+
+def test_refresh_after_an_erasure_does_not_resurrect_the_provider_ref():
+    import uuid
+
+    from stapel_notifications.erasure import erase_account
+    from stapel_notifications.models import NotificationLog
+
+    uid = uuid.uuid4()
+    row = _log(user_id=uid, channel="flash_call",
+               library_facts={"mode": "caller", "provider_ref": "ref-U"})
+    loaded = NotificationLog.objects.get(pk=row.pk)
+    assert loaded.library_facts["provider_ref"] == "ref-U"
+    erase_account(uid)
+    loaded.refresh_from_db()
+    loaded.status = "failed"
+    loaded.save()
+    data = NotificationLog.objects.get(pk=row.pk).data
+    assert "provider_ref" not in data and data["mode"] == "caller"
+
+
+def test_facts_never_cost_a_query_on_another_channel():
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from stapel_notifications.models import NotificationLog
+
+    for _ in range(3):
+        _log()
+    with CaptureQueriesContext(connection) as queries:
+        facts = [r.library_facts for r in NotificationLog.objects.defer("data")]
+    assert facts == [{}, {}, {}]
+    assert len(queries.captured_queries) == 1
+
+
+def test_library_facts_are_kept_only_on_flash_call_rows():
+    row = _log(channel="sms", library_facts={"provider_ref": "ref-S"})
+    assert "provider_ref" not in row.data

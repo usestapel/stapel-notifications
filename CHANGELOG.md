@@ -59,6 +59,13 @@ the wire (held by the 0.32.1 golden transcript in
   provider's delivery id. `contacts` (optional, additive) names further
   phone numbers or e-mail addresses the caller knows the person used; their
   delivery claims are removed too. Counted in `log_rows_anonymized`.
+- Addresses match only on their own channel family (phone: sms/flash_call,
+  e-mail: email, chat id: telegram), for rows and claims alike; blank and
+  `unknown` recipients are never matched. Claims on host-registered channels
+  are no longer removed by address.
+- The account's own flash-call rows lose `provider_ref` on erasure too.
+- Library facts are kept only on flash-call rows; `refresh_from_db()` drops
+  the stored-row snapshot.
 
 ### Tests
 

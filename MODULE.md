@@ -546,14 +546,30 @@ receipt carries. Two shapes, deliberately different:
 | `UserContact`, `DevicePushToken`, `UserNotificationSettings` | destroyed | nothing may remain that could reach the person again |
 | `NotificationDelivery` | destroyed | keyed by the raw address with no `user_id`, so it is reached through the contact **before** that contact is deleted — the one place the order is load-bearing. Blanking is impossible: the address is part of the claim's uniqueness constraint |
 | `NotificationLog` | anonymised | a delivery audit trail with a hole in it is not an erasure, it is a missing record. The identifiers go, and so does every column that quotes the person — `title`, `body`, and `error_message`, which routinely carries a transport's reply quoting the address back |
-| `NotificationLog` with no `user_id` | anonymised, found by address | one-time codes sent before sign-in (SMS, flash call) and letters to a raw number carry only the address. Rows whose `recipient` is one of the account's contacts — verbatim or, for a phone, canonical — are anonymised like the account's own, and lose `provider_ref`, which names the person at the provider |
+| `NotificationLog` with no `user_id` | anonymised, found by address | one-time codes sent before sign-in (SMS, flash call) and letters to a raw number carry only the address. Rows whose `recipient` is one of the person's addresses **on that address's own channel family** are anonymised like the account's own. Phones match on `sms`/`flash_call` (verbatim and canonical), e-mails on `email` (verbatim and lower-cased), and Telegram chat ids on `telegram`. A chat id that spells somebody's phone number never touches that person's SMS. Rows of another account (`user_id` set) are never matched by address |
+| flash-call rows, the account's and the address-matched | `provider_ref` dropped from `data` | the provider's delivery id names the person at the provider; `mode` stays |
 
 `erase_account(user_id, *, contacts=())`: `contacts` is optional and
 additive — further phone numbers or e-mail addresses the caller knows the
 person used (an auth service passes the numbers it verified, which may never
 have reached this module's `UserContact`). Their journal rows are anonymised
 and their delivery claims removed, like the contact's. The bus-driven
-erasure (`erase_subject`) passes none.
+erasure (`erase_subject`) passes none. Blank and placeholder recipients
+(`""`, `"unknown"`) are never treated as an address.
+
+Delivery claims are matched the same way, family by family. Removing a
+claim re-opens that delivery: a redelivery of the same event could send
+again. That is harmless for the account's own contact, which is destroyed in
+the same transaction. It is not harmless for an address passed in `contacts`
+or shared with another account. Claims on host-registered channels are
+not matched by address (0.32 matched any channel).
+
+**Known scan cost.** The address match reads `NotificationLog` by
+`(channel, recipient)` among rows with no `user_id`, and no index covers it.
+On a large journal an erasure scans it. A partial index
+(`recipient WHERE user_id IS NULL`) would need a concurrently-built,
+PostgreSQL-only migration; none ships. Add one in the host if erasures are
+frequent.
 
 **The protocol is core's, the erasure is this module's.** `apps.ready()`
 calls `stapel_core.gdpr.register_gdpr_owner("notifications", ("account",),
@@ -997,7 +1013,13 @@ Each call writes one `NotificationLog` row (`channel="flash_call"`,
 `NotificationLog(library_facts=...)` and merged after the journal's filter;
 the same keys arriving in `data` (a caller's variables, a host-written row)
 are filtered like any other key — dropped unless declared in `TELEMETRY`, and
-sieved for credential shapes when declared.
+sieved for credential shapes when declared. Library facts are kept only on
+`flash_call` rows. A row read back keeps them from the row as stored: the
+loaded `channel` and `data`, or one query when `data` (or `channel`) was
+deferred, a cost paid only on flash-call rows. A loop that re-saves many
+such rows should load `channel` and `data` with them. `refresh_from_db()`
+forgets the snapshot, so a re-save after an erasure cannot bring back what
+the erasure removed.
 `flash_call` joins the channel registry, and with it the preference
 vocabulary, only once a provider is set; until then a deployment has exactly
 the four channels it had. `checks.E003` refuses a provider that does not

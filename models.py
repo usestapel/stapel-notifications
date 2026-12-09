@@ -112,6 +112,10 @@ class TranslationCache(models.Model):
         return self.key
 
 
+#: The one channel whose journal rows carry library facts (code_delivery.py).
+FLASH_CALL_CHANNEL = "flash_call"
+
+
 @access.ops  # delivery/audit journal: written by services.py, read-only in admin (AS-5)
 class NotificationLog(models.Model):
     """Tracks every notification sent/attempted. Also serves as feed for push."""
@@ -194,8 +198,10 @@ class NotificationLog(models.Model):
         ``save()`` and the bulk ``scrub_notification_logs`` command alike."""
         from .telemetry import library_facts, scrub_data
 
-        return {**scrub_data(self.notification_type, self.data),
-                **library_facts(self.library_facts)}
+        data = scrub_data(self.notification_type, self.data)
+        if self.channel == FLASH_CALL_CHANNEL:
+            data.update(library_facts(self.library_facts))
+        return data
 
     @property
     def library_facts(self) -> dict:
@@ -222,26 +228,44 @@ class NotificationLog(models.Model):
     def _stored_library_facts(self) -> dict:
         from .telemetry import LIBRARY_FACT_KEYS
 
+        if getattr(self, "_stored_channel", FLASH_CALL_CHANNEL) != FLASH_CALL_CHANNEL:
+            return {}  # loaded on another channel: no facts, no query
         stored = getattr(self, "_stored_row", None)
         if stored is None and self.pk is not None and not self._state.adding:
-            # Loaded with channel or data deferred: ask the table.
+            # Loaded with channel or data deferred, or refreshed since: ask
+            # the table. One query, only for a row that may be a flash call
+            # (a loop over many such rows pays it per row: load channel and
+            # data with the rows when that matters).
             stored = type(self)._base_manager.filter(pk=self.pk).values_list(
                 "channel", "data").first()
         if not stored:
             return {}
         channel, data = stored
-        if channel != "flash_call" or not isinstance(data, dict):
+        if channel != FLASH_CALL_CHANNEL or not isinstance(data, dict):
             return {}
         return {k: data[k] for k in LIBRARY_FACT_KEYS if k in data}
+
+    def _forget_stored_row(self) -> None:
+        for attr in ("_stored_row", "_stored_channel", "_library_facts"):
+            self.__dict__.pop(attr, None)
+
+    def refresh_from_db(self, *args, **kwargs):
+        # The snapshot describes the row as it was loaded; after a refresh the
+        # table is the truth again (an erasure may have run meanwhile).
+        super().refresh_from_db(*args, **kwargs)
+        self._forget_stored_row()
 
     @classmethod
     def from_db(cls, db, field_names, values, **kwargs):
         instance = super().from_db(db, field_names, values, **kwargs)
         loaded = instance.__dict__
-        if "channel" in loaded and "data" in loaded:
-            data = loaded["data"]
-            # A copy: an in-place edit of row.data must not rewrite history.
-            instance._stored_row = (loaded["channel"], dict(data) if isinstance(data, dict) else data)
+        if "channel" in loaded:
+            instance._stored_channel = loaded["channel"]
+            if "data" in loaded:
+                data = loaded["data"]
+                # A copy: an in-place edit of row.data must not rewrite history.
+                instance._stored_row = (loaded["channel"],
+                                        dict(data) if isinstance(data, dict) else data)
         return instance
 
     class Meta:
