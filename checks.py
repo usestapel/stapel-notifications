@@ -919,19 +919,32 @@ def check_code_function_timeout(app_configs, **kwargs):
     if comm_setting("FUNCTION_TRANSPORT", "inprocess") != "http":
         return []
     routes = comm_setting("FUNCTION_ROUTES", {}) or {}
-    if not any("notifications.deliver_code".startswith(prefix) for prefix in routes):
-        return []
-    effective = resolve_timeout("notifications.deliver_code", None)
     needed = provider_timeout() + FUNCTION_TIMEOUT_MARGIN
-    if effective >= needed:
+    short = {}
+    for name in PROVIDER_FUNCTIONS:
+        if not any(name.startswith(prefix) for prefix in routes):
+            continue
+        effective = resolve_timeout(name, None)
+        if effective < needed:
+            short[name] = effective
+    if not short:
         return []
+    listed = ", ".join(f"{name} ({seconds:g} s)" for name, seconds in sorted(short.items()))
     return [checks.Warning(
-        f"notifications.deliver_code is called with a {effective:g} s function timeout, "
-        f"but a code provider may take {provider_timeout():g} s: a caller that gives up "
-        "first reports a sent code as lost.",
+        f"{listed}: called with a function timeout shorter than a code provider may "
+        f"take ({provider_timeout():g} s + {FUNCTION_TIMEOUT_MARGIN} s margin); a caller "
+        "that gives up first reports a sent code as lost, or a verdict as unavailable.",
         hint=f"STAPEL_COMM['FUNCTION_TIMEOUTS'] = {recommended_function_timeouts()!r}",
         id="stapel_notifications.W009",
     )]
+
+
+#: The comm functions that wait on a code provider.
+PROVIDER_FUNCTIONS = (
+    "notifications.check_code",
+    "notifications.deliver_code",
+    "notifications.report_code_outcome",
+)
 
 
 @checks.register(checks.Tags.compatibility)

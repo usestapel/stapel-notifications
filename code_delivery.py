@@ -472,6 +472,10 @@ def _replay(key: str, stored: dict, secret: str) -> dict:
 
 def _from_checkpoint(request: CodeRequest, key: str, stored: dict) -> dict:
     """The answer for a call that found its key already taken."""
+    if not stored:
+        # Taken a moment ago and already gone (expired or evicted between
+        # add and get): somebody is or was on it.
+        return _refusal(request, UNKNOWN, IN_PROGRESS)
     secret = _known_key(stored)
     if secret is None:
         # Written under a secret that is neither SECRET_KEY nor a fallback:

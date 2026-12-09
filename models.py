@@ -202,25 +202,46 @@ class NotificationLog(models.Model):
         """Facts this library writes about the delivery itself (a provider's
         delivery id), merged into ``data`` after the filter. Set through
         ``NotificationLog(library_facts=...)``; a value placed in ``data``
-        directly is filtered like any other key."""
-        return getattr(self, "_library_facts", None) or {}
+        directly is filtered like any other key.
+
+        A row read back keeps the facts the library wrote when it saved it,
+        so a later ``save()`` (contact_gap's replay, the scrub command) does
+        not drop them. They are taken from the row AS STORED — the loaded
+        values, or the database when ``channel``/``data`` were deferred —
+        never from ``data`` as edited since, and only on a flash-call row:
+        on any other channel the same keys came from declared telemetry and
+        stay under its rule."""
+        if not hasattr(self, "_library_facts"):
+            self._library_facts = self._stored_library_facts()
+        return self._library_facts
 
     @library_facts.setter
     def library_facts(self, value) -> None:
         self._library_facts = dict(value or {})
 
-    @classmethod
-    def from_db(cls, db, field_names, values):
-        # A row read back keeps the facts the library wrote when it saved
-        # it, so a later save() (contact_gap's replay) does not drop them.
+    def _stored_library_facts(self) -> dict:
         from .telemetry import LIBRARY_FACT_KEYS
 
-        instance = super().from_db(db, field_names, values)
-        data = instance.__dict__.get("data")
-        # Only the flash-call channel writes library facts; on any other row
-        # the same keys came from declared telemetry and stay under its rule.
-        if isinstance(data, dict) and instance.__dict__.get("channel") == "flash_call":
-            instance._library_facts = {k: data[k] for k in LIBRARY_FACT_KEYS if k in data}
+        stored = getattr(self, "_stored_row", None)
+        if stored is None and self.pk is not None and not self._state.adding:
+            # Loaded with channel or data deferred: ask the table.
+            stored = type(self)._base_manager.filter(pk=self.pk).values_list(
+                "channel", "data").first()
+        if not stored:
+            return {}
+        channel, data = stored
+        if channel != "flash_call" or not isinstance(data, dict):
+            return {}
+        return {k: data[k] for k in LIBRARY_FACT_KEYS if k in data}
+
+    @classmethod
+    def from_db(cls, db, field_names, values, **kwargs):
+        instance = super().from_db(db, field_names, values, **kwargs)
+        loaded = instance.__dict__
+        if "channel" in loaded and "data" in loaded:
+            data = loaded["data"]
+            # A copy: an in-place edit of row.data must not rewrite history.
+            instance._stored_row = (loaded["channel"], dict(data) if isinstance(data, dict) else data)
         return instance
 
     class Meta:

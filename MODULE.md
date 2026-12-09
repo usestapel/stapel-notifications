@@ -546,6 +546,14 @@ receipt carries. Two shapes, deliberately different:
 | `UserContact`, `DevicePushToken`, `UserNotificationSettings` | destroyed | nothing may remain that could reach the person again |
 | `NotificationDelivery` | destroyed | keyed by the raw address with no `user_id`, so it is reached through the contact **before** that contact is deleted — the one place the order is load-bearing. Blanking is impossible: the address is part of the claim's uniqueness constraint |
 | `NotificationLog` | anonymised | a delivery audit trail with a hole in it is not an erasure, it is a missing record. The identifiers go, and so does every column that quotes the person — `title`, `body`, and `error_message`, which routinely carries a transport's reply quoting the address back |
+| `NotificationLog` with no `user_id` | anonymised, found by address | one-time codes sent before sign-in (SMS, flash call) and letters to a raw number carry only the address. Rows whose `recipient` is one of the account's contacts — verbatim or, for a phone, canonical — are anonymised like the account's own, and lose `provider_ref`, which names the person at the provider |
+
+`erase_account(user_id, *, contacts=())`: `contacts` is optional and
+additive — further phone numbers or e-mail addresses the caller knows the
+person used (an auth service passes the numbers it verified, which may never
+have reached this module's `UserContact`). Their journal rows are anonymised
+and their delivery claims removed, like the contact's. The bus-driven
+erasure (`erase_subject`) passes none.
 
 **The protocol is core's, the erasure is this module's.** `apps.ready()`
 calls `stapel_core.gdpr.register_gdpr_owner("notifications", ("account",),
@@ -1049,8 +1057,9 @@ keeps only a hash. A seal that cannot be opened answers
 is handed to the provider with every `deliver`/`check`. The SMS channel keeps
 its classes' own timeouts unchanged (`gatewayapi` 15 s; `twilio` sets none
 and is bounded only by the caller), because changing them would change the
-0.32 request. A caller over a wire therefore needs a function timeout above
-`max(CODE_DELIVERY_TIMEOUT, 15) + 5` — the comm default of 5 s is not enough:
+0.32 request. A caller over a wire therefore needs a function timeout of at
+least `max(CODE_DELIVERY_TIMEOUT, 15) + 5` — the comm default of 5 s is not
+enough:
 
 ```python
 STAPEL_COMM = {"FUNCTION_TIMEOUTS": {"notifications.": 20}}  # code_delivery.recommended_function_timeouts()
@@ -1067,8 +1076,8 @@ STAPEL_COMM = {"FUNCTION_TIMEOUTS": {"notifications.": 20}}  # code_delivery.rec
 > may have left), never resend under a new key as if nothing was sent.
 
 `checks.W009` covers the cases it can see: a process with this package
-installed that routes `notifications.` to a remote URL over HTTP with a
-shorter timeout. The serving side is never warned; over `nats` or a custom
+installed that routes `deliver_code`, `check_code` or `report_code_outcome`
+to a remote URL over HTTP with a shorter timeout. The serving side is never warned; over `nats` or a custom
 transport caller and callee look alike and nothing is checked.
 `CODE_DELIVERY_TIMEOUT` that is not a positive number falls back to 10 s
 (`checks.W010`).

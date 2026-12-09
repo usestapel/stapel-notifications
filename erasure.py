@@ -41,7 +41,7 @@ _LOG_SCRUB = {
 
 
 @transaction.atomic
-def erase_account(user_id) -> dict[str, int]:
+def erase_account(user_id, *, contacts=()) -> dict[str, int]:
     """Erase everything this module holds about one account.
 
     Two shapes, deliberately different:
@@ -61,6 +61,16 @@ def erase_account(user_id) -> dict[str, int]:
     that is about to be deleted, and removed. A resurrected claim cannot
     cause a re-send: the contact it addressed is gone in the same
     transaction.
+
+    Journal rows written to a bare address — no ``user_id`` (a one-time code
+    sent by SMS or flash call before sign-in, a letter to a raw number) — are
+    found by that address and anonymised the same way, the provider's
+    delivery id (``provider_ref``) included: it names the person at the
+    provider. The addresses are the account's ``UserContact`` plus
+    ``contacts``, an optional list of further phone numbers or e-mail
+    addresses the caller knows the person used (an auth service erasing an
+    account passes the numbers it verified). Either way a phone is matched
+    in its canonical spelling as well as verbatim.
     """
     from .models import (
         CategoryPreference,
@@ -91,6 +101,14 @@ def erase_account(user_id) -> dict[str, int]:
         for contact in UserContact.objects.filter(user_id=user_id)
         if contact.phone
     }
+    for value in contacts or ():
+        value = str(value or "").strip()
+        if value:
+            addresses.add(value)
+            if "@" not in value:
+                addresses.add(canonical_phone(value))
+    addresses.discard("")
+    addresses.discard(None)
     deliveries = 0
     if addresses:
         deliveries, _ = NotificationDelivery.objects.filter(
@@ -115,6 +133,8 @@ def erase_account(user_id) -> dict[str, int]:
     tokens, _ = DevicePushToken.objects.filter(user_id=user_id).delete()
     settings, _ = UserNotificationSettings.objects.filter(user_id=user_id).delete()
     logs = NotificationLog.objects.filter(user_id=user_id).update(**_LOG_SCRUB)
+    if addresses:
+        logs += _anonymise_by_address(NotificationLog, sorted(addresses))
 
     return {
         "contacts": int(contacts),
@@ -128,6 +148,18 @@ def erase_account(user_id) -> dict[str, int]:
         "quiet_hours": int(quiet),
         "log_rows_anonymized": int(logs),
     }
+
+
+def _anonymise_by_address(NotificationLog, addresses: list[str]) -> int:
+    """Anonymise the account-less journal rows addressed to *addresses*."""
+    rows = NotificationLog.objects.filter(user_id__isnull=True, recipient__in=addresses)
+    count = 0
+    for pk, data in rows.values_list("pk", "data"):
+        kept = {k: v for k, v in (data or {}).items() if k != "provider_ref"} \
+            if isinstance(data, dict) else data
+        # update(), not save(): nothing here may re-merge the provider id.
+        count += NotificationLog.objects.filter(pk=pk).update(**_LOG_SCRUB, data=kept)
+    return count
 
 
 #: subject_type -> the callable that erases it.

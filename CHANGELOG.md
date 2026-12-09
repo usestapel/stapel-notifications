@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.33.0] — unreleased
+## [0.33.0] — 2026-12-09
 
 Minor, additive. No migration. A host that sets nothing new behaves as 0.32.1
 did: the same four channels and preference switches, the same SMS bytes on
@@ -36,8 +36,9 @@ the wire (held by the 0.32.1 golden transcript in
   comm schema validation off. `expiry_minutes` rounds up, never zero.
 - `code_delivery.recommended_function_timeouts()` (`{"notifications.": 20}`
   by default): the caller's `STAPEL_COMM["FUNCTION_TIMEOUTS"]` must be at
-  least this. `checks.W009` warns a process that routes `notifications.` to a
-  remote URL over HTTP with less; the serving side is never warned.
+  least this. `checks.W009` warns a process that routes `deliver_code`,
+  `check_code` or `report_code_outcome` to a remote URL over HTTP with less;
+  the serving side is never warned.
   `checks.W010`: `CODE_DELIVERY_TIMEOUT` not a positive number (10 s used).
   `checks.E012` judges a provider that sets `mode` in `__init__` by an
   instance.
@@ -50,12 +51,19 @@ the wire (held by the 0.32.1 golden transcript in
 - `ChannelOutcome.error` (not compared): the exception a failed provider
   raised, so a caller can tell a timeout from a refusal.
 
+### Added — erasure by address
+
+- `erase_account(user_id, *, contacts=())` also anonymises the journal rows
+  with no `user_id` addressed to the account's contacts — one-time codes sent
+  before sign-in, flash calls, letters to a raw number — including the
+  provider's delivery id. `contacts` (optional, additive) names further
+  phone numbers or e-mail addresses the caller knows the person used; their
+  delivery claims are removed too. Counted in `log_rows_anonymized`.
+
 ### Tests
 
 - The 0.32.1 golden records the dotted-path provider's module as a
   placeholder, so it passes whichever way pytest imports the tests.
-
-## [0.32.1] — 2026-12-02
 
 ## [0.32.1] — 2026-12-02
 

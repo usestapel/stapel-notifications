@@ -890,3 +890,150 @@ def test_a_host_written_provider_ref_is_filtered_and_library_facts_survive_a_res
     data = NotificationLog.objects.get(pk=row.pk).data
     assert data["provider_ref"] == "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
     assert data["mode"] == "caller"
+
+
+# ── Round-3 review regressions ───────────────────────────────────────────────
+
+
+def _flash_row(**facts):
+    from stapel_notifications.models import NotificationLog
+
+    return NotificationLog.objects.create(
+        user_id=None, notification_type="otp_code", channel="flash_call", status="sent",
+        recipient=PHONE, data={"event_id": "e-fc"},
+        library_facts=facts or {"mode": "caller", "provider_ref": "ref-1"})
+
+
+def test_rows_load_under_every_fetch_mode():
+    """Django 6.1 hands from_db a fetch_mode keyword."""
+    from django.db.models import FETCH_PEERS
+
+    from stapel_notifications.models import NotificationLog
+
+    import warnings
+
+    row = _flash_row()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        loaded = NotificationLog.objects.fetch_mode(FETCH_PEERS).get(pk=row.pk)
+    # An override without the keyword is deprecated: Django then drops the
+    # fetch mode for this model and says so.
+    assert not [w for w in caught if "fetch_mode" in str(w.message)]
+    assert loaded.library_facts == {"mode": "caller", "provider_ref": "ref-1"}
+
+
+def test_the_scrub_command_strips_fact_named_keys_from_other_channels():
+    from django.core.management import call_command
+
+    from stapel_notifications.models import NotificationLog
+
+    row = NotificationLog.objects.create(
+        user_id=None, notification_type="otp_code", channel="sms", status="sent",
+        recipient=PHONE, data={"event_id": "e-1"})
+    NotificationLog.objects.filter(pk=row.pk).update(data={
+        "event_id": "e-1", "provider_ref": "https://x.example/login?token=abcdef0123456789abcdef",
+        "mode": "482913"})
+    call_command("scrub_notification_logs", "--commit", stdout=__import__("io").StringIO())
+    assert NotificationLog.objects.get(pk=row.pk).data == {"event_id": "e-1"}
+
+
+def test_a_row_loaded_with_channel_deferred_keeps_its_facts_on_save():
+    from stapel_notifications.models import NotificationLog
+
+    row = _flash_row()
+    loaded = NotificationLog.objects.only("id", "data", "notification_type").get(pk=row.pk)
+    loaded.save(update_fields=["data"])
+    data = NotificationLog.objects.get(pk=row.pk).data
+    assert (data["mode"], data["provider_ref"]) == ("caller", "ref-1")
+    # Data deferred instead: the facts still come from the stored row.
+    loaded = NotificationLog.objects.defer("data").get(pk=row.pk)
+    loaded.status = "failed"
+    loaded.save()
+    assert NotificationLog.objects.get(pk=row.pk).data["provider_ref"] == "ref-1"
+
+
+def test_a_deferred_load_of_another_channel_keeps_no_facts():
+    from stapel_notifications.models import NotificationLog
+
+    row = NotificationLog.objects.create(
+        user_id=None, notification_type="otp_code", channel="sms", status="sent",
+        recipient=PHONE, data={"event_id": "e-3"})
+    NotificationLog.objects.filter(pk=row.pk).update(
+        data={"event_id": "e-3", "provider_ref": "smuggled"})
+    loaded = NotificationLog.objects.only("id", "data", "notification_type").get(pk=row.pk)
+    loaded.save(update_fields=["data"])
+    assert NotificationLog.objects.get(pk=row.pk).data == {"event_id": "e-3"}
+
+
+def test_an_in_place_edit_of_data_cannot_forge_a_fact():
+    from stapel_notifications.models import NotificationLog
+
+    row = _flash_row()
+    loaded = NotificationLog.objects.get(pk=row.pk)
+    loaded.data["provider_ref"] = "forged"
+    loaded.save()
+    assert NotificationLog.objects.get(pk=row.pk).data["provider_ref"] == "ref-1"
+
+
+def test_a_key_evicted_between_add_and_get_is_in_progress(monkeypatch):
+    from stapel_notifications import code_delivery
+
+    monkeypatch.setattr(cache, "add", lambda *a, **k: False)
+    answer = code_delivery.deliver_code(code_delivery.request_from_payload(
+        {**_sms(key="attempt-evict-1")}))
+    assert (answer["status"], answer["reason"]) == ("unknown", "in_progress")
+
+
+def test_w009_covers_check_code_too():
+    from stapel_notifications.checks import check_code_function_timeout
+
+    with override_settings(STAPEL_COMM={
+        "FUNCTION_TRANSPORT": "http",
+        "FUNCTION_ROUTES": {"notifications.check_code": "http://n/"},
+        "FUNCTION_TIMEOUTS": {"notifications.deliver_code": 20},
+    }):
+        (warning,) = check_code_function_timeout(None)
+    assert "notifications.check_code" in warning.msg
+    assert "deliver_code" not in warning.msg
+
+
+# ── Erasure by address ───────────────────────────────────────────────────────
+
+
+def test_erasure_anonymises_account_less_rows_addressed_to_the_contact():
+    import uuid
+
+    from stapel_notifications.erasure import erase_account
+    from stapel_notifications.models import NotificationLog, UserContact
+
+    uid = uuid.uuid4()
+    UserContact.objects.create(user_id=uid, phone="+45 12 34 56 78")
+    with _flash("ProviderCodeTestProvider"):
+        call("notifications.deliver_code", _req(key="attempt-erase-1"))
+    stranger = NotificationLog.objects.create(
+        user_id=None, notification_type="otp_code", channel="sms", status="sent",
+        recipient="+4587654321", data={"event_id": "e-x"})
+    counts = erase_account(uid)
+    row = NotificationLog.objects.get(channel="flash_call")
+    assert (row.recipient, row.user_id) == ("", None)
+    assert "provider_ref" not in row.data and row.data["mode"] == "provider_code"
+    assert NotificationLog.objects.get(pk=stranger.pk).recipient == "+4587654321"
+    assert counts["log_rows_anonymized"] == 1
+
+
+def test_erasure_takes_further_contacts_from_the_caller(monkeypatch):
+    import uuid
+
+    from stapel_notifications.erasure import erase_account
+    from stapel_notifications.models import NotificationDelivery, NotificationLog
+
+    wire = _Wire(monkeypatch)
+    with override_settings(STAPEL_NOTIFICATIONS=GATEWAYAPI):
+        call("notifications.deliver_code", _sms(key="attempt-erase-2"))
+    assert wire.calls and NotificationDelivery.objects.filter(recipient=PHONE).exists()
+    counts = erase_account(uuid.uuid4(), contacts=["+45 1234 5678", "nobody@shop.example"])
+    row = NotificationLog.objects.get(channel="sms")
+    assert (row.recipient, row.body) == ("", "")
+    assert not NotificationDelivery.objects.filter(recipient=PHONE).exists()
+    assert counts["log_rows_anonymized"] == 1
+    assert erase_account(uuid.uuid4(), contacts=[PHONE])["log_rows_anonymized"] == 0
