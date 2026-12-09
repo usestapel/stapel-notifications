@@ -7,6 +7,10 @@ did: the same four channels and preference switches, the same SMS bytes on
 the wire (held by the 0.32.1 golden transcript in
 `tests/test_compat_golden_0_32.py`).
 
+Runs on stapel-core >= 0.100.0 (the floor is unchanged; the suite passes on
+0.100.0 and 0.103.0). The contracts in `docs/` are emitted and checked
+against stapel-core 0.103.0, where regeneration changes nothing.
+
 ### Added — the code facade
 
 - Comm Functions `notifications.deliver_code`, `notifications.check_code`,
