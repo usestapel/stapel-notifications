@@ -905,8 +905,13 @@ def _flash_row(**facts):
 
 
 def test_rows_load_under_every_fetch_mode():
-    """Django 6.1 hands from_db a fetch_mode keyword."""
-    from django.db.models import FETCH_PEERS
+    """Django 6.1 hands from_db a fetch_mode keyword (earlier versions have
+    no fetch modes, and the override's ``**kwargs`` is simply unused)."""
+    from django.db import models
+
+    FETCH_PEERS = getattr(models, "FETCH_PEERS", None)
+    if FETCH_PEERS is None:
+        pytest.skip("fetch modes arrived in Django 6.1")
 
     from stapel_notifications.models import NotificationLog
 
