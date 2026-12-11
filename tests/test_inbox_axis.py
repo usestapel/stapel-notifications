@@ -5,6 +5,7 @@ the push names it (``data.inbox_id``) and the badge counts the inbox. With
 the axis off none of that happens: no row is written, the push carries no
 ``inbox_id``, and the badge is the feed's count, as in 0.31.
 """
+import datetime as dt
 import uuid
 
 import pytest
@@ -126,3 +127,33 @@ def test_inbox_off_replay_of_a_held_push_drops_the_inbox_id(uid, device, outbox)
     assert result.inbox_item_id is None
     assert "inbox_id" not in outbox[0]["message"]["data"]
     assert outbox[0]["message"]["data"]["badge"] == "1"
+
+
+def test_inbox_off_held_pushes_form_no_digest_and_go_out_one_by_one(uid, device, outbox):
+    """Pushes held while the axis was on carry an inbox row id; released after
+    it was turned off they are not folded into a digest (which points at the
+    inbox) and none names its row."""
+    from stapel_notifications import deferred
+    from stapel_notifications.models import QuietHours
+
+    from .test_categories_inbox import _at, at
+
+    QuietHours.objects.create(user_id=uid, enabled=True, start=dt.time(22),
+                              end=dt.time(8), timezone="Europe/Berlin")
+    with conf(True), _at(at(2026, 6, 1, 23, 30)):
+        _send(uid, "t.outage")
+        _send(uid, "t.news")
+    held = deferred_pushes(uid)
+    assert len(held) == 2 and all(r.inbox_item_id for r in held)
+    with conf(False), _at(at(2026, 6, 2, 8, 1)):
+        counts = deferred.release_due()
+    types = sorted(m["message"]["data"]["notification_type"] for m in outbox)
+    assert counts["digests"] == 0
+    assert types == ["t.news", "t.outage"]
+    assert not any("inbox_id" in m["message"]["data"] for m in outbox)
+
+
+def deferred_pushes(uid):
+    from stapel_notifications.models import DeferredDelivery
+
+    return list(DeferredDelivery.objects.filter(user_id=uid, channel="push"))

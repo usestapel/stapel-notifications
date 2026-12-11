@@ -229,6 +229,8 @@ def _badge(msg) -> int:
     from stapel_notifications.capabilities import inbox_on
     from stapel_notifications.deferred import DIGEST_TYPE
 
+    # Unreachable while the axis is off today (no inbox_item_id reaches a
+    # message and no digest is formed); kept so a new caller cannot reopen it.
     if (msg.inbox_item_id or msg.notification_type == DIGEST_TYPE) and inbox_on():
         from stapel_notifications.inbox import unread_count
 

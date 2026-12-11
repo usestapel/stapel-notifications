@@ -1,7 +1,9 @@
 """``GET capabilities/`` — which notification blocks this deployment mounts.
 
-Read from the same gate tuples ``urls_v1`` mounts the blocks with, so the
-answer and the URLconf cannot disagree. Every key is always present.
+The answer and the URLconf read the same flag tuples (``urls_v1.*_FLAGS``).
+The routes are fixed when the URLconf is imported; the answer is read per
+request. A block forced on with ``get_*_urls(enabled=True)`` is mounted but
+reported by its axis. Every key is always present.
 """
 from __future__ import annotations
 
@@ -25,14 +27,29 @@ class NotificationCapabilitiesService:
         )
 
 
-def inbox_on() -> bool:
-    """Is the inbox axis on? Off: no row is written, read or named in a push."""
+def _on(name: str) -> bool:
     from stapel_core.django.surface import flags_on
 
+    from . import urls_v1
     from .conf import notifications_settings
-    from .urls_v1 import INBOX_FLAGS
 
-    return flags_on(notifications_settings, INBOX_FLAGS)
+    return flags_on(notifications_settings, getattr(urls_v1, name))
 
 
-__all__ = ["NotificationCapabilitiesService", "inbox_on"]
+def inbox_on() -> bool:
+    """Is the inbox axis on? Off: no row is written, read or named in a push,
+    and no ``inbox.*`` event is emitted."""
+    return _on("INBOX_FLAGS")
+
+
+def feed_on() -> bool:
+    """Is the feed axis on? Off: no ``notification.*`` event is emitted."""
+    return _on("FEED_FLAGS")
+
+
+def socket_on() -> bool:
+    """Is the socket routed? It carries feed and inbox events: while either is on."""
+    return feed_on() or inbox_on()
+
+
+__all__ = ["NotificationCapabilitiesService", "feed_on", "inbox_on", "socket_on"]

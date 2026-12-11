@@ -124,7 +124,9 @@ def broadcast_feed_item(entry) -> None:
     A courtesy never breaks a delivery: every failure below is swallowed,
     because the notification itself has already been sent and logged.
     """
-    if not entry.user_id:
+    from .capabilities import feed_on
+
+    if not entry.user_id or not feed_on():
         return
     try:
         from stapel_core.comm import signal
@@ -146,7 +148,9 @@ def broadcast_feed_read(user_id, ids, all_read: bool, unread_count: int) -> None
     ``GET /feed/`` still reports them, so a dropped frame costs a stale badge
     until the next page read, never a wrong write.
     """
-    if not user_id:
+    from .capabilities import feed_on
+
+    if not user_id or not feed_on():
         return
     try:
         from stapel_core.comm import signal

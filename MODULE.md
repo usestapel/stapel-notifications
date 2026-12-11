@@ -914,8 +914,23 @@ by `urls`) describes the full surface whatever is mounted.
 | `capabilities/` | `capabilities` (`get_capabilities_urls`) | — always on: the frontend asks which screens exist before it renders any | on |
 
 A host assembling its own URLconf calls the factories; `enabled=True/False`
-overrides the axis (a block forced on against its axis is reported by
-`stapel_core.surface.W001` at boot).
+overrides the axis for the ROUTES only. A forced mount
+(`get_inbox_urls(enabled=True)` with `NOTIFICATIONS_INBOX` off) serves the
+routes but does **not** switch on inbox writes, the socket's inbox events or
+the `capabilities/` key, and core warns `stapel_core.surface.W001` at boot.
+To turn a block on, set its axis.
+
+**Feed off.** With `NOTIFICATIONS_FEED` off the feed routes are gone and no
+`notification.new` / `notification.read` event is emitted. Push journal rows
+(`NotificationLog`) are still written: they are the delivery record
+(idempotency, admin, GDPR export), and no remaining route reads them. The
+badge of a push still counts unread journal rows (the 0.31 feed count).
+
+**The socket.** `ws/notifications/inbox` (`routing.websocket_urlpatterns`)
+carries both the feed's and the inbox's events. It is routed while
+`NOTIFICATIONS_FEED` or `NOTIFICATIONS_INBOX` is on, and each event type is
+emitted only while its own axis is on (`notification.*` with the feed,
+`inbox.*` with the inbox). `W006` is silent while the socket is not routed.
 
 **Off means off for the inbox.** With `NOTIFICATIONS_INBOX` off no
 `InboxItem` row is written at intake (`categories.inbox_enabled` answers
@@ -943,11 +958,12 @@ Public (`AllowAny`, no authentication classes), always mounted, at
 {"push_devices": true, "feed": true, "inbox": false, "preferences": false}
 ```
 
-Every key is always present; `false` means the block is not mounted. Built by
-`capabilities.NotificationCapabilitiesService` from the same flag tuples the
-URLconf mounts with (`urls_v1.PUSH_DEVICES_FLAGS`, `FEED_FLAGS`,
-`INBOX_FLAGS`, `PREFERENCES_FLAGS`), so the answer cannot disagree with the
-routes. Serializer seam: `NotificationCapabilitiesView.response_serializer_class`.
+Every key is always present; `false` means the axis is off. Built by
+`capabilities.NotificationCapabilitiesService`, which reads the same flag
+tuples the URLconf mounts with (`urls_v1.PUSH_DEVICES_FLAGS`, `FEED_FLAGS`,
+`INBOX_FLAGS`, `PREFERENCES_FLAGS`). The routes are fixed when the URLconf is
+imported; the answer is read per request, so a settings change after import
+(or a forced mount, above) is where the two can differ. Serializer seam: `NotificationCapabilitiesView.response_serializer_class`.
 
 The published `docs/schema.json` is emitted with every axis on
 (`_codegen_settings.FULL_SURFACE`): it names every operation a deployment may

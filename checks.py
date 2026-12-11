@@ -473,6 +473,11 @@ def check_feed_stream_is_deliverable(app_configs, **kwargs):
     if not apps.is_installed("stapel_realtime"):
         return []
 
+    from .capabilities import socket_on
+
+    if not socket_on():  # neither the feed nor the inbox axis routes the socket
+        return []
+
     # The core's own resolution, not a re-reading of the setting: "none", an
     # empty value and an unresolvable dotted path all mean "signals are
     # dropped on this host", and only signal_transport() knows all three.

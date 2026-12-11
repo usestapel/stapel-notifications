@@ -487,6 +487,11 @@ WEBSOCKET_ROUTE = "ws/notifications/inbox"
 def __getattr__(name):
     if name != "websocket_urlpatterns":
         raise AttributeError(name)
+    from .capabilities import socket_on
+
+    # The socket carries feed and inbox events: routed while either axis is on.
+    if not socket_on():
+        return []
     try:
         from .consumers import NotificationInboxConsumer
     except ImportError:

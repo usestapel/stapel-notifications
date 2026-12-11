@@ -180,6 +180,10 @@ def item_payload(item) -> dict:
 
 
 def _broadcast_new(item) -> None:
+    from .capabilities import inbox_on
+
+    if not inbox_on():
+        return
     try:
         from stapel_core.comm import signal
 
@@ -191,6 +195,10 @@ def _broadcast_new(item) -> None:
 
 
 def _broadcast_read(user_id, ids, all_items: bool, unread: int) -> None:
+    from .capabilities import inbox_on
+
+    if not inbox_on():
+        return
     try:
         from stapel_core.comm import signal
 

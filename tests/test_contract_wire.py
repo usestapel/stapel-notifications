@@ -52,7 +52,7 @@ below is what catches it: this module declares the EMISSION mount and
 asserts every declared path resolves under it. The library's own urlconf is
 left exactly as it is.
 
-What it found on its first run: 5 of 5 operations driven, 0 red. The claims
+What it found on its first run: every declared operation driven, 0 red. The claims
 this module makes about its own wire are honest, in both the populated and
 the empty state, including every ``nullable`` one — ``read_at`` on an unread
 row, ``next_anchor``/``prev_anchor`` on a single page.
@@ -732,10 +732,10 @@ def _capabilities_all_off(call):
 #: its owner. ``strict=True``: a fixed entry fails until it is deleted, so a
 #: finding can be neither forgotten nor quietly kept.
 #:
-#: EMPTY, and that is the finding rather than the absence of one: 5 of 5
-#: declared operations were driven against a real test client in both their
-#: populated and their emptiest state, and every declared body arrived as
-#: declared. ``test_the_gate_is_not_blind`` is what makes that green mean
+#: EMPTY, and that is the finding rather than the absence of one: every
+#: declared operation is driven against a real test client in its populated
+#: state and, unless EMPTY_STATE_EXEMPT names it, its emptiest one, and every
+#: declared body arrives as declared. ``test_the_gate_is_not_blind`` is what makes that green mean
 #: something. The mechanism stays because the next wave will need it: an entry
 #: must name the defect and its owner, and ``strict=True`` turns a fixed one
 #: into a failure until the entry is deleted, so a finding can be neither

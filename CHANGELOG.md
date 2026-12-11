@@ -15,6 +15,14 @@ stay on, new surfaces are off by default. Needs a minor version.
 
 After upgrading from 0.32/0.33 a host that uses the inbox or the preferences
 screen must set `NOTIFICATIONS_INBOX` / `NOTIFICATIONS_PREFERENCES` to True.
+A host that uses `preferences/` only for quiet hours (no `CATEGORIES`) gets no
+warning from the checks (`W012` looks at categories) and must set
+`NOTIFICATIONS_PREFERENCES` itself.
+
+The feed socket `ws/notifications/inbox` is routed while `NOTIFICATIONS_FEED`
+or `NOTIFICATIONS_INBOX` is on; `notification.*` events are emitted only with
+the feed on, `inbox.*` only with the inbox on. Feed off still writes push
+journal rows (the delivery record); no remaining route reads them.
 
 Behaviour change: with `NOTIFICATIONS_INBOX` off, inbox rows are not written —
 history is not kept while off. No push carries `data.inbox_id`, the badge
@@ -24,8 +32,10 @@ stay (GDPR export/erasure, merge carry-over and pruning still handle them).
 ### Added
 
 - `GET v1/capabilities/` — public, always on, exactly
-  `{"push_devices", "feed", "inbox", "preferences"}` booleans, read from the
-  flag tuples the URLconf mounts with (`urls_v1.*_FLAGS`).
+  `{"push_devices", "feed", "inbox", "preferences"}` booleans. It reads the
+  same flag tuples the URLconf mounts with (`urls_v1.*_FLAGS`); the routes
+  are fixed at URLconf import, the answer is read per request. A forced
+  mount (`enabled=True`) does not switch the key, inbox writes or events on.
 - Per-block URL factories `get_push_devices_urls`, `get_feed_urls`,
   `get_inbox_urls`, `get_preferences_urls`, `get_notification_keys_urls`,
   `get_capabilities_urls` (`enabled=None` reads the axis), re-exported from

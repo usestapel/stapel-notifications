@@ -136,7 +136,7 @@ them in `STAPEL_NOTIFICATIONS` or as flat Django settings.
 | Key | Type | Source | Purpose | Required | Default |
 |-----|------|--------|---------|----------|---------|
 | NOTIFICATIONS_PUSH_DEVICES | bool | settings | mounts `devices/`, `devices/by-id/<id>/`, `devices/unregister/`, `devices/<token>/`. | no | true |
-| NOTIFICATIONS_FEED | bool | settings | mounts `feed/`, `feed/read/`. | no | true |
+| NOTIFICATIONS_FEED | bool | settings | mounts `feed/`, `feed/read/`; off also emits no `notification.*` socket event (journal rows are still written). The socket is routed while this or `NOTIFICATIONS_INBOX` is on. | no | true |
 | NOTIFICATIONS_INBOX | bool | settings | mounts `inbox/`, `inbox/unread-count/`, `inbox/read/`; off also writes no inbox row and puts no `inbox_id` in a push. `checks.W011` names an `INBOX_URL` or an inbox-enabled type while off. | no | false |
 | NOTIFICATIONS_PREFERENCES | bool | settings | mounts `preferences/`; stored switches and quiet hours apply either way. `checks.W012` names a switchable category while off. | no | false |
 
