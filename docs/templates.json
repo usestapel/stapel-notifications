@@ -2,7 +2,7 @@
   "artifact": "templates",
   "schema_version": 1,
   "module": "stapel-notifications",
-  "module_version": "0.33.0",
+  "module_version": "0.34.0",
   "routing_key": "notification_type",
   "template_root": "templates",
   "call_sites": [

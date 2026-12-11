@@ -1,9 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## 0.34.0 - 2026-12-12
 
 Route axes: the HTTP surface follows the configuration. Existing surfaces
-stay on, new surfaces are off by default. Needs a minor version.
+stay on, new surfaces are off by default.
 
 | Axis | Default | Routes |
 |---|---|---|
