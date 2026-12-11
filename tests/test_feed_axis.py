@@ -98,3 +98,86 @@ def test_w006_only_for_a_routed_socket(monkeypatch, feed, inbox_on, warned):
     with axes(feed, inbox_on):
         found = check_feed_stream_is_deliverable(None)
     assert [f.id for f in found] == (["stapel_notifications.W006"] if warned else [])
+
+
+# ── the badge: nothing can mark a row read when both axes are off ────────────
+
+
+@pytest.fixture
+def outbox():
+    from stapel_notifications.channels import push as push_channel
+
+    push_channel.mock_outbox.clear()
+    yield push_channel.mock_outbox
+    push_channel.mock_outbox.clear()
+
+
+def _push(feed, inbox_on, outbox):
+    from stapel_notifications.models import DevicePushToken
+    from stapel_notifications.services import process_notification
+
+    uid = uuid.uuid4()
+    DevicePushToken.objects.create(user_id=uid, token=f"tok-{uid}", platform="ios")
+    with override_settings(STAPEL_NOTIFICATIONS={
+        "NOTIFICATIONS_FEED": feed, "NOTIFICATIONS_INBOX": inbox_on, "PUSH_PROVIDER": "mock",
+    }):
+        process_notification("new_message", str(uid), {})
+    return outbox[-1]["message"]
+
+
+def test_both_off_the_push_carries_no_badge_at_all(outbox):
+    """Not 0: the app keeps control of its own badge."""
+    from .test_push_payload import _validate
+
+    message = _push(False, False, outbox)
+    assert "badge" not in message["data"]
+    assert "badge" not in message["apns"]
+    _validate(message)
+
+
+@pytest.mark.parametrize("feed,inbox_on", [(True, False), (False, True), (True, True)])
+def test_a_badge_while_something_can_mark_it_read(outbox, feed, inbox_on):
+    message = _push(feed, inbox_on, outbox)
+    assert message["data"]["badge"] == "1"
+    assert message["apns"]["badge"] == 1
+
+
+def test_the_fcm_message_without_a_badge_sets_none(monkeypatch):
+    """The real provider leaves aps.badge unset rather than writing 0."""
+    messaging = pytest.importorskip("firebase_admin.messaging")
+    from stapel_notifications.channels import push as push_channel
+
+    sent = []
+    monkeypatch.setattr(push_channel, "_ensure_firebase", lambda: True)
+    monkeypatch.setattr(messaging, "send", lambda message: sent.append(message))
+    uid = uuid.uuid4()
+    from stapel_notifications.models import DevicePushToken
+
+    DevicePushToken.objects.create(user_id=uid, token=f"tok-{uid}", platform="ios")
+    data = {"v": "1", "notification_id": str(uuid.uuid4()),
+            "notification_type": "new_message", "group": "messages"}
+    assert push_channel._FCMPushProvider().send(str(uid), "T", "B", data) == 1
+    assert sent[0].apns.payload.aps.badge is None
+
+
+def test_the_default_surface_sends_the_0_31_1_payload_shape(outbox):
+    """Shipped defaults (feed on): the badge and every key in 0.31.1's order."""
+    from stapel_notifications.conf import DEFAULTS, notifications_settings
+    from stapel_notifications.models import DevicePushToken
+    from stapel_notifications.services import process_notification
+
+    saved = dict(notifications_settings.defaults)
+    notifications_settings.defaults.update(DEFAULTS)
+    try:
+        uid = uuid.uuid4()
+        DevicePushToken.objects.create(user_id=uid, token=f"tok-{uid}", platform="ios")
+        with override_settings(STAPEL_NOTIFICATIONS={"PUSH_PROVIDER": "mock"}):
+            process_notification("new_message", str(uid), {})
+    finally:
+        notifications_settings.defaults.clear()
+        notifications_settings.defaults.update(saved)
+        notifications_settings.reload()
+    message = outbox[-1]["message"]
+    assert list(message["data"]) == ["v", "notification_type", "group", "badge", "notification_id"]
+    assert message["data"]["badge"] == "1"
+    assert message["apns"] == {"badge": 1, "sound": "default", "thread_id": "messages"}

@@ -53,7 +53,6 @@
     "apns": {
       "type": "object",
       "required": [
-        "badge",
         "sound",
         "thread_id"
       ],
@@ -62,7 +61,7 @@
         "badge": {
           "type": "integer",
           "minimum": 0,
-          "description": "Unread rows in the recipient's feed, this one included."
+          "description": "Equal to data.badge; absent exactly when data.badge is absent (the app keeps its own badge)."
         },
         "sound": {
           "type": "string",
@@ -98,8 +97,7 @@
         "v",
         "notification_id",
         "notification_type",
-        "group",
-        "badge"
+        "group"
       ],
       "additionalProperties": {
         "type": "string"
@@ -136,7 +134,7 @@
         "badge": {
           "type": "string",
           "pattern": "^[0-9]+$",
-          "description": "Unread count, this one included (decimal string): the inbox's when data.inbox_id is present or the message is the quiet-hours digest (notifications.digest, which only ever stands for inbox items), else the feed's. With NOTIFICATIONS_INBOX off there is neither, so it is always the feed's."
+          "description": "Unread count, this one included (decimal string): the inbox's when data.inbox_id is present or the message is the quiet-hours digest (notifications.digest, which only ever stands for inbox items), else the feed's. With NOTIFICATIONS_INBOX off it is always the feed's. Absent while both NOTIFICATIONS_FEED and NOTIFICATIONS_INBOX are off: nothing can mark a row read, so the app keeps control of its own badge."
         },
         "inbox_id": {
           "type": "string",
