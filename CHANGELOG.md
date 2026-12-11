@@ -24,12 +24,10 @@ or `NOTIFICATIONS_INBOX` is on; `notification.*` events are emitted only with
 the feed on, `inbox.*` only with the inbox on. Feed off still writes push
 journal rows (the delivery record); no remaining route reads them.
 
-Behaviour change for a host that turns the feed off: while
-`NOTIFICATIONS_FEED` and `NOTIFICATIONS_INBOX` are both off nothing can mark
-a row read, so a push carries no badge at all (`data.badge` and `apns.badge`
-are absent, not 0; the app keeps control of its own badge). `docs/push.json`
-no longer lists `badge` as required. The default surface sends the 0.31.1
-payload unchanged.
+Behaviour change for a host that turns the feed off: the badge is 0 when
+nothing can be marked read. While `NOTIFICATIONS_FEED` and
+`NOTIFICATIONS_INBOX` are both off, `data.badge` is `"0"` and `apns.badge` is
+0. The default surface sends the 0.31.1 payload unchanged.
 
 Behaviour change: with `NOTIFICATIONS_INBOX` off, inbox rows are not written —
 history is not kept while off. No push carries `data.inbox_id`, the badge

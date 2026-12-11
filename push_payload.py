@@ -65,16 +65,13 @@ PUSH_PAYLOAD_SCHEMA: dict = {
         },
         "apns": {
             "type": "object",
-            "required": ["sound", "thread_id"],
+            "required": ["badge", "sound", "thread_id"],
             "additionalProperties": False,
             "properties": {
                 "badge": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": (
-                        "Equal to data.badge; absent exactly when data.badge is "
-                        "absent (the app keeps its own badge)."
-                    ),
+                    "description": "Unread rows in the recipient's feed, this one included.",
                 },
                 "sound": {"type": "string", "enum": ["default"]},
                 "thread_id": {
@@ -97,7 +94,7 @@ PUSH_PAYLOAD_SCHEMA: dict = {
         "PushData": {
             "type": "object",
             "description": "The app's payload. Every value is a string.",
-            "required": ["v", "notification_id", "notification_type", "group"],
+            "required": ["v", "notification_id", "notification_type", "group", "badge"],
             "additionalProperties": {"type": "string"},
             "properties": {
                 "v": {"type": "string", "const": PAYLOAD_VERSION, "description": "Payload contract version."},
@@ -127,10 +124,10 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                         "inbox's when data.inbox_id is present or the message is "
                         "the quiet-hours digest (notifications.digest, which only "
                         "ever stands for inbox items), else the feed's. With "
-                        "NOTIFICATIONS_INBOX off it is always the feed's. "
-                        "Absent while both NOTIFICATIONS_FEED and "
-                        "NOTIFICATIONS_INBOX are off: nothing can mark a row "
-                        "read, so the app keeps control of its own badge."
+                        "NOTIFICATIONS_INBOX off there is neither, so it is "
+                        "always the feed's. \"0\" while NOTIFICATIONS_FEED and "
+                        "NOTIFICATIONS_INBOX are both off: nothing can mark a "
+                        "row read."
                     ),
                 },
                 "inbox_id": {
@@ -187,11 +184,10 @@ def compose(*, title: str, body: str, data: dict) -> dict:
     same message.
     """
     group = data.get("group") or "system"
+    badge = int(data.get("badge") or 0)
     priority = data.get("priority")
     android = {"channel_id": group}
-    apns = {"sound": "default", "thread_id": group}
-    if "badge" in data:
-        apns = {"badge": int(data["badge"] or 0), **apns}
+    apns = {"badge": badge, "sound": "default", "thread_id": group}
     if priority in ("important", "critical"):
         android["priority"] = "high"
     if priority == "critical":

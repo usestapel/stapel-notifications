@@ -145,7 +145,7 @@ class _FCMPushProvider:
                     apns=messaging.APNSConfig(
                         payload=messaging.APNSPayload(
                             aps=messaging.Aps(
-                                badge=payload["apns"].get("badge"),
+                                badge=payload["apns"]["badge"],
                                 sound=payload["apns"]["sound"],
                                 thread_id=payload["apns"]["thread_id"],
                                 **(
@@ -222,17 +222,16 @@ def _unread_after_this(user_id) -> int:
     ).count() + 1
 
 
-def _badge(msg) -> int | None:
+def _badge(msg) -> int:
     """The inbox's unread count when this push belongs to the inbox (the row
     is already written), else the 0.31 feed count. With the inbox axis off
-    no push belongs to it. None — no badge at all — while neither the feed
-    nor the inbox is on: nothing could mark a row read, so the app keeps its
-    own badge."""
+    no push belongs to it. 0 while neither the feed nor the inbox is on:
+    nothing could mark a row read."""
     from stapel_notifications.capabilities import feed_on, inbox_on
     from stapel_notifications.deferred import DIGEST_TYPE
 
     if not (feed_on() or inbox_on()):
-        return None
+        return 0
 
     # Unreachable while the axis is off today (no inbox_item_id reaches a
     # message and no digest is formed); kept so a new caller cannot reopen it.
@@ -259,10 +258,8 @@ def _deliver_push(msg) -> bool:
         "v": PAYLOAD_VERSION,
         "notification_type": msg.notification_type,
         "group": msg.routing.get("group") or "system",
+        "badge": str(_badge(msg)),
     }
-    badge = _badge(msg)
-    if badge is not None:
-        data["badge"] = str(badge)
     if msg.log_id is not None:
         data["notification_id"] = str(msg.log_id)
     # Present only for a type that declares them, so a host that declares

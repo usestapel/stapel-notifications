@@ -125,13 +125,14 @@ def _push(feed, inbox_on, outbox):
     return outbox[-1]["message"]
 
 
-def test_both_off_the_push_carries_no_badge_at_all(outbox):
-    """Not 0: the app keeps control of its own badge."""
+def test_both_off_the_badge_is_present_and_zero(outbox):
+    """Nothing can mark a row read, so the badge says 0 — in both places, in
+    the 0.33.0 string form, and the message still meets docs/push.json."""
     from .test_push_payload import _validate
 
     message = _push(False, False, outbox)
-    assert "badge" not in message["data"]
-    assert "badge" not in message["apns"]
+    assert message["data"]["badge"] == "0"
+    assert message["apns"]["badge"] == 0
     _validate(message)
 
 
@@ -142,22 +143,23 @@ def test_a_badge_while_something_can_mark_it_read(outbox, feed, inbox_on):
     assert message["apns"]["badge"] == 1
 
 
-def test_the_fcm_message_without_a_badge_sets_none(monkeypatch):
-    """The real provider leaves aps.badge unset rather than writing 0."""
+def test_a_direct_send_push_without_a_badge_gets_apns_badge_zero(monkeypatch):
+    """0.33.0 behaviour of ``send_push(user, title, body, data)`` when the
+    caller's data carries no badge: the FCM message says aps.badge = 0."""
     messaging = pytest.importorskip("firebase_admin.messaging")
     from stapel_notifications.channels import push as push_channel
+    from stapel_notifications.models import DevicePushToken
 
     sent = []
     monkeypatch.setattr(push_channel, "_ensure_firebase", lambda: True)
     monkeypatch.setattr(messaging, "send", lambda message: sent.append(message))
     uid = uuid.uuid4()
-    from stapel_notifications.models import DevicePushToken
-
     DevicePushToken.objects.create(user_id=uid, token=f"tok-{uid}", platform="ios")
     data = {"v": "1", "notification_id": str(uuid.uuid4()),
             "notification_type": "new_message", "group": "messages"}
-    assert push_channel._FCMPushProvider().send(str(uid), "T", "B", data) == 1
-    assert sent[0].apns.payload.aps.badge is None
+    with override_settings(STAPEL_NOTIFICATIONS={"PUSH_PROVIDER": "fcm"}):
+        assert push_channel.send_push(str(uid), "T", "B", data) == 1
+    assert sent[0].apns.payload.aps.badge == 0
 
 
 def test_the_default_surface_sends_the_0_31_1_payload_shape(outbox):

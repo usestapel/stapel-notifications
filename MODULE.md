@@ -788,10 +788,10 @@ sender's captured message is validated against it in
 | `data.notification_type` | the type, e.g. `new_message` |
 | `data.group` | routing group (`auth`/`billing`/`messages`/`system`) |
 | `data.url` | canonical deep link: the `push_url` variable, else the variable the type's routing names under `link`, else the first legacy link key; absent when the notification links nowhere |
-| `data.badge` | unread feed rows, this one included (decimal string); absent while `NOTIFICATIONS_FEED` and `NOTIFICATIONS_INBOX` are both off |
+| `data.badge` | unread feed rows, this one included (decimal string); `"0"` while `NOTIFICATIONS_FEED` and `NOTIFICATIONS_INBOX` are both off |
 | `data.chat_url` / `listing_url` / `notifications_chat_url` | legacy link keys, still sent; read `url` |
 | `android.channel_id` | equal to `group` |
-| `apns.badge` / `sound` / `thread_id` | the badge as a number (absent with `data.badge`), `default`, and `group` |
+| `apns.badge` / `sound` / `thread_id` | the badge as a number, `default`, and `group` |
 
 A host type points `url` at its link with `"link": "<variable>"` in its
 `TYPES` entry. A custom `PUSH_PROVIDER` receives the same `data` map and can
@@ -924,10 +924,10 @@ To turn a block on, set its axis.
 `notification.new` / `notification.read` event is emitted. Push journal rows
 (`NotificationLog`) are still written: they are the delivery record
 (idempotency, admin, GDPR export), and no remaining route reads them. With
-the inbox on, the badge is still counted. With the feed AND the inbox off,
-nothing can mark a row read, so a push carries **no badge at all** — no
-`data.badge`, no `apns.badge` (not 0: the app keeps control of its own
-badge). The default surface (feed on) sends the 0.31.1 payload unchanged.
+the inbox on, the badge is still counted. The badge is 0 when nothing can be
+marked read: with the feed AND the inbox off, `data.badge` is `"0"` and
+`apns.badge` is 0 (both always present). The default surface (feed on) sends
+the 0.31.1 payload unchanged.
 
 **The socket.** `ws/notifications/inbox` (`routing.websocket_urlpatterns`)
 carries both the feed's and the inbox's events. It is routed while
