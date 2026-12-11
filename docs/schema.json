@@ -5,6 +5,41 @@
     "version": "0.0.0"
   },
   "paths": {
+    "/notifications/api/v1/capabilities/": {
+      "get": {
+        "operationId": "get_notification_capabilities",
+        "description": "One boolean per route block — push devices, feed, inbox, preferences. Every key is always present; false means the block's routes are not mounted on this deployment (404, absent from the schema). Read it before rendering a bell, an inbox or a settings screen.\n\n**Permissions:** `AllowAny`",
+        "summary": "Which notification screens exist here",
+        "tags": [
+          "Capabilities"
+        ],
+        "security": [
+          {}
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationCapabilities"
+                },
+                "examples": {
+                  "NotificationCapabilities": {
+                    "value": {
+                      "push_devices": true,
+                      "feed": true,
+                      "inbox": false,
+                      "preferences": false
+                    }
+                  }
+                }
+              }
+            },
+            "description": ""
+          }
+        }
+      }
+    },
     "/notifications/api/v1/devices/": {
       "get": {
         "operationId": "list_device_tokens",
@@ -1326,6 +1361,38 @@
         },
         "required": [
           "unread_count"
+        ]
+      },
+      "NotificationCapabilities": {
+        "type": "object",
+        "description": "Which notification screens this deployment serves. Every key is always present; false means its routes are not mounted.",
+        "properties": {
+          "push_devices": {
+            "type": "boolean",
+            "description": "devices/ — register, list and unregister the caller's push devices (NOTIFICATIONS_PUSH_DEVICES)",
+            "example": true
+          },
+          "feed": {
+            "type": "boolean",
+            "description": "feed/ and feed/read/ — the push journal as a feed (NOTIFICATIONS_FEED)",
+            "example": true
+          },
+          "inbox": {
+            "type": "boolean",
+            "description": "inbox/, inbox/unread-count/, inbox/read/ — the inbox (NOTIFICATIONS_INBOX)",
+            "example": false
+          },
+          "preferences": {
+            "type": "boolean",
+            "description": "preferences/ — category switches and quiet hours (NOTIFICATIONS_PREFERENCES)",
+            "example": false
+          }
+        },
+        "required": [
+          "feed",
+          "inbox",
+          "preferences",
+          "push_devices"
         ]
       },
       "PaginatedFeedItemResponseList": {

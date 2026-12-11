@@ -127,6 +127,19 @@ All off until set: a host that sets none of these behaves as 0.31 did.
 | INBOX_RETENTION_DAYS | int | env | `manage.py prune_notification_inbox` default; 0 keeps everything. | no | 0 |
 | INBOX_URL | str | env | deep link a quiet-hours digest push opens. | no | "" |
 
+### Route axes (0.34.0)
+
+Which blocks of the HTTP surface are mounted; reported by `GET capabilities/`.
+Booleans, never read from the environment (`"false"` would be truthy): set
+them in `STAPEL_NOTIFICATIONS` or as flat Django settings.
+
+| Key | Type | Source | Purpose | Required | Default |
+|-----|------|--------|---------|----------|---------|
+| NOTIFICATIONS_PUSH_DEVICES | bool | settings | mounts `devices/`, `devices/by-id/<id>/`, `devices/unregister/`, `devices/<token>/`. | no | true |
+| NOTIFICATIONS_FEED | bool | settings | mounts `feed/`, `feed/read/`. | no | true |
+| NOTIFICATIONS_INBOX | bool | settings | mounts `inbox/`, `inbox/unread-count/`, `inbox/read/`; off also writes no inbox row and puts no `inbox_id` in a push. `checks.W011` names an `INBOX_URL` or an inbox-enabled type while off. | no | false |
+| NOTIFICATIONS_PREFERENCES | bool | settings | mounts `preferences/`; stored switches and quiet hours apply either way. `checks.W012` names a switchable category while off. | no | false |
+
 ### Bus consumer groups
 
 Read with `os.getenv` inside the consumer commands rather than through the

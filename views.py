@@ -29,7 +29,7 @@ from django.db import transaction
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 from stapel_core.django.api.errors import (
     StapelErrorResponse,
@@ -81,6 +81,7 @@ from .serializers import (
     InboxItemResponseSerializer,
     InboxReadRequestSerializer,
     InboxUnreadCountResponseSerializer,
+    NotificationCapabilitiesSerializer,
     PreferencesResponseSerializer,
     PreferencesUpdateRequestSerializer,
 )
@@ -921,3 +922,30 @@ class PreferencesView(SerializerSeamMixin, APIView):
                 )
         dto = get_preferences_presenter()().present(me, scope_key or None)
         return StapelResponse(self.get_response_serializer_class()(dto))
+
+
+@extend_schema(tags=["Capabilities"])
+class NotificationCapabilitiesView(SerializerSeamMixin, APIView):
+    """Which notification blocks this deployment mounts. Public, always on."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    response_serializer_class = NotificationCapabilitiesSerializer
+
+    @extend_schema(
+        operation_id="get_notification_capabilities",
+        summary="Which notification screens exist here",
+        description=(
+            "One boolean per route block — push devices, feed, inbox, "
+            "preferences. Every key is always present; false means the "
+            "block's routes are not mounted on this deployment (404, absent "
+            "from the schema). Read it before rendering a bell, an inbox or "
+            "a settings screen."
+        ),
+        responses={200: NotificationCapabilitiesSerializer},
+    )
+    def get(self, request):  # noqa: R007
+        from .capabilities import NotificationCapabilitiesService
+
+        caps = NotificationCapabilitiesService.get_capabilities()
+        return StapelResponse(self.get_response_serializer_class()(caps))

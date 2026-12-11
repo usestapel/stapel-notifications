@@ -1,5 +1,55 @@
 # Changelog
 
+## [Unreleased]
+
+Route axes: the HTTP surface follows the configuration. Existing surfaces
+stay on, new surfaces are off by default. Needs a minor version.
+
+| Axis | Default | Routes |
+|---|---|---|
+| `NOTIFICATIONS_PUSH_DEVICES` | `True` | `devices/`, `devices/by-id/<int>/`, `devices/unregister/`, `devices/<str:token>/` |
+| `NOTIFICATIONS_FEED` | `True` | `feed/`, `feed/read/` |
+| `NOTIFICATIONS_INBOX` | `False` | `inbox/`, `inbox/unread-count/`, `inbox/read/` |
+| `NOTIFICATIONS_PREFERENCES` | `False` | `preferences/` (GET, PATCH) |
+| — (always on) | — | `notification-keys/`, `capabilities/` |
+
+After upgrading from 0.32/0.33 a host that uses the inbox or the preferences
+screen must set `NOTIFICATIONS_INBOX` / `NOTIFICATIONS_PREFERENCES` to True.
+
+Behaviour change: with `NOTIFICATIONS_INBOX` off, inbox rows are not written —
+history is not kept while off. No push carries `data.inbox_id`, the badge
+counts the feed, and no quiet-hours digest is formed. Rows written earlier
+stay (GDPR export/erasure, merge carry-over and pruning still handle them).
+
+### Added
+
+- `GET v1/capabilities/` — public, always on, exactly
+  `{"push_devices", "feed", "inbox", "preferences"}` booleans, read from the
+  flag tuples the URLconf mounts with (`urls_v1.*_FLAGS`).
+- Per-block URL factories `get_push_devices_urls`, `get_feed_urls`,
+  `get_inbox_urls`, `get_preferences_urls`, `get_notification_keys_urls`,
+  `get_capabilities_urls` (`enabled=None` reads the axis), re-exported from
+  `stapel_notifications.urls`; blocks register in core's `SURFACE_REGISTRY`.
+- The four axes are booleans in the `STAPEL_NOTIFICATIONS` namespace and are
+  env-closed (`no_env`): a host reads its own env and passes a bool.
+- `checks.W011` — `INBOX_URL` set or an inbox-enabled type while the inbox is
+  off. `checks.W012` — a non-mandatory category while preferences are off.
+- `capabilities.json`: the four route axes (bool), each gating its block's
+  operations; `docs/schema.json` is still emitted with every axis on.
+
+### Changed
+
+- Floor `stapel-core>=0.101.0` (`stapel_core.django.surface`); ceiling `<1.0`
+  unchanged.
+
+### Unchanged
+
+- Preferences off removes the routes only: stored category switches and
+  quiet hours keep deciding delivery.
+- Provider axes (`*_PROVIDER`) as before.
+- llms.txt budget 7500 → 7800 (the four axes and the capabilities operation,
+  measured 7717).
+
 ## [0.33.0] — 2026-12-09
 
 Minor, additive. No migration. A host that sets nothing new behaves as 0.32.1

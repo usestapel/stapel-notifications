@@ -41,7 +41,9 @@ dependencies = [
     # item example is wrapped into its page envelope.
     # 0.99.4: request_session_id reads the verified sid claim the device row
     # is bound to.
-    "stapel-core>=0.100.0,<1.0",
+    # 0.101.0: stapel_core.django.surface (gated_urls, flags_on) mounts the
+    # route axes.
+    "stapel-core>=0.101.0,<1.0",
 ]
 
 [project.urls]

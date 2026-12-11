@@ -11,6 +11,7 @@ from .dto import (
     InboxItemResponse,
     InboxReadRequest,
     InboxUnreadCountResponse,
+    NotificationCapabilities,
     PreferencesResponse,
     PreferencesUpdateRequest,
 )
@@ -70,3 +71,7 @@ class PreferencesResponseSerializer(StapelDataclassSerializer):
 class PreferencesUpdateRequestSerializer(StapelDataclassSerializer):
     class Meta:
         dataclass = PreferencesUpdateRequest
+
+class NotificationCapabilitiesSerializer(StapelDataclassSerializer):
+    class Meta:
+        dataclass = NotificationCapabilities

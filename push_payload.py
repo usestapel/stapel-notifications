@@ -123,7 +123,9 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                         "Unread count, this one included (decimal string): the "
                         "inbox's when data.inbox_id is present or the message is "
                         "the quiet-hours digest (notifications.digest, which only "
-                        "ever stands for inbox items), else the feed's."
+                        "ever stands for inbox items), else the feed's. With "
+                        "NOTIFICATIONS_INBOX off there is neither, so it is "
+                        "always the feed's."
                     ),
                 },
                 "inbox_id": {
@@ -132,7 +134,8 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "description": (
                         "The inbox item this push belongs to (GET inbox/ item id): "
                         "mark it read with POST inbox/read/ {ids:[inbox_id]}. "
-                        "Present for inbox-enabled types only."
+                        "Present for inbox-enabled types only, and only while "
+                        "NOTIFICATIONS_INBOX is on."
                     ),
                 },
                 "category": {

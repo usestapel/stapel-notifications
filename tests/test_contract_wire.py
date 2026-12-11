@@ -699,6 +699,30 @@ def _preferences_patch_empty(call):
     return answer
 
 
+# ── capabilities (route axes) ────────────────────────────────────────────────
+
+_AXES = ("NOTIFICATIONS_PUSH_DEVICES", "NOTIFICATIONS_FEED",
+         "NOTIFICATIONS_INBOX", "NOTIFICATIONS_PREFERENCES")
+
+
+@recipe("GET", "/capabilities/")
+def _capabilities(call):
+    with override_settings(STAPEL_NOTIFICATIONS={axis: True for axis in _AXES}):
+        answer = call(_state_client())
+    assert answer.json() == {"push_devices": True, "feed": True,
+                             "inbox": True, "preferences": True}, answer.json()
+    return answer
+
+
+@empty_state("GET", "/capabilities/")
+def _capabilities_all_off(call):
+    with override_settings(STAPEL_NOTIFICATIONS={axis: False for axis in _AXES}):
+        answer = call(_state_client())
+    assert answer.json() == {"push_devices": False, "feed": False,
+                             "inbox": False, "preferences": False}, answer.json()
+    return answer
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # The gate
 # ─────────────────────────────────────────────────────────────────────────────

@@ -199,6 +199,11 @@ def settings_kwargs(
             **realtime_comm,
         },
         **realtime_settings_kwargs,
+        # The contract and the suite describe the WHOLE surface: every route
+        # axis on. A deployment's own configuration decides what it mounts;
+        # the published schema is what the frontend pairs are generated from,
+        # and it has to name every operation any deployment may turn on.
+        STAPEL_NOTIFICATIONS=dict(FULL_SURFACE),
         # Skip migrations — create tables directly from models
         # Synced tables on SQLite (fast). PostgreSQL runs the migrations, so
         # the concurrency job is also the migrations' PostgreSQL run.
@@ -215,6 +220,26 @@ def settings_kwargs(
     if rest_framework is not None:
         kwargs["REST_FRAMEWORK"] = rest_framework
     return kwargs
+
+
+#: Every axis that mounts a route, on. The suite and the contract emitter run
+#: against this; tests of the default surface build their own.
+FULL_SURFACE = {
+    "NOTIFICATIONS_PUSH_DEVICES": True,
+    "NOTIFICATIONS_FEED": True,
+    "NOTIFICATIONS_INBOX": True,
+    "NOTIFICATIONS_PREFERENCES": True,
+}
+
+
+#: The axes whose PRODUCT default is closed but which the suite's tests
+#: (written before the axes existed) read as open. Overlaid on the test
+#: process's settings object only, so a test that overrides
+#: STAPEL_NOTIFICATIONS with a partial dict keeps the inbox and the
+#: preferences on; the shipped defaults are ``stapel_notifications.conf.DEFAULTS``.
+SUITE_OPEN_DEFAULTS = {
+    key: True for key in ("NOTIFICATIONS_INBOX", "NOTIFICATIONS_PREFERENCES")
+}
 
 
 # The multi-module common path prefix drf-spectacular auto-detects in the

@@ -45,6 +45,15 @@ def pytest_configure(config):
 
         settings.configure(**settings_kwargs())
 
+        # The suite is written against the whole surface: a test that
+        # overrides STAPEL_NOTIFICATIONS with a partial dict keeps the inbox
+        # and the preferences on. The product defaults are untouched
+        # (conf.DEFAULTS; tests/test_surface_by_config.py reads them).
+        from stapel_notifications._codegen_settings import SUITE_OPEN_DEFAULTS
+        from stapel_notifications.conf import notifications_settings
+
+        notifications_settings.defaults.update(SUITE_OPEN_DEFAULTS)
+
 
 import pytest  # noqa: E402
 

@@ -292,3 +292,19 @@ class PreferencesUpdateRequest:
     switches: list[PreferenceSwitchRequest] = field(default_factory=list)
     quiet_hours: Optional[QuietHoursSetting] = None
     scope_key: Optional[str] = None
+
+
+@dataclass
+class NotificationCapabilities:
+    """Which notification screens this deployment serves. Every key is always present; false means its routes are not mounted.
+
+    Attributes:
+        push_devices: devices/ — register, list and unregister the caller's push devices (NOTIFICATIONS_PUSH_DEVICES). Example: true
+        feed: feed/ and feed/read/ — the push journal as a feed (NOTIFICATIONS_FEED). Example: true
+        inbox: inbox/, inbox/unread-count/, inbox/read/ — the inbox (NOTIFICATIONS_INBOX). Example: false
+        preferences: preferences/ — category switches and quiet hours (NOTIFICATIONS_PREFERENCES). Example: false
+    """
+    push_devices: bool
+    feed: bool
+    inbox: bool
+    preferences: bool

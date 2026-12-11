@@ -846,6 +846,80 @@ def check_quiet_hours_settings(app_configs, **kwargs):
 
 
 @checks.register(checks.Tags.compatibility)
+def check_inbox_axis(app_configs, **kwargs):
+    """W011 — the configuration counts on an inbox the inbox axis turned off.
+
+    With ``NOTIFICATIONS_INBOX`` off no inbox row is written and the inbox
+    routes are not mounted, so an ``INBOX_URL`` deep link opens an empty
+    screen and an inbox-enabled type keeps no history.
+    """
+    from .capabilities import inbox_on
+    from .categories import declares_inbox
+    from .conf import notifications_settings
+    from .routing import _effective_types as effective_types
+
+    if inbox_on():
+        return []
+    hint = (
+        "Set STAPEL_NOTIFICATIONS['NOTIFICATIONS_INBOX'] = True if this "
+        "deployment has an inbox screen; otherwise remove the setting named "
+        "above."
+    )
+    warnings = []
+    if notifications_settings.INBOX_URL:
+        warnings.append(checks.Warning(
+            "STAPEL_NOTIFICATIONS['INBOX_URL'] is set but "
+            "STAPEL_NOTIFICATIONS['NOTIFICATIONS_INBOX'] is off: no inbox "
+            "is kept and the inbox routes are not mounted.",
+            hint=hint, id="stapel_notifications.W011",
+        ))
+    inboxed = sorted(t for t, r in effective_types().items() if declares_inbox(r or {}))
+    if inboxed:
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['TYPES'] {inboxed} are inbox-enabled (a "
+            "category, or \"inbox\": True) but "
+            "STAPEL_NOTIFICATIONS['NOTIFICATIONS_INBOX'] is off: no inbox row "
+            "is written for them.",
+            hint=hint + " A type that only needs the category switch takes "
+                        "\"inbox\": False.",
+            id="stapel_notifications.W011",
+        ))
+    return warnings
+
+
+@checks.register(checks.Tags.compatibility)
+def check_preferences_axis(app_configs, **kwargs):
+    """W012 — a category recipients cannot switch, because the preferences
+    screen is off.
+
+    Stored switches and quiet hours still decide delivery; only the routes
+    that change them are gone.
+    """
+    from stapel_core.django.surface import flags_on
+
+    from .categories import categories
+    from .conf import notifications_settings
+    from .urls_v1 import PREFERENCES_FLAGS
+
+    if flags_on(notifications_settings, PREFERENCES_FLAGS):
+        return []
+    switchable = sorted(
+        key for key, entry in categories().items()
+        if isinstance(entry, dict) and not entry.get("mandatory")
+    )
+    if not switchable:
+        return []
+    return [checks.Warning(
+        f"STAPEL_NOTIFICATIONS['CATEGORIES'] declares {switchable} as "
+        "switchable, but STAPEL_NOTIFICATIONS['NOTIFICATIONS_PREFERENCES'] is "
+        "off: recipients have no route to switch them.",
+        hint="Set STAPEL_NOTIFICATIONS['NOTIFICATIONS_PREFERENCES'] = True, or "
+             "mark the categories \"mandatory\": True.",
+        id="stapel_notifications.W012",
+    )]
+
+
+@checks.register(checks.Tags.compatibility)
 def check_flash_call_provider_shape(app_configs, **kwargs):
     """E012 — a flash-call provider the code facade cannot drive.
 

@@ -80,6 +80,23 @@
     "FLASH_CALL_PROVIDER": {
       "business_label": "Flash-call code service",
       "summary": "Which service places the flash calls that carry a one-time code in the calling number. No built-in one: an adapter package or host-project class is named by dotted path ('mock' for log-only development). Defaults to 'unconfigured': the flash-call channel does not exist until a service is chosen, and the code facade answers 'unavailable' for it."
+    },
+    "NOTIFICATIONS_PUSH_DEVICES": {
+      "business_label": "Push device registry",
+      "summary": "Whether the app can register, list and remove a person's push devices. On by default."
+    },
+    "NOTIFICATIONS_FEED": {
+      "business_label": "Notification feed",
+      "summary": "Whether people can read the pushes they were sent as a list and mark them read. On by default."
+    },
+    "NOTIFICATIONS_INBOX": {
+      "business_label": "Notification inbox",
+      "summary": "Whether people get an inbox that keeps every categorised notification to read later. Off by default; while off nothing is kept.",
+      "behavior": "Off: no inbox row is written at intake, no push carries data.inbox_id, the badge counts the feed, no quiet-hours digest is formed."
+    },
+    "NOTIFICATIONS_PREFERENCES": {
+      "business_label": "Notification settings screen",
+      "summary": "Whether people get a screen for category switches and quiet hours. Off by default; saved settings keep applying."
     }
   },
   "surface_roots": [

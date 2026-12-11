@@ -2,7 +2,7 @@
 
 Multi-channel user notifications: routes typed notification requests to email, SMS, push and Telegram with per-user preferences and language, branded email templates, device push-token management (registered devices are listable, so a push toggle can render its own state) and an in-app notification feed, live over the realtime substrate where it is installed; delivery is logged per channel with idempotency.
 
-Contract: axes 5 · surface 61 · extension points 6 · operations 13 · error codes 55.
+Contract: axes 9 · surface 61 · extension points 6 · operations 14 · error codes 55.
 Generated from docs/capabilities.json by `stapel-llms-txt` — do not edit; drift-gated by `make contract-check`.
 
 ## Configuration axes — what a product switches on
@@ -11,6 +11,18 @@ Settings keys; `default` is what you get by saying nothing. Turning an axis off 
   Which service sends the emails: Resend, SMTP, Mailgun, or any custom provider class supplied by the host project. Defaults to 'unconfigured', which refuses to send until a backend is chosen; 'mock' (log only, no delivery) must be asked for by name.
 - FLASH_CALL_PROVIDER [enum, default "unconfigured"] — Flash-call code service
   Which service places the flash calls that carry a one-time code in the calling number. No built-in one: an adapter package or host-project class is named by dotted path ('mock' for log-only development). Defaults to 'unconfigured': the flash-call channel does not exist until a service is chosen, and the code facade answers 'unavailable' for it.
+- NOTIFICATIONS_FEED [bool, default true] — Notification feed
+  Whether people can read the pushes they were sent as a list and mark them read. On by default.
+  gates 2 operation(s)
+- NOTIFICATIONS_INBOX [bool, default false] — Notification inbox
+  Whether people get an inbox that keeps every categorised notification to read later. Off by default; while off nothing is kept.
+  gates 3 operation(s)
+- NOTIFICATIONS_PREFERENCES [bool, default false] — Notification settings screen
+  Whether people get a screen for category switches and quiet hours. Off by default; saved settings keep applying.
+  gates 2 operation(s)
+- NOTIFICATIONS_PUSH_DEVICES [bool, default true] — Push device registry
+  Whether the app can register, list and remove a person's push devices. On by default.
+  gates 5 operation(s)
 - PUSH_PROVIDER [enum, default "fcm"] — Push notification service
   Which service delivers mobile/web push: Firebase Cloud Messaging (default), 'mock' for log-only development, 'unconfigured' to close the channel outright, or any custom provider class supplied by the host project.
 - SMS_PROVIDER [enum, default "unconfigured"] — SMS delivery service
@@ -179,8 +191,10 @@ This is the answer to "does Stapel already have something for X?". `instead of` 
 - stapel-realtime (optional) — serves the live feed socket (ws/notifications/inbox) delivering the notification.new signal on the notifications:user:<id> stream; emitting the signal needs only stapel-core, so without this extra the feed is simply polled
 - stapel-translate (optional) — notification texts are localized through the translate.resolve comm Function with lazy caching; without it the built-in English defaults are used
 
-## HTTP operations (13) — call by operationId, never by a typed path
+## HTTP operations (14) — call by operationId, never by a typed path
 Paths are relative to `/notifications/api/v1/`.
+### Capabilities
+- GET /capabilities/ — get_notification_capabilities
 ### Devices
 - GET /devices/ — list_device_tokens
 - POST /devices/ — register_device_token

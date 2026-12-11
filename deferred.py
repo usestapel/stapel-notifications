@@ -23,6 +23,7 @@ fine; it is a no-op with nothing due):
   new notifications", opening ``INBOX_URL``). A held push of a type without
   an inbox row is released as itself — a digest pointing at an inbox that
   does not hold it would be the only trace of it. ``"each"`` sends them all.
+  With ``NOTIFICATIONS_INBOX`` off there is no digest: each push is itself.
   Other channels are always released one by one;
 * a release that fails keeps its claim, so it is retried once the claim goes
   stale (``DELIVERY_CLAIM_TTL``) rather than on every run, and is dropped
@@ -39,6 +40,7 @@ import logging
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from .capabilities import inbox_on
 from .conf import notifications_settings
 
 logger = logging.getLogger(__name__)
@@ -173,7 +175,8 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
         mine = [r for r in mine if r not in muted]
         pushes = [r for r in mine if r.channel == "push"]
         others = [r for r in mine if r.channel != "push"]
-        inboxed = [r for r in pushes if r.inbox_item_id]
+        # The digest points at the inbox: none while the inbox axis is off.
+        inboxed = [r for r in pushes if r.inbox_item_id] if inbox_on() else []
         if (
             len(inboxed) > 1
             and (notifications_settings.QUIET_HOURS_RELEASE or "digest") == "digest"

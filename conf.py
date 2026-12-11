@@ -348,7 +348,34 @@ DEFAULTS = {
     "INBOX_RETENTION_DAYS": 0,
     # Deep link a digest push opens (the app's inbox screen). Empty: none.
     "INBOX_URL": "",
+    # ── Route axes: which blocks of the HTTP surface exist ──────────────
+    # A block whose axis is off is not mounted: 404, absent from the OpenAPI
+    # schema, reported false by GET capabilities/. Existing surfaces stay
+    # on, new surfaces are off. Read from this namespace or a flat Django
+    # setting, never from the environment (SURFACE_AXES below): a host that
+    # wants an env switch reads its own env and passes a real bool here.
+    #
+    # devices/, devices/by-id/<id>/, devices/unregister/, devices/<token>/
+    "NOTIFICATIONS_PUSH_DEVICES": True,
+    # feed/, feed/read/
+    "NOTIFICATIONS_FEED": True,
+    # inbox/, inbox/unread-count/, inbox/read/. Off also means no inbox row
+    # is written at intake, no push names one (data.inbox_id) and the badge
+    # counts the feed, not the inbox.
+    "NOTIFICATIONS_INBOX": False,
+    # preferences/ (GET/PATCH). Off removes the screen only: stored category
+    # switches and quiet hours keep deciding delivery.
+    "NOTIFICATIONS_PREFERENCES": False,
 }
+
+#: The route axes. Booleans are env-closed: an environment value is a
+#: string, and "false" is truthy.
+SURFACE_AXES = (
+    "NOTIFICATIONS_PUSH_DEVICES",
+    "NOTIFICATIONS_FEED",
+    "NOTIFICATIONS_INBOX",
+    "NOTIFICATIONS_PREFERENCES",
+)
 
 notifications_settings = NotificationsAppSettings(
     "STAPEL_NOTIFICATIONS",
@@ -359,7 +386,7 @@ notifications_settings = NotificationsAppSettings(
     import_strings=PROVIDER_SETTINGS,
     env_enum=PROVIDER_ENV_ENUM,
     # Names code the process runs; resolved by categories.timezone_resolver.
-    no_env=("TIMEZONE_RESOLVER",),
+    no_env=("TIMEZONE_RESOLVER", *SURFACE_AXES),
 )
 
 __all__ = [
@@ -367,4 +394,5 @@ __all__ = [
     "NotificationsAppSettings",
     "PROVIDER_SETTINGS",
     "PROVIDER_ENV_ENUM",
+    "SURFACE_AXES",
 ]

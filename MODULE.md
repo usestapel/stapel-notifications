@@ -86,6 +86,15 @@ select a provider per environment adds that key to `env_overridable=` in
 | `RAW_CONTENT` | `"off"` | May a caller supply the body of a branded letter? `off` / `text` (body yes, markup no) / `html` (trusted producers only, boot-warns `W004`) — see §2a |
 | `TELEMETRY` | `{}` | Per-type journal allowlist, `{"<type>": [...], "*": [...]}` — deny-by-default, see §2b |
 | `DELIVERY_CLAIM_TTL` | `900` | Seconds after which a delivery claim whose process died may be taken over by a redelivery (§2c) |
+| `NOTIFICATIONS_PUSH_DEVICES` | `True` | Mounts the device registry (`devices/…`) — see § Route axes |
+| `NOTIFICATIONS_FEED` | `True` | Mounts the feed (`feed/`, `feed/read/`) — see § Route axes |
+| `NOTIFICATIONS_INBOX` | `False` | Mounts the inbox (`inbox/…`) **and** writes inbox rows at intake; off: no row, no `data.inbox_id`, the badge counts the feed — see § Route axes |
+| `NOTIFICATIONS_PREFERENCES` | `False` | Mounts the preferences screen (`preferences/`); stored switches and quiet hours apply either way — see § Route axes |
+
+The four `NOTIFICATIONS_*` axes are booleans and are **never read from the
+environment** (`no_env`): an env value is a string and `"false"` is truthy. A
+host that wants an env switch reads its own env in its settings module and
+passes a real bool.
 
 Note: the `*_PROVIDER` dotted paths are resolved at send time by
 `channels.sms._resolve_provider` (shared by every channel) rather than eagerly
@@ -885,6 +894,66 @@ core's `error.400.too_many_ids` with `requested` and `limit` — a bound on the
 feed is empty, so the write matches nothing and answers
 `{"marked": 0, "unread_count": 0}` — a bell rendered for every session marks
 read without a special case.
+
+## Route axes — which blocks are mounted (0.34.0)
+
+`include("stapel_notifications.urls")` mounts what the configuration
+enables. A block whose axis is off does not exist: its routes answer 404 and
+its operations are absent from the OpenAPI schema. Existing surfaces stay on,
+new surfaces are off by default. The mechanism is core's
+`stapel_core.django.surface.gated_urls`; `urls_v1.GATE_REGISTRY` (re-exported
+by `urls`) describes the full surface whatever is mounted.
+
+| Route | Block (factory) | Axis | Default |
+|---|---|---|---|
+| `devices/` (GET, POST), `devices/by-id/<int>/`, `devices/unregister/`, `devices/<str:token>/` | `push_devices` (`get_push_devices_urls`) | `NOTIFICATIONS_PUSH_DEVICES` | on |
+| `feed/`, `feed/read/` | `feed` (`get_feed_urls`) | `NOTIFICATIONS_FEED` | on |
+| `inbox/`, `inbox/unread-count/`, `inbox/read/` | `inbox` (`get_inbox_urls`) | `NOTIFICATIONS_INBOX` | off |
+| `preferences/` (GET, PATCH) | `preferences` (`get_preferences_urls`) | `NOTIFICATIONS_PREFERENCES` | off |
+| `notification-keys/` | `notification_keys` (`get_notification_keys_urls`) | — always on: staff/service registry read by the translation collector | on |
+| `capabilities/` | `capabilities` (`get_capabilities_urls`) | — always on: the frontend asks which screens exist before it renders any | on |
+
+A host assembling its own URLconf calls the factories; `enabled=True/False`
+overrides the axis (a block forced on against its axis is reported by
+`stapel_core.surface.W001` at boot).
+
+**Off means off for the inbox.** With `NOTIFICATIONS_INBOX` off no
+`InboxItem` row is written at intake (`categories.inbox_enabled` answers
+False), a push carries no `data.inbox_id` (also on the replay of a push held
+while the axis was on), the badge is the feed's count, and the quiet-hours
+release forms no digest. Rows written earlier stay: GDPR export/erasure, the
+`user.merged` carry-over and `prune_notification_inbox` still handle them.
+
+**Preferences off removes the screen only.** Category switches and quiet
+hours stored while the screen existed keep deciding delivery; the axis does
+not change what is sent.
+
+Boot checks: `stapel_notifications.W011` — `INBOX_URL` set, or a type is
+inbox-enabled (a category, or `"inbox": True`), while `NOTIFICATIONS_INBOX` is
+off. `stapel_notifications.W012` — `CATEGORIES` declares a non-mandatory
+category while `NOTIFICATIONS_PREFERENCES` is off (recipients cannot switch
+it).
+
+### `GET capabilities/`
+
+Public (`AllowAny`, no authentication classes), always mounted, at
+`/notifications/api/v1/capabilities/`. The body is exactly
+
+```json
+{"push_devices": true, "feed": true, "inbox": false, "preferences": false}
+```
+
+Every key is always present; `false` means the block is not mounted. Built by
+`capabilities.NotificationCapabilitiesService` from the same flag tuples the
+URLconf mounts with (`urls_v1.PUSH_DEVICES_FLAGS`, `FEED_FLAGS`,
+`INBOX_FLAGS`, `PREFERENCES_FLAGS`), so the answer cannot disagree with the
+routes. Serializer seam: `NotificationCapabilitiesView.response_serializer_class`.
+
+The published `docs/schema.json` is emitted with every axis on
+(`_codegen_settings.FULL_SURFACE`): it names every operation a deployment may
+turn on. The suite runs with the same surface (`SUITE_OPEN_DEFAULTS` overlays
+the two closed axes in `conftest.py`); `tests/test_surface_by_config.py` reads
+the shipped defaults.
 
 ## Categories, inbox and quiet hours (0.32.0)
 

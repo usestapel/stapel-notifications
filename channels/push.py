@@ -224,10 +224,12 @@ def _unread_after_this(user_id) -> int:
 
 def _badge(msg) -> int:
     """The inbox's unread count when this push belongs to the inbox (the row
-    is already written), else the 0.31 feed count."""
+    is already written), else the 0.31 feed count. With the inbox axis off
+    no push belongs to it."""
+    from stapel_notifications.capabilities import inbox_on
     from stapel_notifications.deferred import DIGEST_TYPE
 
-    if msg.inbox_item_id or msg.notification_type == DIGEST_TYPE:
+    if (msg.inbox_item_id or msg.notification_type == DIGEST_TYPE) and inbox_on():
         from stapel_notifications.inbox import unread_count
 
         return unread_count(msg.user_id)

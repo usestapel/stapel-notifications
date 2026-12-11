@@ -90,10 +90,11 @@ TRIAD = ("schema.json", "flows.json", "errors.json")
 # 6700 -> 7100 for the eight brick-wave letters (delivery, courses, referrals,
 # promotions, inventory; measured 7089 with one-line intents), and
 # 7100 -> 7200 for the orders.refunded letter (measured 7136); 7200 -> 7500
-# for the inbox and preferences operations of 0.32.0 (measured 7338). The
-# budget stays enforced — matching the Makefile's contract targets.
+# for the inbox and preferences operations of 0.32.0 (measured 7338);
+# 7500 -> 7800 for the four route axes and GET capabilities/ (measured 7717).
+# The budget stays enforced — matching the Makefile's contract targets.
 ARTIFACTS = TRIAD + ("schema.v2.json", "push.json", "capabilities.json", "templates.json", "llms.txt")
-LLMS_TXT_BUDGET = 7500
+LLMS_TXT_BUDGET = 7800
 
 
 def _emit(out_dir: Path) -> None:
@@ -248,13 +249,31 @@ def test_matches_monolith_notifications_slice():
 
 # --- capabilities.json content sanity (capability-config.md §2) ---------------
 
-_EXPECTED_AXES = {
+_PROVIDER_AXES = {
     "EMAIL_PROVIDER",
     "SMS_PROVIDER",
     "PUSH_PROVIDER",
     "TELEGRAM_PROVIDER",
     "FLASH_CALL_PROVIDER",
 }
+#: Route axis -> (group, default, the operations its block carries).
+_SURFACE_AXES = {
+    "NOTIFICATIONS_PUSH_DEVICES": ("notifications.devices", True, [
+        "list_device_tokens", "register_device_token", "unregister_device",
+        "unregister_device_token", "unregister_push_device",
+    ]),
+    "NOTIFICATIONS_FEED": ("notifications.feed", True, [
+        "get_notification_feed", "mark_notification_feed_read",
+    ]),
+    "NOTIFICATIONS_INBOX": ("notifications.inbox", False, [
+        "get_notification_inbox", "get_notification_inbox_unread_count",
+        "mark_notification_inbox_read",
+    ]),
+    "NOTIFICATIONS_PREFERENCES": ("notifications.preferences", False, [
+        "get_notification_preferences", "update_notification_preferences",
+    ]),
+}
+_EXPECTED_AXES = _PROVIDER_AXES | set(_SURFACE_AXES)
 
 
 def _capabilities() -> dict:
@@ -262,12 +281,19 @@ def _capabilities() -> dict:
 
 
 def test_capabilities_axes_inventory():
-    """One channel-provider selector per channel, all enum, all in notifications.providers."""
+    """One provider selector per channel (enum, notifications.providers) and
+    one boolean per route block (its own group, its shipped default)."""
     doc = _capabilities()
     assert {a["key"] for a in doc["axes"]} == _EXPECTED_AXES
     for axis in doc["axes"]:
-        assert axis["kind"] == "enum", axis["key"]
-        assert axis["group"] == "notifications.providers", axis["key"]
+        if axis["key"] in _PROVIDER_AXES:
+            assert axis["kind"] == "enum", axis["key"]
+            assert axis["group"] == "notifications.providers", axis["key"]
+        else:
+            group, default, _ = _SURFACE_AXES[axis["key"]]
+            assert axis["kind"] == "bool", axis["key"]
+            assert axis["group"] == group, axis["key"]
+            assert axis["default"] is default, axis["key"]
 
 
 def test_capabilities_every_axis_curated():
@@ -280,8 +306,22 @@ def test_capabilities_every_axis_curated():
 def test_capabilities_provider_axes_gate_no_operations():
     """Provider axes select backends; they never unmount endpoints."""
     for axis in _capabilities()["axes"]:
-        assert axis["gates"]["operations"] == [], axis["key"]
-        assert axis["gates"]["co_gates"] == [], axis["key"]
+        if axis["key"] in _PROVIDER_AXES:
+            assert axis["gates"]["operations"] == [], axis["key"]
+            assert axis["gates"]["co_gates"] == [], axis["key"]
+
+
+def test_capabilities_route_axes_gate_exactly_their_block():
+    """A route axis gates its own block's operations and nothing else; the
+    always-on blocks (notification-keys, capabilities) are gated by none."""
+    gated = []
+    for axis in _capabilities()["axes"]:
+        if axis["key"] in _SURFACE_AXES:
+            assert axis["gates"]["operations"] == _SURFACE_AXES[axis["key"]][2], axis["key"]
+            assert axis["gates"]["co_gates"] == [], axis["key"]
+            gated += axis["gates"]["operations"]
+    assert "get_notification_keys" not in gated
+    assert "get_notification_capabilities" not in gated
 
 
 def test_capabilities_operations_total_matches_schema():
@@ -307,8 +347,9 @@ def test_capabilities_envelope():
 
 def test_capabilities_meta_out_of_sync_fails_loudly():
     """A curated-layer gap must be an emission ERROR, never a silent skip."""
-    from stapel_tools.capabilities import axis_group_rules, build_capabilities
+    from stapel_tools.capabilities import build_capabilities
 
+    from stapel_notifications._capabilities import AXIS_GROUP, IS_AXIS
     from stapel_notifications.conf import DEFAULTS
     from stapel_notifications.urls import GATE_REGISTRY
 
@@ -323,10 +364,8 @@ def test_capabilities_meta_out_of_sync_fails_loudly():
             registry=GATE_REGISTRY,
             schema=schema,
             meta=broken_meta,
-            is_axis=lambda k: k in _EXPECTED_AXES,
-            axis_group=axis_group_rules(
-                suffix={"_PROVIDER": "notifications.providers"}
-            ),
+            is_axis=IS_AXIS,
+            axis_group=AXIS_GROUP,
             canonical_prefix="/notifications/api",
         )
 
@@ -337,6 +376,12 @@ def test_capabilities_meta_out_of_sync_fails_loudly():
     broken = json.loads(json.dumps(meta))
     del broken["axes"]["SMS_PROVIDER"]
     with pytest.raises(SystemExit, match="SMS_PROVIDER"):
+        _build(broken)
+
+    # Missing route-axis entry → loud failure.
+    broken = json.loads(json.dumps(meta))
+    del broken["axes"]["NOTIFICATIONS_INBOX"]
+    with pytest.raises(SystemExit, match="NOTIFICATIONS_INBOX"):
         _build(broken)
 
     # Stale (unknown) axis entry → loud failure.

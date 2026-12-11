@@ -34,6 +34,7 @@ from .translation_keys import NOTIFICATION_KEYS, keys_for_type
 from .channels.registry import ChannelMessage, get_channel, registered_channels
 from .categories import category_allows, request_meta
 from .deferred import defer as defer_delivery
+from .capabilities import inbox_on
 from .inbox import idempotency_key as inbox_idempotency_key
 from .inbox import record as record_inbox_item
 from .outcomes import (
@@ -506,12 +507,12 @@ def process_notification(
     before the dispatch rather than checked before the send — see
     ``delivery.claim`` / ``models.NotificationDelivery``.
 
-    For an inbox-enabled type (``categories.inbox_enabled``) the inbox row
-    is written first, once per ``dedup_key``/event, whatever happens to the
-    channels after it. Each channel then passes, in order: the group
-    preference, the recipient's category switch, quiet hours (held, not
-    dropped — ``deferred.py``), the destination's send budget
-    (``rate_limits.py``) and the delivery claim.
+    For an inbox-enabled type (``categories.inbox_enabled``; never while
+    ``NOTIFICATIONS_INBOX`` is off) the inbox row is written first, once per
+    ``dedup_key``/event, whatever happens to the channels after it. Each
+    channel then passes, in order: the group preference, the recipient's
+    category switch, quiet hours (held, not dropped — ``deferred.py``), the
+    destination's send budget (``rate_limits.py``) and the delivery claim.
 
     Returns a :class:`~stapel_notifications.outcomes.DispatchResult`: one
     typed outcome per channel. ``only_channels`` and ``release`` are the
@@ -680,8 +681,10 @@ def process_notification(
     inbox_item = None
     if inbox_item_id:
         # A replay (quiet-hours release, a parked dispatch) of a request
-        # whose row was written the first time round.
-        result.inbox_item_id = str(inbox_item_id)
+        # whose row was written the first time round. With the inbox axis
+        # off no push names a row, whenever it was written.
+        if inbox_on():
+            result.inbox_item_id = str(inbox_item_id)
     elif meta.inbox and user_id and not release:
         inbox_item, created = record_inbox_item(
             user_id=user_id,

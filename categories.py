@@ -22,9 +22,9 @@ settings screen shows::
     }
 
 A type with a category is **inbox-enabled** by default (``"inbox": False``
-opts out; ``"inbox": True`` opts a category-less type in): every request
-writes an inbox row before any channel is tried. Security-class types are
-never inbox-enabled.
+opts out; ``"inbox": True`` opts a category-less type in): while
+``NOTIFICATIONS_INBOX`` is on, every request writes an inbox row before any
+channel is tried. Security-class types are never inbox-enabled.
 
 **Priority** is ``normal | important | critical`` (ordered). The type
 declares it; a request may lower it, and may raise it only up to the type's
@@ -80,6 +80,17 @@ def is_mandatory(category: str) -> bool:
 
 def inbox_enabled(routing: dict | None) -> bool:
     """Does a request of this type write an inbox row?
+
+    Only while ``NOTIFICATIONS_INBOX`` is on, and only for a type that
+    declares the inbox (``declares_inbox``).
+    """
+    from .capabilities import inbox_on
+
+    return declares_inbox(routing) and inbox_on()
+
+
+def declares_inbox(routing: dict | None) -> bool:
+    """Does the type ask for an inbox row, whatever the axis says?
 
     Never for security-class mail (an ``auth``-group or ``"security": True``
     type), whatever category or ``inbox`` flag a host gives it: its copy is a
@@ -259,6 +270,7 @@ __all__ = [
     "category_channels",
     "category_of",
     "channel_switches",
+    "declares_inbox",
     "default_enabled",
     "effective_priority",
     "get_category",
