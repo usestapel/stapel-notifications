@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+Patch, compatible. Fixes a write failure during rolling deploys.
+
+- Migration `0016_notificationlog_reason_db_default` adds a database default
+  (`''`) to `NotificationLog.reason`. `0015` (0.32.0) added the column as NOT
+  NULL with only a Python default. After that migration, a process still on
+  0.31.x (a web, consumer or worker process that has not restarted yet) could
+  read and update log rows but every INSERT failed with `NotNullViolation`.
+  With `0016` those INSERTs succeed and the column stores `''`. The Python
+  default stays, so new code still writes the value itself.
+- On PostgreSQL the migration is one `ALTER COLUMN "reason" SET DEFAULT ''`:
+  it changes only the catalogue, with no table rewrite and no scan
+  (`relfilenode` stays the same). A host still on 0.31.1 runs `0015` and
+  `0016` in one `migrate` and ends with the safe schema. A host already on
+  0.32–0.34 only needs to apply `0016`, ideally before the next rollout that
+  still has old processes running.
+- Audit from 0.31.1 (`0014`) to HEAD: `reason` was the only NOT NULL column
+  added to a table that already existed. The other NOT NULL columns in `0015`
+  belong to tables `0015` itself created (`QuietHours`, `CategoryPreference`,
+  `DeferredDelivery`, `InboxItem`), and 0.31.x never writes to those.
+- New guard `tests/test_n1_write_safety.py` covers three things. First, the
+  0.31.1 INSERT (the historical model's ORM statement and the same statement
+  as raw SQL) succeeds on the current schema, on SQLite and on PostgreSQL.
+  Second, `0016` is `SET DEFAULT` only. Third, any NOT NULL column that a
+  migration after `0014` adds, or turns NOT NULL, must have a `db_default`
+  equal to its Python default.
+
 ## 0.34.0 - 2026-12-12
 
 Route axes: the HTTP surface follows the configuration. Existing surfaces

@@ -142,6 +142,9 @@ class NotificationLog(models.Model):
         max_length=40,
         blank=True,
         default="",
+        # The database default lets a process still running the release
+        # before 0.32.0 insert a row without this column (rolling deploy).
+        db_default="",
         help_text=(
             "Machine reason for a row that is not a plain delivery: "
             "category_muted, quiet_hours, rate_limited, provider_unconfigured, "
