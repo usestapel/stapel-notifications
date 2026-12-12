@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.34.1 - 2026-12-12
 
 Patch, compatible. Fixes a write failure during rolling deploys.
 
