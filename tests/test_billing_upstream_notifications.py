@@ -1,9 +1,10 @@
-"""The three billing letters — upstream for stapel-billing 0.14.0.
+"""The billing letters — upstream for stapel-billing.
 
 Registry-only from this side: no producer lives in this package. stapel-billing
 subscribes to its own ``payment.completed`` / ``payment.failed`` /
-``subscription.changed`` facts and requests these types; everything here is
-about what happens once one is requested.
+``subscription.changed`` / ``subscription.duplicate_detected`` facts and
+requests these types; everything here is about what happens once one is
+requested.
 
 WHAT THE `billing` GROUP IS FOR, AND THE TEST THAT MATTERS MOST
 
@@ -38,8 +39,11 @@ from stapel_notifications.models import (
 )
 from stapel_notifications.routing import (
     MANDATORY_GROUPS,
+    get_channels,
     get_group,
+    is_transactional,
     may_carry_unsubscribe,
+    registered_types,
 )
 from stapel_notifications.services import process_notification
 
@@ -49,6 +53,7 @@ TYPES = (
     "billing.payment_succeeded",
     "billing.payment_failed",
     "billing.subscription_ending",
+    "billing.duplicate_subscription",
 )
 
 
@@ -102,6 +107,15 @@ ENDING = {
     "resubscribe_url": "https://app.example/billing",
 }
 
+#: What stapel-billing's ``duplicate_subscription_variables`` sends: each
+#: name is an absent key when billing does not know the plan, and
+#: ``manage_url`` is absent when the host configured no billing page.
+DUPLICATE = {
+    "kept_item_name": "Pro Annual",
+    "loser_item_name": "Basic Monthly",
+    "manage_url": "https://app.example/billing",
+}
+
 
 def _text(html: str) -> str:
     return re.sub(r"<[^>]*>", " ", html)
@@ -118,6 +132,15 @@ class TestTheseLettersCannotBeSwitchedOff:
 
     def test_the_billing_group_is_mandatory(self):
         assert "billing" in MANDATORY_GROUPS
+
+    @pytest.mark.parametrize("ntype", TYPES)
+    def test_the_type_is_transactional(self, ntype):
+        assert is_transactional(ntype) is True
+
+    @pytest.mark.parametrize("ntype", TYPES)
+    def test_the_type_is_registered_and_routed_to_email(self, ntype):
+        assert ntype in registered_types()
+        assert get_channels(ntype) == ["email"]
 
     @pytest.mark.parametrize("ntype", TYPES)
     def test_no_unsubscribe_affordance_is_offered(self, ntype):
@@ -304,6 +327,179 @@ class TestTheSubscriptionEndingNotice:
         assert "Keep my subscription" in body
 
 
+# ── The duplicate-subscription notice ───────────────────────────
+
+DUPLICATE_TYPE = "billing.duplicate_subscription"
+
+#: English plus every language this package ships a catalogue for.
+LANGUAGES = ("en", "de", "es", "fr", "it", "nl", "pl", "pt", "ru")
+
+NAME_STATES = {
+    "both_names": ("kept_item_name", "loser_item_name"),
+    "kept_name_only": ("kept_item_name",),
+    "loser_name_only": ("loser_item_name",),
+    "no_names": (),
+}
+
+#: The three ways a caller can fail to name a plan.
+ABSENT_AS = {"missing": None, "empty": "", "none": "none"}
+
+DANGLING = re.compile(r"[:;,\-–—(«“„\"']$")
+EMPTY_QUOTES = re.compile(r"\"\s*\"|“\s*”|«\s*»|„\s*“|'\s*'|\(\s*\)")
+PLACEHOLDER = re.compile(r"\{[A-Za-z_]+\}")
+
+
+def _copy(slot: str, language: str) -> str:
+    """The slot's text as the runtime resolves it from the shipped catalogue."""
+    from stapel_notifications.services import _gettext_default
+    from stapel_notifications.translation_keys import NOTIFICATION_KEYS
+
+    english = NOTIFICATION_KEYS[f"notification.{DUPLICATE_TYPE}.{slot}"]
+    return english if language == "en" else _gettext_default(english, language)
+
+
+def _label(slot: str, language: str) -> str:
+    """A name slot without its name: the words that must not stand alone."""
+    return PLACEHOLDER.sub("", _copy(slot, language)).strip()
+
+
+def _duplicate_variables(present, absent_as) -> dict:
+    variables = {"manage_url": DUPLICATE["manage_url"]}
+    for key in ("kept_item_name", "loser_item_name"):
+        if key in present:
+            variables[key] = DUPLICATE[key]
+        elif absent_as == "none":
+            variables[key] = None
+        elif absent_as is not None:
+            variables[key] = absent_as
+    return variables
+
+
+def _lines(html_body: str) -> list[str]:
+    import html as html_lib
+
+    text = html_lib.unescape(_text(html_body))
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+@pytest.mark.django_db
+class TestTheDuplicateSubscriptionNotice:
+
+    def _send(self, user, capture_email, variables, language="en"):
+        UserContact.objects.create(user_id=user.id, email="u@example.com")
+        process_notification(
+            notification_type=DUPLICATE_TYPE,
+            user_id=str(user.id),
+            variables=dict(variables),
+            language=language,
+        )
+        assert len(capture_email) == 1, "the duplicate notice was not sent"
+        return capture_email[0]
+
+    def test_it_reaches_someone_who_turned_system_mail_off(
+        self, user, capture_email
+    ):
+        UserNotificationSettings.objects.create(
+            user_id=user.id, email_system=False, email_messages=False
+        )
+        mail = self._send(user, capture_email, DUPLICATE)
+
+        assert "List-Unsubscribe" not in (mail["headers"] or {})
+
+    def test_the_consumer_delivers_it_instead_of_dropping_it(
+        self, user, capture_email, caplog
+    ):
+        """The request as stapel-billing publishes it, through the bus
+        consumer. An unregistered type is logged as unknown and dropped."""
+        from stapel_core.bus import Event
+        from stapel_core.kafka.events import EventType
+
+        from stapel_notifications.management.commands.consume_notifications import (
+            Command as NotificationsCommand,
+        )
+
+        UserContact.objects.create(user_id=user.id, email="u@example.com")
+        event = Event(
+            event_type=EventType.NOTIFICATION_REQUESTED,
+            service="stapel-billing",
+            payload={
+                "notification_type": DUPLICATE_TYPE,
+                "user_id": str(user.id),
+                "variables": dict(DUPLICATE),
+                "source_service": "stapel-billing",
+            },
+        )
+        with caplog.at_level("INFO"):
+            NotificationsCommand().handle_event(event)
+
+        assert not [
+            r for r in caplog.records
+            if "Unknown notification type" in r.getMessage()
+        ]
+        row = NotificationLog.objects.get(notification_type=DUPLICATE_TYPE)
+        assert row.channel == "email"
+        assert row.status == "sent"
+        assert len(capture_email) == 1
+        assert "Pro Annual" in _text(capture_email[0]["html"])
+
+    def test_it_links_the_billing_page(self, user, capture_email):
+        mail = self._send(user, capture_email, DUPLICATE)
+
+        assert "https://app.example/billing" in mail["html"]
+        assert "Manage your subscription" in _text(mail["html"])
+
+    def test_without_a_billing_page_there_is_no_button(self, user, capture_email):
+        variables = {k: v for k, v in DUPLICATE.items() if k != "manage_url"}
+        mail = self._send(user, capture_email, variables)
+
+        assert "Manage your subscription" not in _text(mail["html"])
+        assert "Pro Annual" in _text(mail["html"])
+
+    def test_it_promises_no_automatic_refund(self, user, capture_email):
+        """The library refunds nothing by itself: the letter sends the
+        customer to support and names no amount and no date."""
+        mail = self._send(user, capture_email, DUPLICATE)
+        text = " ".join(_lines(mail["html"])).lower()
+
+        assert "contact support" in text
+        assert "automatic" not in text
+        assert "will be refunded" not in text
+        assert "$" not in text
+
+    @pytest.mark.parametrize("absent_as", ABSENT_AS)
+    @pytest.mark.parametrize("state", NAME_STATES)
+    @pytest.mark.parametrize("language", LANGUAGES)
+    def test_it_reads_whole_with_or_without_the_names(
+        self, user, capture_email, language, state, absent_as
+    ):
+        present = NAME_STATES[state]
+        mail = self._send(
+            user, capture_email,
+            _duplicate_variables(present, ABSENT_AS[absent_as]), language,
+        )
+        lines = _lines(mail["html"])
+        text = "\n".join(lines)
+
+        assert mail["subject"] == _copy("subject", language)
+        for rendered in (mail["subject"], text):
+            assert "None" not in rendered
+            assert not PLACEHOLDER.search(rendered), rendered
+            assert not EMPTY_QUOTES.search(rendered), rendered
+        assert [line for line in lines if DANGLING.search(line)] == []
+
+        for slot in ("heading", "body", "credited", "note"):
+            assert _copy(slot, language) in text, slot
+
+        for slot, key in (("kept", "kept_item_name"), ("cancelled", "loser_item_name")):
+            if key in present:
+                assert _copy(slot, language).replace(
+                    "{" + key + "}", DUPLICATE[key]
+                ) in lines, slot
+            else:
+                assert DUPLICATE[key] not in text
+                assert _label(slot, language) not in text, slot
+
+
 # ── i18n ────────────────────────────────────────────────────────
 
 
@@ -388,6 +584,20 @@ class TestTheLettersAreWrittenInTheRecipientsLanguage:
     ):
         mail = self._send(
             user, capture_email, "billing.subscription_ending", ENDING, language
+        )
+        assert needle in _text(mail["html"])
+
+    @pytest.mark.parametrize("language,needle", [
+        ("ru", "Две активные подписки"),
+        ("es", "Dos suscripciones activas"),
+        ("en", "Two active subscriptions"),
+    ])
+    def test_the_duplicate_notice_in_each_language(
+        self, user, capture_email, language, needle
+    ):
+        mail = self._send(
+            user, capture_email, "billing.duplicate_subscription", DUPLICATE,
+            language,
         )
         assert needle in _text(mail["html"])
 
