@@ -24,16 +24,13 @@ after it.
                     {% endif %}
                     {% if loser_item_name %}
                     <p style="margin: 0; font-family: Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 400; line-height: 22px; color: {{ brand_text|default:"#1C1D20" }};">
-                      {{ cancelled }}
+                      {{ not_renewing }}
                     </p>
                     {% endif %}
                   </td>
                 </tr>
               </table>
               {% endif %}
-              <p style="margin: 20px 0 0 0; font-family: Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 400; line-height: 22px; color: {{ brand_text|default:"#1C1D20" }};">
-                {{ credited }}
-              </p>
               {% if manage_url %}
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="button-td" style="padding: 28px 0 0 0;">
                 <tr>

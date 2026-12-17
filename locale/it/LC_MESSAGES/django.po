@@ -839,36 +839,29 @@ msgid "If you changed your mind, use the button above before the date shown and 
 msgstr "Se hai cambiato idea, usa il pulsante qui sopra prima della data indicata e non ci sarà alcuna interruzione."
 
 #: notification.billing.duplicate_subscription.subject
-msgid "We found two subscriptions on your account"
-msgstr "Abbiamo trovato due abbonamenti nel tuo account"
-
 #: notification.billing.duplicate_subscription.heading
-msgid "Two active subscriptions on your account"
-msgstr "Due abbonamenti attivi nel tuo account"
+msgid "An extra subscription on your account"
+msgstr "Un abbonamento in più nel tuo account"
 
 #: notification.billing.duplicate_subscription.body
-msgid "We found two active subscriptions on your account, so we cancelled one of them and kept the other."
-msgstr "Abbiamo trovato due abbonamenti attivi nel tuo account, quindi ne abbiamo annullato uno e mantenuto l'altro."
+msgid "We found an extra paid subscription on your account and are turning off its renewal, so it will not renew."
+msgstr "Abbiamo trovato un abbonamento a pagamento in più nel tuo account e ne stiamo disattivando il rinnovo, quindi non verrà rinnovato."
 
 #: notification.billing.duplicate_subscription.kept
-msgid "Active subscription: {kept_item_name}"
-msgstr "Abbonamento attivo: {kept_item_name}"
+msgid "Your subscription that continues: {kept_item_name}"
+msgstr "Il tuo abbonamento che continua: {kept_item_name}"
 
-#: notification.billing.duplicate_subscription.cancelled
-msgid "Cancelled subscription: {loser_item_name}"
-msgstr "Abbonamento annullato: {loser_item_name}"
-
-#: notification.billing.duplicate_subscription.credited
-msgid "Everything you paid for has been credited to your account."
-msgstr "Tutto ciò che hai pagato è stato accreditato sul tuo account."
+#: notification.billing.duplicate_subscription.not_renewing
+msgid "Will not renew: {loser_item_name}"
+msgstr "Non verrà rinnovato: {loser_item_name}"
 
 #: notification.billing.duplicate_subscription.cta
 msgid "Manage your subscription"
 msgstr "Gestisci il tuo abbonamento"
 
 #: notification.billing.duplicate_subscription.note
-msgid "If you were charged for both subscriptions, contact support to request a refund of the extra charge."
-msgstr "Se ti sono stati addebitati entrambi gli abbonamenti, contatta l'assistenza per richiedere il rimborso dell'importo in eccesso."
+msgid "If you were charged for the extra subscription, contact support and we will look into a refund."
+msgstr "Se ti è già stato addebitato l'abbonamento in più, contatta l'assistenza e valuteremo un rimborso."
 
 #: notification.footer.consent
 msgid "You received this email because you agreed to receive messages from {company_name}."

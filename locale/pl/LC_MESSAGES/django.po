@@ -839,36 +839,29 @@ msgid "If you changed your mind, use the button above before the date shown and 
 msgstr "Jeśli zmienisz zdanie, użyj przycisku powyżej przed podaną datą, a nic nie zostanie przerwane."
 
 #: notification.billing.duplicate_subscription.subject
-msgid "We found two subscriptions on your account"
-msgstr "Na Twoim koncie znaleźliśmy dwie subskrypcje"
-
 #: notification.billing.duplicate_subscription.heading
-msgid "Two active subscriptions on your account"
-msgstr "Dwie aktywne subskrypcje na Twoim koncie"
+msgid "An extra subscription on your account"
+msgstr "Dodatkowa subskrypcja na Twoim koncie"
 
 #: notification.billing.duplicate_subscription.body
-msgid "We found two active subscriptions on your account, so we cancelled one of them and kept the other."
-msgstr "Na Twoim koncie znaleźliśmy dwie aktywne subskrypcje, dlatego jedną z nich anulowaliśmy, a drugą zachowaliśmy."
+msgid "We found an extra paid subscription on your account and are turning off its renewal, so it will not renew."
+msgstr "Na Twoim koncie znaleźliśmy dodatkową płatną subskrypcję i wyłączamy jej odnawianie, więc nie zostanie odnowiona."
 
 #: notification.billing.duplicate_subscription.kept
-msgid "Active subscription: {kept_item_name}"
-msgstr "Aktywna subskrypcja: {kept_item_name}"
+msgid "Your subscription that continues: {kept_item_name}"
+msgstr "Twoja subskrypcja, która trwa dalej: {kept_item_name}"
 
-#: notification.billing.duplicate_subscription.cancelled
-msgid "Cancelled subscription: {loser_item_name}"
-msgstr "Anulowana subskrypcja: {loser_item_name}"
-
-#: notification.billing.duplicate_subscription.credited
-msgid "Everything you paid for has been credited to your account."
-msgstr "Wszystko, co zostało opłacone, zostało zaksięgowane na Twoim koncie."
+#: notification.billing.duplicate_subscription.not_renewing
+msgid "Will not renew: {loser_item_name}"
+msgstr "Nie zostanie odnowiona: {loser_item_name}"
 
 #: notification.billing.duplicate_subscription.cta
 msgid "Manage your subscription"
 msgstr "Zarządzaj subskrypcją"
 
 #: notification.billing.duplicate_subscription.note
-msgid "If you were charged for both subscriptions, contact support to request a refund of the extra charge."
-msgstr "Jeśli pobraliśmy opłatę za obie subskrypcje, skontaktuj się z pomocą techniczną, aby poprosić o zwrot nadpłaty."
+msgid "If you were charged for the extra subscription, contact support and we will look into a refund."
+msgstr "Jeśli pobraliśmy już opłatę za dodatkową subskrypcję, skontaktuj się z pomocą techniczną, a rozpatrzymy zwrot."
 
 #: notification.footer.consent
 msgid "You received this email because you agreed to receive messages from {company_name}."

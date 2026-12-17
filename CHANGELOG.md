@@ -4,21 +4,27 @@
 
 ### Added — `billing.duplicate_subscription`
 
-The letter stapel-billing requests when it finds two active subscriptions on
-one account and cancels one of them. Until now the type was not registered,
-so the request was logged as `Unknown notification type` and dropped.
+The letter stapel-billing requests when it finds an extra paid subscription
+on one account and turns off its renewal. Until now the type was not
+registered, so the request was logged as `Unknown notification type` and
+dropped.
 
 - Billing group (mandatory, no unsubscribe), email only, transactional, like
   the other three billing letters. `manage_url` is declared telemetry.
 - Its own letter, `billing_duplicate_subscription.html`, with every slot in
-  all eight shipped languages. It says that two active subscriptions were
-  found, one was cancelled and the other kept, that what was paid for has
-  been credited, and that a customer charged twice can ask support for a
-  refund. It promises no automatic refund, amount or date.
+  all eight shipped languages. It says that an extra paid subscription was
+  found and will not renew, names the subscription that continues, and tells
+  a customer who was charged for the extra one to contact support about a
+  refund. It does not say the subscription was cancelled (the letter leaves
+  before the renewal is turned off at the provider, and the subscription
+  runs to its period end) and claims nothing about credits. It promises no
+  automatic refund, amount or date.
 - Reads `kept_item_name`, `loser_item_name` and `manage_url`, each optional.
-  A missing or empty name drops its own line ("Active subscription: …",
-  "Cancelled subscription: …"); the rest of the letter does not depend on
-  it. The button renders only with `manage_url`.
+  A missing or empty name drops its own line ("Your subscription that
+  continues: …", "Will not renew: …"); the rest of the letter does not
+  depend on it. The button renders only with `manage_url`.
+- The de, es, fr, it, nl, pl and pt translations of this letter are
+  machine-made and await a read by a native speaker; en and ru are final.
 
 ## 0.34.1 - 2026-12-12
 

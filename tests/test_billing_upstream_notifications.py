@@ -466,6 +466,20 @@ class TestTheDuplicateSubscriptionNotice:
         assert "will be refunded" not in text
         assert "$" not in text
 
+    def test_it_claims_neither_a_cancellation_nor_a_credit(
+        self, user, capture_email
+    ):
+        """The letter leaves at commit, before the renewal is turned off at
+        the provider, and the subscription runs to its period end; a plan
+        without credits is booked without a grant. Only "will not renew" is
+        true at the moment of sending."""
+        mail = self._send(user, capture_email, DUPLICATE)
+        text = " ".join(_lines(mail["html"])).lower()
+
+        assert "will not renew" in text
+        assert "cancel" not in text
+        assert "credit" not in text
+
     @pytest.mark.parametrize("absent_as", ABSENT_AS)
     @pytest.mark.parametrize("state", NAME_STATES)
     @pytest.mark.parametrize("language", LANGUAGES)
@@ -487,10 +501,10 @@ class TestTheDuplicateSubscriptionNotice:
             assert not EMPTY_QUOTES.search(rendered), rendered
         assert [line for line in lines if DANGLING.search(line)] == []
 
-        for slot in ("heading", "body", "credited", "note"):
+        for slot in ("heading", "body", "note"):
             assert _copy(slot, language) in text, slot
 
-        for slot, key in (("kept", "kept_item_name"), ("cancelled", "loser_item_name")):
+        for slot, key in (("kept", "kept_item_name"), ("not_renewing", "loser_item_name")):
             if key in present:
                 assert _copy(slot, language).replace(
                     "{" + key + "}", DUPLICATE[key]
@@ -588,9 +602,9 @@ class TestTheLettersAreWrittenInTheRecipientsLanguage:
         assert needle in _text(mail["html"])
 
     @pytest.mark.parametrize("language,needle", [
-        ("ru", "Две активные подписки"),
-        ("es", "Dos suscripciones activas"),
-        ("en", "Two active subscriptions"),
+        ("ru", "Лишняя подписка"),
+        ("es", "Una suscripción de más"),
+        ("en", "An extra subscription"),
     ])
     def test_the_duplicate_notice_in_each_language(
         self, user, capture_email, language, needle

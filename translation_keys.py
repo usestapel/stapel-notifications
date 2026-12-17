@@ -392,16 +392,18 @@ NOTIFICATION_KEYS: dict[str, str] = {
     "notification.billing.subscription_ending.period": "You keep full access until {period_end}.",
     "notification.billing.subscription_ending.cta": "Keep my subscription",
     "notification.billing.subscription_ending.note": "If you changed your mind, use the button above before the date shown and nothing will be interrupted.",
-    # `kept` and `cancelled` render only when the caller names the plan, so
-    # `body` must read whole without them.
-    "notification.billing.duplicate_subscription.subject": "We found two subscriptions on your account",
-    "notification.billing.duplicate_subscription.heading": "Two active subscriptions on your account",
-    "notification.billing.duplicate_subscription.body": "We found two active subscriptions on your account, so we cancelled one of them and kept the other.",
-    "notification.billing.duplicate_subscription.kept": "Active subscription: {kept_item_name}",
-    "notification.billing.duplicate_subscription.cancelled": "Cancelled subscription: {loser_item_name}",
-    "notification.billing.duplicate_subscription.credited": "Everything you paid for has been credited to your account.",
+    # `kept` and `not_renewing` render only when the caller names the plan,
+    # so `body` must read whole without them. The letter leaves at commit,
+    # before the renewal is turned off at the provider, and the subscription
+    # runs to its period end: the copy says "will not renew", never
+    # "cancelled", and claims nothing about credits.
+    "notification.billing.duplicate_subscription.subject": "An extra subscription on your account",
+    "notification.billing.duplicate_subscription.heading": "An extra subscription on your account",
+    "notification.billing.duplicate_subscription.body": "We found an extra paid subscription on your account and are turning off its renewal, so it will not renew.",
+    "notification.billing.duplicate_subscription.kept": "Your subscription that continues: {kept_item_name}",
+    "notification.billing.duplicate_subscription.not_renewing": "Will not renew: {loser_item_name}",
     "notification.billing.duplicate_subscription.cta": "Manage your subscription",
-    "notification.billing.duplicate_subscription.note": "If you were charged for both subscriptions, contact support to request a refund of the extra charge.",
+    "notification.billing.duplicate_subscription.note": "If you were charged for the extra subscription, contact support and we will look into a refund.",
     # ── Phone invitation (SMS) ──────────────────────────────────
     "notification.workspace.invitation.phone.sms": "You are invited to join {workspace_name}: {accept_url}",
     # ── Quiet-hours digest (push) ───────────────────────────────

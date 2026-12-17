@@ -323,7 +323,7 @@
       "name": "notifications/email/billing_duplicate_subscription.html",
       "kind": "template",
       "path": "templates/notifications/email/billing_duplicate_subscription.html",
-      "intent": "\"Two active subscriptions on your account\" — `billing.duplicate_subscription`, billing group, email only: one of two subscriptions cancelled, each plan named when known."
+      "intent": "\"An extra subscription on your account\" — `billing.duplicate_subscription`, billing group, email only: an extra paid subscription will not renew, each plan named when known."
     },
     {
       "name": "notifications/email/billing_payment_failed.html",

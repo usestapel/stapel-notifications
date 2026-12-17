@@ -44,7 +44,7 @@ This is the answer to "does Stapel already have something for X?". `instead of` 
 - notifications/email/auth_change.html — templates/notifications/email/auth_change.html
   One template serving the whole authenticator-change sequence — notification_types `auth_change_requested`, `auth_change_reminder`, `auth_change_urgent` and `auth_change_completed` (auth group; email, SMS and push). Four stages of a single flow share it, so one EMAIL_TEMPLATES remap re-skins all of them.
 - notifications/email/billing_duplicate_subscription.html — templates/notifications/email/billing_duplicate_subscription.html
-  "Two active subscriptions on your account" — `billing.duplicate_subscription`, billing group, email only: one of two subscriptions cancelled, each plan named when known.
+  "An extra subscription on your account" — `billing.duplicate_subscription`, billing group, email only: an extra paid subscription will not renew, each plan named when known.
 - notifications/email/billing_payment_failed.html — templates/notifications/email/billing_payment_failed.html
   "We could not take your payment" — `billing.payment_failed`, billing group, email only: a declined card stated as a thing to fix, with the bank's reason in words and a link to the billing page.
 - notifications/email/billing_payment_succeeded.html — templates/notifications/email/billing_payment_succeeded.html
