@@ -363,7 +363,7 @@ NOTIFICATION_KEYS: dict[str, str] = {
     "notification.all_sessions_revoked.heading": "All sessions have been revoked",
     "notification.all_sessions_revoked.body": "All active sessions on your account have been revoked. You have been signed out of all devices.",
     "notification.all_sessions_revoked.warning": "If you did not initiate this action, please reset your password immediately.",
-    # ── Billing (B1–B3) ─────────────────────────────────────────
+    # ── Billing (B1–B4) ─────────────────────────────────────────
     # Upstream for stapel-billing 0.14.0. Every slot below is copy, not
     # data: the amount, the item, the dates and the links arrive as caller
     # variables, so none of these strings has to be re-authored to add a
@@ -392,6 +392,18 @@ NOTIFICATION_KEYS: dict[str, str] = {
     "notification.billing.subscription_ending.period": "You keep full access until {period_end}.",
     "notification.billing.subscription_ending.cta": "Keep my subscription",
     "notification.billing.subscription_ending.note": "If you changed your mind, use the button above before the date shown and nothing will be interrupted.",
+    # `kept` and `not_renewing` render only when the caller names the plan,
+    # so `body` must read whole without them. The letter leaves at commit,
+    # before the renewal is turned off at the provider, and the subscription
+    # runs to its period end: the copy says "will not renew", never
+    # "cancelled", and claims nothing about credits.
+    "notification.billing.duplicate_subscription.subject": "An extra subscription on your account",
+    "notification.billing.duplicate_subscription.heading": "An extra subscription on your account",
+    "notification.billing.duplicate_subscription.body": "We found an extra paid subscription on your account and are turning off its renewal, so it will not renew.",
+    "notification.billing.duplicate_subscription.kept": "Your subscription that continues: {kept_item_name}",
+    "notification.billing.duplicate_subscription.not_renewing": "Will not renew: {loser_item_name}",
+    "notification.billing.duplicate_subscription.cta": "Manage your subscription",
+    "notification.billing.duplicate_subscription.note": "If you were charged for the extra subscription, contact support and we will look into a refund.",
     # ── Phone invitation (SMS) ──────────────────────────────────
     "notification.workspace.invitation.phone.sms": "You are invited to join {workspace_name}: {accept_url}",
     # ── Quiet-hours digest (push) ───────────────────────────────

@@ -838,6 +838,31 @@ msgstr "Mantener mi suscripción"
 msgid "If you changed your mind, use the button above before the date shown and nothing will be interrupted."
 msgstr "Si has cambiado de opinión, usa el botón de arriba antes de esa fecha y no se interrumpirá nada."
 
+#: notification.billing.duplicate_subscription.subject
+#: notification.billing.duplicate_subscription.heading
+msgid "An extra subscription on your account"
+msgstr "Una suscripción de más en tu cuenta"
+
+#: notification.billing.duplicate_subscription.body
+msgid "We found an extra paid subscription on your account and are turning off its renewal, so it will not renew."
+msgstr "Hemos encontrado una suscripción de pago de más en tu cuenta y estamos desactivando su renovación, así que no se renovará."
+
+#: notification.billing.duplicate_subscription.kept
+msgid "Your subscription that continues: {kept_item_name}"
+msgstr "Tu suscripción que continúa: {kept_item_name}"
+
+#: notification.billing.duplicate_subscription.not_renewing
+msgid "Will not renew: {loser_item_name}"
+msgstr "No se renovará: {loser_item_name}"
+
+#: notification.billing.duplicate_subscription.cta
+msgid "Manage your subscription"
+msgstr "Gestionar tu suscripción"
+
+#: notification.billing.duplicate_subscription.note
+msgid "If you were charged for the extra subscription, contact support and we will look into a refund."
+msgstr "Si ya se te ha cobrado la suscripción de más, escribe al servicio de asistencia y estudiaremos un reembolso."
+
 #: notification.footer.consent
 msgid "You received this email because you agreed to receive messages from {company_name}."
 msgstr "Recibes este correo porque aceptaste recibir mensajes de {company_name}."
