@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.34.3 - 2026-12-17
 
 ### Fixed — a request that reached nobody no longer holds its `dedup_key`
 
