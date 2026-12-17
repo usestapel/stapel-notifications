@@ -184,6 +184,14 @@ def test_two_identical_requests_in_flight_are_processed_once():
 
 # ── every way a request can end, and whether it keeps the key ───
 
+def _failed(error):
+    return ChannelOutcome(FAILED, PROVIDER_FAILED, error=error)
+
+
+class ReadTimeout(Exception):
+    """Named like the HTTP clients' timeout, which is how it is recognised."""
+
+
 _HOLDS = [
     ({"email": ChannelOutcome(SENT)}, "sent"),
     ({"email": ChannelOutcome(DEFERRED, QUIET_HOURS)}, "held for quiet hours"),
@@ -191,26 +199,37 @@ _HOLDS = [
     ({"email": ChannelOutcome(SKIPPED, CATEGORY_MUTED)}, "category muted"),
     ({"email": ChannelOutcome(SKIPPED, DUPLICATE)}, "another delivery holds it"),
     (
-        {"email": ChannelOutcome(SENT), "sms": ChannelOutcome(FAILED, PROVIDER_FAILED)},
+        {"email": ChannelOutcome(SENT), "sms": _failed(RuntimeError("down"))},
         "one channel delivered",
     ),
+    (
+        {"inbox_item_id": "5", "channels": {"email": ChannelOutcome(SKIPPED, NO_ADDRESS)}},
+        "an inbox row was written",
+    ),
+    ({"inbox_item_id": "5"}, "inbox only"),
+    ({"email": _failed(TimeoutError("read timed out"))}, "provider timed out"),
+    ({"email": _failed(ReadTimeout("read timed out"))}, "client timeout class"),
 ]
 
 _RELEASES = [
     ({}, "no channel ran (unregistered type, nothing routed)"),
     ({"email": ChannelOutcome(SKIPPED, NO_ADDRESS)}, "no address"),
     ({"email": ChannelOutcome(SKIPPED, RATE_LIMITED)}, "budget spent"),
-    ({"email": ChannelOutcome(FAILED, PROVIDER_FAILED)}, "provider failed"),
+    ({"email": _failed(RuntimeError("550 mailbox rejected"))}, "provider refused"),
     ({"email": ChannelOutcome(FAILED, PROVIDER_UNCONFIGURED)}, "no provider"),
     (
-        {"email": ChannelOutcome(SKIPPED, NO_ADDRESS), "sms": ChannelOutcome(FAILED, PROVIDER_FAILED)},
+        {"email": ChannelOutcome(SKIPPED, NO_ADDRESS), "sms": _failed(RuntimeError("down"))},
         "every channel missed",
     ),
 ]
 
 
 def _repeat_reaches_dispatch(channels, notification_type="gdpr.export_ready", **payload):
-    result = DispatchResult(notification_type=notification_type, channels=channels)
+    if "inbox_item_id" in channels:
+        fields = dict(channels)
+    else:
+        fields = {"channels": channels}
+    result = DispatchResult(notification_type=notification_type, **fields)
     with mock.patch(
         "stapel_notifications.services.process_notification", return_value=result
     ) as process:
@@ -227,6 +246,55 @@ def test_a_decided_request_keeps_the_key(channels, case):
 @pytest.mark.parametrize("channels,case", _RELEASES, ids=[c for _, c in _RELEASES])
 def test_a_request_that_reached_nobody_releases_the_key(channels, case):
     assert _repeat_reaches_dispatch(channels)
+
+
+@pytest.mark.django_db
+def test_a_request_with_an_inbox_row_keeps_the_key():
+    """The inbox row is written before any channel and is keyed on the
+    event, so a repeat (a new event) would write a second row. A type with a
+    category whose only channel misses (no address) must keep the key."""
+    from stapel_notifications.models import InboxItem
+
+    inbox_type = {
+        "EMAIL_PROVIDER": CAPTURE,
+        "CATEGORIES": {"news": {"title_key": "cat.news"}},
+        "TYPES": {LATE_TYPE: {"channels": ["email"], "group": "system",
+                              "category": "news",
+                              "template": "notifications/email/workspace_invitation_declined.html"}},
+    }
+    request = {"user_id": str(uuid.uuid4()), "variables": {}}
+
+    with override_settings(STAPEL_NOTIFICATIONS=inbox_type):
+        handle_notification_requested(_event(LATE_TYPE, **request))
+        handle_notification_requested(_event(LATE_TYPE, **request))
+
+    assert _Capture.sent == []
+    assert InboxItem.objects.filter(notification_type=LATE_TYPE).count() == 1
+
+
+def test_an_expired_and_reclaimed_key_is_not_released_by_its_former_owner():
+    """A's processing outlives its window; C claims the key and delivers;
+    A then misses. A must not delete C's claim, or D is delivered too."""
+    calls = []
+
+    def dispatch(**kwargs):
+        calls.append(kwargs["event_id"])
+        if len(calls) == 1:
+            cache.clear()
+            handle_notification_requested(_event("gdpr.export_ready"))
+            return DispatchResult(notification_type="gdpr.export_ready")
+        return DispatchResult(
+            notification_type="gdpr.export_ready",
+            channels={"email": ChannelOutcome(SENT)},
+        )
+
+    with mock.patch(
+        "stapel_notifications.services.process_notification", side_effect=dispatch
+    ):
+        handle_notification_requested(_event("gdpr.export_ready"))
+        handle_notification_requested(_event("gdpr.export_ready"))
+
+    assert len(calls) == 2, "D was dispatched after A deleted C's claim"
 
 
 @pytest.mark.django_db
