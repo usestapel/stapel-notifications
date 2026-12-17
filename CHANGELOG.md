@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Fixed — a request that reached nobody no longer holds its `dedup_key`
+
+The consumer claims a request's `dedup_key` before it dispatches, so two
+identical requests in flight produce one delivery. The claim was released
+only when dispatch raised. A request that ended with nothing delivered and
+no exception kept the key for its whole window (24 h by default), and the
+same request repeated inside it was dropped as a duplicate of a letter that
+was never sent. The common case: a type requested before an upgrade
+registered it.
+
+The claim now follows the dispatch result:
+
+| How the request ended | Claim |
+|---|---|
+| a channel sent | kept |
+| held for quiet hours | kept |
+| no address, but parked for the contact reconcile (`RETRY_ON_CONTACT`) | kept |
+| the recipient switched the group or category off | kept |
+| another delivery of the same event holds the delivery claim | kept |
+| no channel ran (unregistered type, nothing routed) | released |
+| no address, not parked | released |
+| the destination's send budget is spent | released |
+| the provider failed or is unconfigured (incl. a missing template) | released |
+| dispatch raised | released (as before) |
+
+A result the consumer cannot read (a host that replaced the dispatcher)
+keeps the claim, as before. The key format and the window are unchanged.
+
 ## 0.34.2 - 2026-12-17
 
 ### Added — `billing.duplicate_subscription`

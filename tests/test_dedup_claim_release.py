@@ -230,6 +230,27 @@ def test_a_request_that_reached_nobody_releases_the_key(channels, case):
 
 
 @pytest.mark.django_db
+def test_a_missing_template_releases_the_key_for_the_fixed_deployment():
+    """A template the host forgot is a provider failure on the email
+    channel, not a delivery: once the template exists the repeat is sent."""
+    broken = {
+        "EMAIL_PROVIDER": CAPTURE,
+        "TYPES": {LATE_TYPE: {"channels": ["email"], "group": "system",
+                              "template": "notifications/email/does_not_exist.html"}},
+    }
+    request = {"email": "dest@example.com", "variables": {}}
+
+    with override_settings(STAPEL_NOTIFICATIONS=broken):
+        handle_notification_requested(_event(LATE_TYPE, **request))
+    assert _Capture.sent == []
+    assert NotificationLog.objects.get(notification_type=LATE_TYPE).status == "failed"
+
+    with override_settings(STAPEL_NOTIFICATIONS=LATE_REGISTRATION):
+        handle_notification_requested(_event(LATE_TYPE, **request))
+    assert _Capture.sent == ["dest@example.com"]
+
+
+@pytest.mark.django_db
 def test_a_parked_request_keeps_the_key():
     """No address, but the type is parked for the contact mirror's repair
     (RETRY_ON_CONTACT): the reconcile command will send it, so a repeat must

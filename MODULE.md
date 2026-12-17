@@ -160,8 +160,15 @@ STAPEL_NOTIFICATIONS = {
   (stapel-core >= 0.95.3) delivers at most one request per
   `(notification_type, dedup_key)` within the window, claimed atomically in
   the default cache by the consumer every transport calls; no `dedup_ttl` →
-  `DEDUP_DEFAULT_TTL` (86400 s). A failed delivery releases the claim.
+  `DEDUP_DEFAULT_TTL` (86400 s). The claim is kept only when a channel
+  delivered, the delivery is held (quiet hours, a parked dispatch) or the
+  recipient's own switch suppressed it; a request that reached nobody (an
+  unregistered type, no address, a spent budget, a failed provider) or
+  raised releases it, so the same request can be made again.
   `W007`: the default cache is `DummyCache`, so nothing is deduplicated.
+  The claim is only as atomic as the cache's `add`: on a backend whose
+  `add` is a read-then-write (the file cache) two simultaneous identical
+  requests can both be delivered.
 - CI gate: `manage.py check_notifications` statically verifies literal
   `request_notification` call sites against the effective registry, and
   follows `RAW_CONTENT`: with the hatch shut a `content_html=` call site on an

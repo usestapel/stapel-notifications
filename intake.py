@@ -16,6 +16,17 @@ import logging
 from stapel_core.kafka.events import EventType
 from stapel_core.kafka.topics import TOPIC_NOTIFICATION_REQUESTED
 
+from .outcomes import (
+    CATEGORY_MUTED,
+    DEFERRED,
+    DUPLICATE,
+    NO_ADDRESS,
+    PREFERENCE_OFF,
+    SENT,
+    SKIPPED,
+    DispatchResult,
+)
+
 logger = logging.getLogger(__name__)
 
 _DEDUP_PREFIX = "stapel_notifications:dedup"
@@ -79,20 +90,68 @@ def handle_notification_requested(event) -> None:
         notification_type, event.event_id,
     )
     try:
-        _process(process_notification, notification_type, payload, event)
+        result = _process(process_notification, notification_type, payload, event)
     except Exception:
-        if claim:
-            # A request that was not delivered must stay deliverable: a
-            # redelivery or retry inside the window would otherwise be
-            # swallowed as a duplicate of nothing.
-            from django.core.cache import cache
-
-            cache.delete(claim)
+        _release(claim)
         raise
+    if claim and not _claim_survives(result, notification_type, payload):
+        logger.info(
+            "Releasing dedup claim: type=%s reached nobody and nothing was "
+            "decided (event_id=%s); the same request may be made again",
+            notification_type, event.event_id,
+        )
+        _release(claim)
 
 
-def _process(process_notification, notification_type: str, payload: dict, event) -> None:
-    process_notification(
+def _release(claim: str | None) -> None:
+    """A request that was not delivered must stay deliverable: a repeat
+    inside the window would otherwise be swallowed as a duplicate of
+    nothing."""
+    if claim:
+        from django.core.cache import cache
+
+        cache.delete(claim)
+
+
+#: Skips that are the recipient's decision or another delivery's: repeating
+#: the request must not send it, so these keep the claim.
+_DECIDED_SKIPS = frozenset({PREFERENCE_OFF, CATEGORY_MUTED, DUPLICATE})
+
+
+def _claim_survives(result, notification_type: str, payload: dict) -> bool:
+    """Does this outcome keep the dedup key taken?
+
+    Yes when any channel delivered, is held for later (quiet hours, or a
+    parked dispatch the contact reconcile will send), or was suppressed by
+    the recipient's own switch. No when every channel missed for a reason a
+    later identical request could get past — no channel ran at all (an
+    unregistered type), no address, a spent send budget, a provider that
+    failed or is unconfigured. A result this module cannot read (a host
+    that replaced the dispatcher) keeps the claim.
+    """
+    if not isinstance(result, DispatchResult):
+        return True
+    for outcome in result.channels.values():
+        if outcome.status in (SENT, DEFERRED):
+            return True
+        if outcome.status == SKIPPED and outcome.reason in _DECIDED_SKIPS:
+            return True
+        if outcome.status == SKIPPED and outcome.reason == NO_ADDRESS and _parked(
+            notification_type, payload
+        ):
+            return True
+    return False
+
+
+def _parked(notification_type: str, payload: dict) -> bool:
+    """Was a no-address skip of this request parked for a later send?"""
+    from .contact_gap import is_retry_eligible
+
+    return bool(payload.get("user_id")) and is_retry_eligible(notification_type)
+
+
+def _process(process_notification, notification_type: str, payload: dict, event):
+    return process_notification(
         notification_type=notification_type,
         user_id=payload.get("user_id"),
         variables=payload.get("variables", {}),
