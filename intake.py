@@ -12,6 +12,7 @@ One function per seam, called by every transport, so the paths cannot drift.
 from __future__ import annotations
 
 import logging
+import uuid
 
 from stapel_core.kafka.events import EventType
 from stapel_core.kafka.topics import TOPIC_NOTIFICATION_REQUESTED
@@ -20,6 +21,7 @@ from .outcomes import (
     CATEGORY_MUTED,
     DEFERRED,
     DUPLICATE,
+    FAILED,
     NO_ADDRESS,
     PREFERENCE_OFF,
     SENT,
@@ -46,17 +48,22 @@ def _dedup_window(payload: dict) -> int:
     return int(notifications_settings.DEDUP_DEFAULT_TTL)
 
 
-def _claim_dedup(notification_type: str, payload: dict) -> str | None:
-    """Claim the request's dedup key. Returns the cache key, ``""`` when the
-    request carries none, or ``None`` when the key is already claimed."""
+def _claim_dedup(notification_type: str, payload: dict) -> tuple[str, str] | None:
+    """Claim the request's dedup key.
+
+    Returns ``(cache key, owner token)``, ``("", "")`` when the request
+    carries no key, or ``None`` when the key is already claimed. The token
+    is the stored value, so a release deletes only this request's claim.
+    """
     from django.core.cache import cache
 
     dedup_key = payload.get("dedup_key")
     if not (isinstance(dedup_key, str) and dedup_key):
-        return ""
+        return "", ""
     key = dedup_cache_key(notification_type, dedup_key)
-    if cache.add(key, 1, _dedup_window(payload)):
-        return key
+    token = uuid.uuid4().hex
+    if cache.add(key, token, _dedup_window(payload)):
+        return key, token
     return None
 
 
@@ -94,7 +101,7 @@ def handle_notification_requested(event) -> None:
     except Exception:
         _release(claim)
         raise
-    if claim and not _claim_survives(result, notification_type, payload):
+    if claim[0] and not _claim_survives(result, notification_type, payload):
         logger.info(
             "Releasing dedup claim: type=%s reached nobody and nothing was "
             "decided (event_id=%s); the same request may be made again",
@@ -103,14 +110,23 @@ def handle_notification_requested(event) -> None:
         _release(claim)
 
 
-def _release(claim: str | None) -> None:
+def _release(claim: tuple[str, str]) -> None:
     """A request that was not delivered must stay deliverable: a repeat
     inside the window would otherwise be swallowed as a duplicate of
-    nothing."""
-    if claim:
-        from django.core.cache import cache
+    nothing.
 
-        cache.delete(claim)
+    Deletes the key only while it still holds this request's token: when
+    processing outlived the window, the key may already belong to a later
+    request that delivered. The read and the delete are two cache calls, so
+    this narrows that window rather than closing it.
+    """
+    key, token = claim
+    if not key:
+        return
+    from django.core.cache import cache
+
+    if cache.get(key) == token:
+        cache.delete(key)
 
 
 #: Skips that are the recipient's decision or another delivery's: repeating
@@ -121,18 +137,24 @@ _DECIDED_SKIPS = frozenset({PREFERENCE_OFF, CATEGORY_MUTED, DUPLICATE})
 def _claim_survives(result, notification_type: str, payload: dict) -> bool:
     """Does this outcome keep the dedup key taken?
 
-    Yes when any channel delivered, is held for later (quiet hours, or a
-    parked dispatch the contact reconcile will send), or was suppressed by
-    the recipient's own switch. No when every channel missed for a reason a
-    later identical request could get past — no channel ran at all (an
-    unregistered type), no address, a spent send budget, a provider that
-    failed or is unconfigured. A result this module cannot read (a host
-    that replaced the dispatcher) keeps the claim.
+    Yes when the request wrote an inbox row (keyed on the event, so a repeat
+    would write a second one), when any channel delivered, is held for
+    later (quiet hours, or a parked dispatch the contact reconcile will
+    send), was suppressed by the recipient's own switch, or failed in a way
+    that may still have delivered (a timeout). No when every channel missed
+    for a reason a later identical request could get past — no channel ran
+    at all (an unregistered type), no address, a spent send budget, a
+    provider that refused or is unconfigured. A result this module cannot
+    read (a host that replaced the dispatcher) keeps the claim.
     """
     if not isinstance(result, DispatchResult):
         return True
+    if result.inbox_item_id:
+        return True
     for outcome in result.channels.values():
         if outcome.status in (SENT, DEFERRED):
+            return True
+        if outcome.status == FAILED and _may_have_delivered(outcome.error):
             return True
         if outcome.status == SKIPPED and outcome.reason in _DECIDED_SKIPS:
             return True
@@ -141,6 +163,13 @@ def _claim_survives(result, notification_type: str, payload: dict) -> bool:
         ):
             return True
     return False
+
+
+def _may_have_delivered(error) -> bool:
+    """Is the provider's answer unknown (a timeout), not a refusal?"""
+    from .code_delivery import UNKNOWN, classify_failure
+
+    return classify_failure(error)[0] == UNKNOWN
 
 
 def _parked(notification_type: str, payload: dict) -> bool:

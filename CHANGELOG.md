@@ -16,19 +16,42 @@ The claim now follows the dispatch result:
 
 | How the request ended | Claim |
 |---|---|
+| an inbox row was written (whatever the channels did, incl. an inbox-only type) | kept |
 | a channel sent | kept |
 | held for quiet hours | kept |
 | no address, but parked for the contact reconcile (`RETRY_ON_CONTACT`) | kept |
 | the recipient switched the group or category off | kept |
 | another delivery of the same event holds the delivery claim | kept |
+| the provider timed out (the message may have been accepted) | kept |
 | no channel ran (unregistered type, nothing routed) | released |
 | no address, not parked | released |
 | the destination's send budget is spent | released |
-| the provider failed or is unconfigured (incl. a missing template) | released |
+| the provider refused or is unconfigured (incl. a missing template) | released |
 | dispatch raised | released (as before) |
+
+An inbox row is keyed on the request's event, and a repeat is a new event,
+so releasing after it would write a second row. A timeout is recognised the
+way code delivery recognises it (`classify_failure` → unknown).
 
 A result the consumer cannot read (a host that replaced the dispatcher)
 keeps the claim, as before. The key format and the window are unchanged.
+
+The claim now stores an owner token, and a release deletes the key only
+while it still holds that token. Before, a request whose processing
+outlived its window (a `dedup_ttl` of a few seconds) could delete the claim
+of a later request that had delivered, letting a third one through. The
+check and the delete are two cache calls, so this narrows that race rather
+than closing it.
+
+**Behaviour change for senders that use `dedup_key` as a throttle.** After
+a miss the key is now free, so the next request in the window is dispatched
+again instead of being dropped. Example: a reaction debounce keyed on the
+reacted-to object and routed to push only (`feed:notify:reaction:<target>`
+in the feed library 0.1.0). With push unconfigured or failing, each
+reaction is now a full dispatch and logs one error line, where before one
+line was logged per window. Nothing is delivered twice: the key is still
+held as soon as one delivery succeeds, an inbox row is written, or the
+provider times out.
 
 ## 0.34.2 - 2026-12-17
 
