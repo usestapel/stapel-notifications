@@ -838,6 +838,38 @@ msgstr "Mijn abonnement behouden"
 msgid "If you changed your mind, use the button above before the date shown and nothing will be interrupted."
 msgstr "Toch van gedachten veranderd? Gebruik dan vóór de genoemde datum de knop hierboven, dan loopt alles gewoon door."
 
+#: notification.billing.duplicate_subscription.subject
+msgid "We found two subscriptions on your account"
+msgstr "We hebben twee abonnementen op je account gevonden"
+
+#: notification.billing.duplicate_subscription.heading
+msgid "Two active subscriptions on your account"
+msgstr "Twee actieve abonnementen op je account"
+
+#: notification.billing.duplicate_subscription.body
+msgid "We found two active subscriptions on your account, so we cancelled one of them and kept the other."
+msgstr "We hebben twee actieve abonnementen op je account gevonden. Daarom hebben we er één opgezegd en het andere behouden."
+
+#: notification.billing.duplicate_subscription.kept
+msgid "Active subscription: {kept_item_name}"
+msgstr "Actief abonnement: {kept_item_name}"
+
+#: notification.billing.duplicate_subscription.cancelled
+msgid "Cancelled subscription: {loser_item_name}"
+msgstr "Opgezegd abonnement: {loser_item_name}"
+
+#: notification.billing.duplicate_subscription.credited
+msgid "Everything you paid for has been credited to your account."
+msgstr "Alles waarvoor je hebt betaald, is op je account bijgeschreven."
+
+#: notification.billing.duplicate_subscription.cta
+msgid "Manage your subscription"
+msgstr "Abonnement beheren"
+
+#: notification.billing.duplicate_subscription.note
+msgid "If you were charged for both subscriptions, contact support to request a refund of the extra charge."
+msgstr "Zijn beide abonnementen bij je in rekening gebracht? Neem dan contact op met support om een terugbetaling van het extra bedrag aan te vragen."
+
 #: notification.footer.consent
 msgid "You received this email because you agreed to receive messages from {company_name}."
 msgstr "Je ontvangt deze e-mail omdat je hebt ingestemd met berichten van {company_name}."

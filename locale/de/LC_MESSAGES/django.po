@@ -838,6 +838,38 @@ msgstr "Abonnement behalten"
 msgid "If you changed your mind, use the button above before the date shown and nothing will be interrupted."
 msgstr "Falls Sie es sich anders überlegt haben, nutzen Sie die Schaltfläche oben vor dem genannten Datum — dann läuft alles ohne Unterbrechung weiter."
 
+#: notification.billing.duplicate_subscription.subject
+msgid "We found two subscriptions on your account"
+msgstr "Wir haben zwei Abonnements in Ihrem Konto gefunden"
+
+#: notification.billing.duplicate_subscription.heading
+msgid "Two active subscriptions on your account"
+msgstr "Zwei aktive Abonnements in Ihrem Konto"
+
+#: notification.billing.duplicate_subscription.body
+msgid "We found two active subscriptions on your account, so we cancelled one of them and kept the other."
+msgstr "Wir haben in Ihrem Konto zwei aktive Abonnements gefunden. Deshalb haben wir eines davon gekündigt und das andere beibehalten."
+
+#: notification.billing.duplicate_subscription.kept
+msgid "Active subscription: {kept_item_name}"
+msgstr "Aktives Abonnement: {kept_item_name}"
+
+#: notification.billing.duplicate_subscription.cancelled
+msgid "Cancelled subscription: {loser_item_name}"
+msgstr "Gekündigtes Abonnement: {loser_item_name}"
+
+#: notification.billing.duplicate_subscription.credited
+msgid "Everything you paid for has been credited to your account."
+msgstr "Alles, wofür Sie bezahlt haben, wurde Ihrem Konto gutgeschrieben."
+
+#: notification.billing.duplicate_subscription.cta
+msgid "Manage your subscription"
+msgstr "Abonnement verwalten"
+
+#: notification.billing.duplicate_subscription.note
+msgid "If you were charged for both subscriptions, contact support to request a refund of the extra charge."
+msgstr "Wenn Ihnen beide Abonnements berechnet wurden, wenden Sie sich an den Support, um eine Erstattung des zusätzlichen Betrags zu beantragen."
+
 #: notification.footer.consent
 msgid "You received this email because you agreed to receive messages from {company_name}."
 msgstr "Sie erhalten diese E-Mail, weil Sie dem Empfang von Nachrichten von {company_name} zugestimmt haben."

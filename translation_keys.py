@@ -363,7 +363,7 @@ NOTIFICATION_KEYS: dict[str, str] = {
     "notification.all_sessions_revoked.heading": "All sessions have been revoked",
     "notification.all_sessions_revoked.body": "All active sessions on your account have been revoked. You have been signed out of all devices.",
     "notification.all_sessions_revoked.warning": "If you did not initiate this action, please reset your password immediately.",
-    # ── Billing (B1–B3) ─────────────────────────────────────────
+    # ── Billing (B1–B4) ─────────────────────────────────────────
     # Upstream for stapel-billing 0.14.0. Every slot below is copy, not
     # data: the amount, the item, the dates and the links arrive as caller
     # variables, so none of these strings has to be re-authored to add a
@@ -392,6 +392,16 @@ NOTIFICATION_KEYS: dict[str, str] = {
     "notification.billing.subscription_ending.period": "You keep full access until {period_end}.",
     "notification.billing.subscription_ending.cta": "Keep my subscription",
     "notification.billing.subscription_ending.note": "If you changed your mind, use the button above before the date shown and nothing will be interrupted.",
+    # `kept` and `cancelled` render only when the caller names the plan, so
+    # `body` must read whole without them.
+    "notification.billing.duplicate_subscription.subject": "We found two subscriptions on your account",
+    "notification.billing.duplicate_subscription.heading": "Two active subscriptions on your account",
+    "notification.billing.duplicate_subscription.body": "We found two active subscriptions on your account, so we cancelled one of them and kept the other.",
+    "notification.billing.duplicate_subscription.kept": "Active subscription: {kept_item_name}",
+    "notification.billing.duplicate_subscription.cancelled": "Cancelled subscription: {loser_item_name}",
+    "notification.billing.duplicate_subscription.credited": "Everything you paid for has been credited to your account.",
+    "notification.billing.duplicate_subscription.cta": "Manage your subscription",
+    "notification.billing.duplicate_subscription.note": "If you were charged for both subscriptions, contact support to request a refund of the extra charge.",
     # ── Phone invitation (SMS) ──────────────────────────────────
     "notification.workspace.invitation.phone.sms": "You are invited to join {workspace_name}: {accept_url}",
     # ── Quiet-hours digest (push) ───────────────────────────────

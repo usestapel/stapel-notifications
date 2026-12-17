@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Added — `billing.duplicate_subscription`
+
+The letter stapel-billing requests when it finds two active subscriptions on
+one account and cancels one of them. Until now the type was not registered,
+so the request was logged as `Unknown notification type` and dropped.
+
+- Billing group (mandatory, no unsubscribe), email only, transactional, like
+  the other three billing letters. `manage_url` is declared telemetry.
+- Its own letter, `billing_duplicate_subscription.html`, with every slot in
+  all eight shipped languages. It says that two active subscriptions were
+  found, one was cancelled and the other kept, that what was paid for has
+  been credited, and that a customer charged twice can ask support for a
+  refund. It promises no automatic refund, amount or date.
+- Reads `kept_item_name`, `loser_item_name` and `manage_url`, each optional.
+  A missing or empty name drops its own line ("Active subscription: …",
+  "Cancelled subscription: …"); the rest of the letter does not depend on
+  it. The button renders only with `manage_url`.
+
 ## 0.34.1 - 2026-12-12
 
 Patch, compatible. Fixes a write failure during rolling deploys.

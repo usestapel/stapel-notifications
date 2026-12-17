@@ -345,6 +345,9 @@
     },
     "notifications/email/billing_subscription_ending.html": {
       "intent": "\"Your subscription will not renew\" — `billing.subscription_ending`, billing group, email only: the letter a `cancel_at_period_end` subscriber is owed, naming the date access stops."
+    },
+    "notifications/email/billing_duplicate_subscription.html": {
+      "intent": "\"Two active subscriptions on your account\" — `billing.duplicate_subscription`, billing group, email only: one of two subscriptions cancelled, each plan named when known."
     }
   }
 }

@@ -838,6 +838,38 @@ msgstr "Conserver mon abonnement"
 msgid "If you changed your mind, use the button above before the date shown and nothing will be interrupted."
 msgstr "Si vous avez changé d'avis, utilisez le bouton ci-dessus avant la date indiquée et rien ne sera interrompu."
 
+#: notification.billing.duplicate_subscription.subject
+msgid "We found two subscriptions on your account"
+msgstr "Nous avons trouvé deux abonnements sur votre compte"
+
+#: notification.billing.duplicate_subscription.heading
+msgid "Two active subscriptions on your account"
+msgstr "Deux abonnements actifs sur votre compte"
+
+#: notification.billing.duplicate_subscription.body
+msgid "We found two active subscriptions on your account, so we cancelled one of them and kept the other."
+msgstr "Nous avons trouvé deux abonnements actifs sur votre compte. Nous avons donc résilié l'un d'eux et conservé l'autre."
+
+#: notification.billing.duplicate_subscription.kept
+msgid "Active subscription: {kept_item_name}"
+msgstr "Abonnement actif : {kept_item_name}"
+
+#: notification.billing.duplicate_subscription.cancelled
+msgid "Cancelled subscription: {loser_item_name}"
+msgstr "Abonnement résilié : {loser_item_name}"
+
+#: notification.billing.duplicate_subscription.credited
+msgid "Everything you paid for has been credited to your account."
+msgstr "Tout ce que vous avez payé a été crédité sur votre compte."
+
+#: notification.billing.duplicate_subscription.cta
+msgid "Manage your subscription"
+msgstr "Gérer mon abonnement"
+
+#: notification.billing.duplicate_subscription.note
+msgid "If you were charged for both subscriptions, contact support to request a refund of the extra charge."
+msgstr "Si les deux abonnements vous ont été facturés, contactez l'assistance pour demander le remboursement du montant facturé en trop."
+
 #: notification.footer.consent
 msgid "You received this email because you agreed to receive messages from {company_name}."
 msgstr "Vous recevez cet e-mail car vous avez accepté de recevoir des messages de {company_name}."

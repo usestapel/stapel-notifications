@@ -1,0 +1,59 @@
+{% extends "notifications/email/_base.html" %}
+
+{% comment %}
+Either plan name may be absent. Each name has its own line and the line is
+dropped without its name, so the letter never shows a label with nothing
+after it.
+{% endcomment %}
+
+{% block content %}
+              <h1 style="margin: 0 0 16px 0; font-family: Helvetica, Arial, sans-serif; font-size: 20px; font-weight: 600; line-height: 26px; color: {{ brand_text|default:"#1C1D20" }};">
+                {{ heading }}
+              </h1>
+              <p style="margin: 0 0 8px 0; font-family: Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 400; line-height: 22px; color: {{ brand_text|default:"#1C1D20" }};">
+                {{ body }}
+              </p>
+              {% if kept_item_name or loser_item_name %}
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin: 20px 0 0 0;">
+                <tr>
+                  <td style="background-color: #F4F6F8; border-radius: 8px; padding: 16px 20px;">
+                    {% if kept_item_name %}
+                    <p style="margin: 0; font-family: Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 600; line-height: 22px; color: {{ brand_text|default:"#1C1D20" }};">
+                      {{ kept }}
+                    </p>
+                    {% endif %}
+                    {% if loser_item_name %}
+                    <p style="margin: 0; font-family: Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 400; line-height: 22px; color: {{ brand_text|default:"#1C1D20" }};">
+                      {{ cancelled }}
+                    </p>
+                    {% endif %}
+                  </td>
+                </tr>
+              </table>
+              {% endif %}
+              <p style="margin: 20px 0 0 0; font-family: Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 400; line-height: 22px; color: {{ brand_text|default:"#1C1D20" }};">
+                {{ credited }}
+              </p>
+              {% if manage_url %}
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="button-td" style="padding: 28px 0 0 0;">
+                <tr>
+                  <td align="left">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td style="background-color: {{ brand_primary_dark|default:"#2A90D9" }}; border-radius: 20px;">
+                          <a href="{{ manage_url }}" style="display: inline-block; padding: 12px 32px; font-family: Helvetica, Arial, sans-serif; font-size: 18px; font-weight: 400; line-height: 24px; color: #FFFFFF; text-decoration: none; border-radius: 20px;">
+                            {{ cta }}
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+              {% endif %}
+              {% if note %}
+              <p style="margin: 20px 0 0 0; font-family: Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 400; line-height: 20px; color: #7D7E81;">
+                {{ note }}
+              </p>
+              {% endif %}
+{% endblock %}

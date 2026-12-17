@@ -143,6 +143,12 @@ NOTIFICATION_ROUTING = {
     "billing.subscription_ending": {"channels": ["email"], "group": "billing",
                                     "transactional": True,
                                     "telemetry": ["resubscribe_url"]},
+    # Two active subscriptions on one account: which one was cancelled and
+    # which one stays. Either name may be absent; the letter reads whole
+    # without it.
+    "billing.duplicate_subscription": {"channels": ["email"], "group": "billing",
+                                       "transactional": True,
+                                       "telemetry": ["manage_url"]},
 
     # Group B: Messages (user can disable per channel)
     "new_message":           {"channels": ["push", "email"],        "group": "messages"},
@@ -298,6 +304,7 @@ DEFAULT_EMAIL_TEMPLATES = {
     "billing.payment_succeeded": "notifications/email/billing_payment_succeeded.html",
     "billing.payment_failed": "notifications/email/billing_payment_failed.html",
     "billing.subscription_ending": "notifications/email/billing_subscription_ending.html",
+    "billing.duplicate_subscription": "notifications/email/billing_duplicate_subscription.html",
     "report_reviewed": "notifications/email/report_reviewed.html",
     "listing_expiring": "notifications/email/listing_expiring.html",
     "listing_blocked": "notifications/email/listing_blocked.html",

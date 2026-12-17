@@ -838,6 +838,38 @@ msgstr "Сохранить подписку"
 msgid "If you changed your mind, use the button above before the date shown and nothing will be interrupted."
 msgstr "Если вы передумали, нажмите кнопку выше до указанной даты — и ничего не прервётся."
 
+#: notification.billing.duplicate_subscription.subject
+msgid "We found two subscriptions on your account"
+msgstr "В вашей учётной записи найдены две подписки"
+
+#: notification.billing.duplicate_subscription.heading
+msgid "Two active subscriptions on your account"
+msgstr "Две активные подписки в вашей учётной записи"
+
+#: notification.billing.duplicate_subscription.body
+msgid "We found two active subscriptions on your account, so we cancelled one of them and kept the other."
+msgstr "Мы обнаружили в вашей учётной записи две активные подписки, поэтому отменили одну из них и сохранили другую."
+
+#: notification.billing.duplicate_subscription.kept
+msgid "Active subscription: {kept_item_name}"
+msgstr "Действующая подписка: {kept_item_name}"
+
+#: notification.billing.duplicate_subscription.cancelled
+msgid "Cancelled subscription: {loser_item_name}"
+msgstr "Отменённая подписка: {loser_item_name}"
+
+#: notification.billing.duplicate_subscription.credited
+msgid "Everything you paid for has been credited to your account."
+msgstr "Всё, за что вы заплатили, зачислено на вашу учётную запись."
+
+#: notification.billing.duplicate_subscription.cta
+msgid "Manage your subscription"
+msgstr "Управление подпиской"
+
+#: notification.billing.duplicate_subscription.note
+msgid "If you were charged for both subscriptions, contact support to request a refund of the extra charge."
+msgstr "Если деньги списаны за обе подписки, напишите в поддержку, чтобы запросить возврат лишнего платежа."
+
 #: notification.footer.consent
 msgid "You received this email because you agreed to receive messages from {company_name}."
 msgstr "Вы получили это письмо, потому что согласились получать сообщения от {company_name}."
