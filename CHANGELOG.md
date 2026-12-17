@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.34.2 - 2026-12-17
 
 ### Added — `billing.duplicate_subscription`
 
