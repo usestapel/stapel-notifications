@@ -68,7 +68,9 @@ def test_the_window_is_the_callers_ttl():
     with mock.patch("django.core.cache.cache.add", return_value=True) as add, \
             mock.patch("stapel_notifications.services.process_notification"):
         handle_notification_requested(_event(dedup_key="post:7", dedup_ttl=42))
-    add.assert_called_once_with(dedup_cache_key("feed.reaction_received", "post:7"), 1, 42)
+    add.assert_called_once()
+    key, _token, ttl = add.call_args.args
+    assert (key, ttl) == (dedup_cache_key("feed.reaction_received", "post:7"), 42)
 
 
 @override_settings(STAPEL_NOTIFICATIONS={"DEDUP_DEFAULT_TTL": 77})
