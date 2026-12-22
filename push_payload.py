@@ -143,9 +143,10 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                             "type": "string",
                             "pattern": "^https://",
                             "description": (
-                                "HTTPS page a click opens: data.url when it is an "
-                                "absolute https URL, or a path data.url joined to "
-                                "PUSH_WEB_BASE_URL. Absent otherwise; the app's "
+                                "HTTPS page a click opens: a path data.url joined to "
+                                "PUSH_WEB_BASE_URL, or an absolute https data.url "
+                                "whose origin is that base URL's or one listed in "
+                                "PUSH_WEB_LINK_ORIGINS. Absent otherwise; the app's "
                                 "service worker then routes data.url itself."
                             ),
                         },
@@ -240,23 +241,46 @@ def link_of(all_vars: dict, routing: dict) -> str | None:
     return None
 
 
+def _origin(url: str) -> str | None:
+    """``https://host[:port]`` of an https URL, lower-cased, else None."""
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme != "https" or not parts.hostname:
+        return None
+    port = f":{parts.port}" if parts.port and parts.port != 443 else ""
+    return f"https://{parts.hostname.lower()}{port}"
+
+
 def web_link(url: str | None) -> str | None:
     """The HTTPS page a web push click opens, or None.
 
-    FCM refuses a ``webpush.fcm_options.link`` that is not HTTPS, and a
-    refused link would fail the whole message, so anything else is left to
-    the service worker (it reads ``data.url``).
+    A path is joined to ``PUSH_WEB_BASE_URL``. An absolute URL is used only
+    when its origin is the base URL's or one listed in
+    ``PUSH_WEB_LINK_ORIGINS``: the click opens a top-level page in the
+    browser, so an arbitrary ``data.url`` must not choose where. FCM refuses
+    a link that is not https (and fails the whole message), so everything
+    else is left to the service worker, which reads ``data.url``.
     """
     from .conf import notifications_settings
 
     if not url:
         return None
-    if url.startswith("https://"):
-        return url
     base = str(notifications_settings.PUSH_WEB_BASE_URL or "").rstrip("/")
-    if url.startswith("/") and not url.startswith("//") and base.startswith("https://"):
-        return base + url
-    return None
+    base_origin = _origin(base) if base else None
+    if url.startswith("/") and not url.startswith("//") and not url.startswith("/\\"):
+        return base + url if base_origin else None
+    origin = _origin(url)
+    if origin is None:
+        return None
+    allowed = {o for o in (
+        base_origin,
+        *(_origin(str(x).rstrip("/")) for x in (notifications_settings.PUSH_WEB_LINK_ORIGINS or ())),
+    ) if o}
+    return url if origin in allowed else None
 
 
 def _webpush(data: dict, priority: str | None) -> dict:

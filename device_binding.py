@@ -92,12 +92,14 @@ def normalize_locale(value: str | None) -> str | None:
     return value.replace("_", "-")
 
 
-def prune_stale_devices(days: int, *, commit: bool = False) -> int:
+def prune_stale_devices(days: int, *, commit: bool = False, batch: int = 1000) -> int:
     """Delete (or, without ``commit``, count) device rows not seen for ``days``.
 
-    "Seen" is ``updated_at``: every registration moves it, a provider
-    deactivation does not. A device that still runs the app re-registers on
-    every start, so a row this old belongs to an app that is gone.
+    "Seen" is ``updated_at`` (indexed): every registration moves it, a
+    provider deactivation does not. A device that still runs the app
+    re-registers on every start, so a row this old belongs to an app that is
+    gone. Deleted ``batch`` rows at a time, so a large table is not locked
+    by one statement.
     """
     import datetime as dt
 
@@ -110,5 +112,10 @@ def prune_stale_devices(days: int, *, commit: bool = False) -> int:
     )
     if not commit:
         return stale.count()
-    deleted, _ = stale.delete()
-    return deleted
+    total = 0
+    while True:
+        ids = list(stale.order_by().values_list("pk", flat=True)[:batch])
+        if not ids:
+            return total
+        deleted, _ = DevicePushToken.objects.filter(pk__in=ids).delete()
+        total += int(deleted)

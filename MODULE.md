@@ -74,7 +74,8 @@ select a provider per environment adds that key to `env_overridable=` in
 | `GATEWAYAPI_TOKEN`, `GATEWAYAPI_SENDER` | `""`, `"Stapel"` | GatewayAPI credentials + sender name |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | `""` | Twilio credentials |
 | `GOOGLE_APPLICATION_CREDENTIALS` | `""` | FCM service-account file path |
-| `PUSH_WEB_BASE_URL` | `""` | HTTPS origin a relative `data.url` is joined to for a web push click (`webpush.fcm_options.link`); empty: only an absolute https `data.url` becomes the link |
+| `PUSH_WEB_BASE_URL` | `""` | HTTPS origin a relative `data.url` is joined to for a web push click (`webpush.fcm_options.link`), and the origin an absolute `data.url` must have; empty: no link |
+| `PUSH_WEB_LINK_ORIGINS` | `[]` | Further https origins an absolute `data.url` may open |
 | `PUSH_WEB_ICON`, `PUSH_WEB_BADGE` | `""` | Web push notification icon / monochrome badge URLs; empty: not sent |
 | `PUSH_WEB_TTL` | `0` | Seconds a web push waits for an offline browser (`TTL` header); `0`: the provider default |
 | `DEVICE_STALE_DAYS` | `60` | `prune_push_devices --commit` deletes device rows not registered for this many days; `0` keeps them |
@@ -788,17 +789,45 @@ takes four optional fields next to `token, platform, device_id`:
 |---|---|---|
 | `permission` | `granted` / `denied` / `unknown` (iOS provisional is `granted`; anything else is a 400) | `denied`: nothing is sent to the row, the journal records `denied` for it |
 | `timezone` | IANA name (`error.400.invalid_timezone` otherwise) | quiet-hours zone fallback: the most recently seen device's zone |
-| `locale` | BCP 47 tag, `_` accepted and stored as `-` (`error.400.invalid_locale` otherwise) | stored and listed |
+| `locale` | BCP 47 tag, `_` accepted and stored as `-` (`error.400.invalid_locale` otherwise) | language fallback: the most recently seen device's language when profiles has neither a choice nor an observation (`language_source="recipient_device"`) |
 | `app_version` | free text, at most 64 characters | stored and listed |
 
 A field left out keeps the value stored before; a client that sends none of
 them (every client before 0.35.0) is answered and stored exactly as before,
 and a row that never reported a permission is delivered to as before.
-`token` may be left out only with `permission: "denied"` and a `device_id`:
-the row (no token; the response's `token` is `""`) records "this installation exists and cannot show
-notifications". A later report with a token lands on the same row; a later
-`denied` report keeps the token the row holds. Any other request without a
-token gets the same `{"token": ["This field is required."]}` as always.
+`token` may be left out only with `permission: "denied"` and a `device_id`.
+Any other request without a token gets the same
+`{"token": ["This field is required."]}` as always, and a token longer than
+500 characters is a 400.
+
+**Which rows a registration may rewrite.** `GET devices/` lists the
+installation ids of an account to every session of that account, so an
+installation id alone proves nothing. A registration takes over (rotates
+into, re-platforms, re-binds, marks denied) only the caller's rows of that
+installation that are **unbound** (registered by a client that never named a
+session) or **bound to the caller's own session**. Rows of another session
+are left as they are; they go with that session (`user.session_revoked` /
+`user.session_expired`), the provider rejecting the token, or the prune. A
+registration presenting the very token a row holds still re-binds that row
+(holding the token is the proof).
+
+A report without a token:
+
+- when the caller may take a token row of the installation (above), records
+  `permission` and the other fields on it and changes nothing else — token,
+  platform, session and activity stay, so a later grant needs no new token —
+  and drops the installation's tokenless row;
+- otherwise writes the installation's one tokenless row for the caller
+  (`is_active=False`; a 0.34.x process, which sends to active rows only,
+  never meets it), leaving other rows untouched;
+- drops another account's tokenless row of the installation, never its token
+  rows.
+
+The response never carries a stored token: `token` is what the request sent,
+`""` for a report without one. A later report with a token lands on the
+caller's takeable row (tokenless included) and activates it, unless the row
+was paused by the account-closure grace period (`closure_paused_at`), which
+only `user.deletion_cancelled` lifts.
 `GET devices/` lists `permission`, `timezone`, `locale`, `app_version` and
 `last_seen`; `token_fingerprint` is `""` on a tokenless row (match it by
 `device_id`). Both stay non-nullable strings, so no v1 client meets a null.
@@ -806,7 +835,10 @@ token gets the same `{"token": ["This field is required."]}` as always.
 The payload is sent even when nothing changed — that is what moves
 `last_seen`, which `prune_push_devices` reads. Re-sending the same report
 changes nothing else; two reports of one installation racing each other end
-in one row (the loser of the unique constraint runs again).
+in one row (the loser of the unique constraint runs again). The one race no
+constraint can stop — a first report with a token against a first report
+without one — can leave a token row and a tokenless row; the next report of
+either kind drops the extra row.
 
 What a client calls (the library clients — `stapel-push` in KMP,
 `@stapel/pwa` on the web — do this, not app code):
@@ -839,31 +871,55 @@ sender's captured message is validated against it in
 | `data.chat_url` / `listing_url` / `notifications_chat_url` | legacy link keys, still sent; read `url` |
 | `android.channel_id` | equal to `group` |
 | `apns.badge` / `sound` / `thread_id` | the badge as a number, `default`, and `group` |
-| `webpush` | only for a `web` device: `headers.Urgency` (`high` for important/critical, else `normal`), `headers.TTL` (`PUSH_WEB_TTL`, when set), `notification.icon` / `badge` (`PUSH_WEB_ICON` / `PUSH_WEB_BADGE`, when set), `fcm_options.link` (an absolute https `data.url`, or a path joined to `PUSH_WEB_BASE_URL`; absent otherwise — the service worker routes `data.url`) |
+| `webpush` | only for a `web` device: `headers.Urgency` (`high` for important/critical, else `normal`), `headers.TTL` (`PUSH_WEB_TTL`, when set), `notification.icon` / `badge` (`PUSH_WEB_ICON` / `PUSH_WEB_BADGE`, when set), `fcm_options.link` (a path `data.url` joined to `PUSH_WEB_BASE_URL`, or an absolute https `data.url` whose origin is that base's or one in `PUSH_WEB_LINK_ORIGINS`; absent otherwise — the service worker routes `data.url`) |
 
 One FCM transport serves Android, iOS and the web (FCM web tokens): the
 message for a `web` device carries the `webpush` block, the others do not.
 
-**Who is sent to, and what the journal says.** Built-in providers send to the
-user's active rows that hold a token and whose last report is not `denied`.
+**Who is sent to, and what the journal says.** Built-in providers send to
+`DevicePushToken.objects.filter(user_id=…).deliverable()` — the `DELIVERABLE`
+Q object in `models.py`: active, holding a token, last report not `denied`.
+A host's own provider filters on the same seam.
 `NotificationLog.device_count` counts the devices actually reached;
-`NotificationLog.device_outcomes` lists each device: `sent`, `denied`,
-`deactivated` (the provider rejected the token for good) or `failed` (with the
-error class; the row stays active). FCM errors that deactivate:
-`UnregisteredError`, `SenderIdMismatchError`, and an `InvalidArgumentError`
-that names the registration token. A generic `InvalidArgumentError` (it also
-covers a message built wrong), quota, unavailable, internal, timeout and
-third-party-auth errors never deactivate. Transient HTTP failures (500/503,
-connect/read errors) are retried inside `firebase_admin` itself, up to four
-times with backoff; a 429 is not retried.
+`NotificationLog.device_outcomes` lists each device (at most 50 entries, then
+`{"truncated": n}`): `sent`, `denied`, `no_token` (a row without a token
+that did not report denied — only hand-made rows), `deactivated` (the
+provider rejected the token for good) or `failed` (with the error class; the
+row stays active).
+
+When every device of the person reported `denied`, the feed row is written
+with `reason="devices_denied"` and `device_count=0`: that is the person's own
+setting, so it is neither a delivery nor a reachability gap — no
+`NOTIFICATION UNDELIVERABLE` line. Quiet hours do not hold such a push (it
+would wake nobody); it is journalled at once.
+
+FCM errors that deactivate: `UnregisteredError`, and an `InvalidArgumentError`
+that names the registration token — read from the response's
+`error.details[]` BadRequest `fieldViolations[].field == "message.token"`,
+else from FCM's message text (both per the FCM v1 error documentation, not
+verified against live traffic). `SenderIdMismatchError` deactivates only when
+another device of the same send succeeded; when every device fails that way
+the deployment's credential most likely belongs to another Firebase project,
+so nothing is deactivated and one `PUSH SENDER ID MISMATCH` ERROR is logged
+per send. A generic `InvalidArgumentError` (it also covers a message built
+wrong), quota, unavailable, internal, timeout and third-party-auth errors
+never deactivate. The classes are looked up by name without a fallback:
+`stapel_notifications.E013` refuses a boot whose firebase-admin lacks one.
+Transient HTTP failures (500/503, connect/read errors) are retried inside
+`firebase_admin` itself, up to four times with backoff; a 429 is not retried.
 
 **Stale rows.** `manage.py prune_push_devices` (dry run; `--commit` deletes;
 `--older-than-days N` overrides) removes rows not registered for
-`DEVICE_STALE_DAYS` (60). This library ships no beat schedule: run it daily
-from the host's scheduler next to `release_deferred_notifications`.
+`DEVICE_STALE_DAYS` (60), 1000 at a time, over an index on `updated_at`.
+Schedule it with the shipped beat entry
+(`**get_push_devices_beat_schedule()` from `stapel_notifications.beat` in
+`CELERY_BEAT_SCHEDULE`, daily); `stapel_notifications.W014` names a process
+that runs a beat schedule without it. Without Celery, run the command daily
+from cron or a CronJob (and silence W014, or set `DEVICE_STALE_DAYS=0` where
+another process prunes).
 `stapel_notifications.W013` warns on a `DEVICE_STALE_DAYS` or `PUSH_WEB_TTL`
-that is not a non-negative integer and on a `PUSH_WEB_BASE_URL` that is not
-https.
+that is not a non-negative integer and on a `PUSH_WEB_BASE_URL` or
+`PUSH_WEB_LINK_ORIGINS` entry that is not https.
 
 A host type points `url` at its link with `"link": "<variable>"` in its
 `TYPES` entry. A custom `PUSH_PROVIDER` receives the same `data` map and can

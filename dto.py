@@ -25,7 +25,7 @@ class DeviceTokenRequest:
         app_version: The app's version string, at most 64 characters. Example: 2.4.1 (812)
     """
     platform: str
-    token: Optional[str] = None
+    token: Optional[str] = field(default=None, metadata={"serializer_kwargs": {"max_length": 500}})
     device_id: Optional[str] = None
     session_id: Optional[str] = None
     permission: Optional[Literal["granted", "denied", "unknown"]] = None

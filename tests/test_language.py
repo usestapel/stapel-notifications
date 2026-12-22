@@ -71,6 +71,7 @@ def test_resolution_marks_a_guess_as_a_guess(profiles_language, uid):
     )
 
 
+@pytest.mark.django_db  # resolve() reads the device table (recipient_device)
 def test_an_unreachable_plane_never_masquerades_as_a_preference(
     function_registry_sandbox, uid
 ):

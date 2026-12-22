@@ -70,20 +70,35 @@ def _ensure_firebase():
             return False
 
 
-def _active_devices(user_id: str):
-    """Every active row of the user: ``(pk, token, platform, permission)``."""
+def _planned_devices(user_id: str):
+    """The rows a send looks at: ``(pk, token, platform, permission, deliverable)``."""
+    from django.db.models import BooleanField, Case, Value, When
+
+    from stapel_notifications.models import DELIVERABLE
+
     return list(
-        DevicePushToken.objects.filter(user_id=user_id, is_active=True)
+        DevicePushToken.objects.filter(user_id=user_id).planned()
+        .annotate(deliverable=Case(
+            When(DELIVERABLE, then=Value(True)),
+            default=Value(False), output_field=BooleanField(),
+        ))
         .order_by('pk')
-        .values_list('pk', 'token', 'platform', 'permission')
+        .values_list('pk', 'token', 'platform', 'permission', 'deliverable')
     )
 
 
 #: Per-device outcomes a built-in provider reports (NotificationLog.device_outcomes).
 SENT = "sent"
 DENIED = "denied"
+NO_TOKEN = "no_token"
 DEACTIVATED = "deactivated"
 FAILED = "failed"
+#: Outcomes that mean "the device cannot show it", not "delivery failed".
+UNREACHABLE_BY_CHOICE = frozenset({DENIED, NO_TOKEN})
+
+#: The journal keeps this many per-device entries; the rest are counted in a
+#: final ``{"truncated": n}`` entry.
+MAX_OUTCOMES = 50
 
 
 @dataclass
@@ -101,15 +116,31 @@ class PushReport:
         if outcome == SENT:
             self.sent += 1
 
+    @property
+    def all_denied(self) -> bool:
+        """Every device the user has reported it cannot show notifications."""
+        return bool(self.outcomes) and all(
+            o.get("outcome") in UNREACHABLE_BY_CHOICE for o in self.outcomes
+        )
+
+    def journal(self) -> list[dict]:
+        """The outcomes as ``NotificationLog.device_outcomes`` stores them."""
+        if len(self.outcomes) <= MAX_OUTCOMES:
+            return list(self.outcomes)
+        kept = self.outcomes[:MAX_OUTCOMES]
+        return [*kept, {"truncated": len(self.outcomes) - MAX_OUTCOMES}]
+
 
 def _plan(user_id: str, report: PushReport):
-    """The devices to send to; a denied device is recorded and skipped."""
+    """The devices to send to; a device that cannot show it is recorded and skipped."""
     targets = []
-    for pk, token, platform, permission in _active_devices(user_id):
-        if permission == DevicePushToken.PERMISSION_DENIED or not token:
+    for pk, token, platform, permission, deliverable in _planned_devices(user_id):
+        if deliverable:
+            targets.append((pk, token, platform))
+        elif permission == DevicePushToken.PERMISSION_DENIED:
             report.add(pk, platform, DENIED)
         else:
-            targets.append((pk, token, platform))
+            report.add(pk, platform, NO_TOKEN)
     return targets
 
 
@@ -157,31 +188,63 @@ class _UnconfiguredPushProvider:
         raise ImproperlyConfigured(UNCONFIGURED_MESSAGE.format(setting="PUSH_PROVIDER"))
 
 
-def is_permanent_fcm_error(exc: BaseException, messaging) -> bool:
-    """Does this FCM error mean the token will never work again?
+#: Names of the firebase-admin classes the classification depends on, looked
+#: up without a fallback: a release that renames one must fail loudly
+#: (``checks.E013`` at boot, AttributeError at send), never degrade to
+#: "nothing is permanent".
+FCM_ERROR_CLASSES = ("UnregisteredError", "SenderIdMismatchError")
 
-    ``UnregisteredError`` (the app was uninstalled or the token expired),
-    ``SenderIdMismatchError`` (the token belongs to another Firebase
-    project) and an ``InvalidArgumentError`` that names the registration
-    token. A generic ``InvalidArgumentError`` is not one: it also covers a
+
+def fcm_error_classes(messaging) -> dict:
+    """``{name: class}`` for ``FCM_ERROR_CLASSES``; raises when one is missing."""
+    return {name: getattr(messaging, name) for name in FCM_ERROR_CLASSES}
+
+
+def _names_the_token(exc: BaseException) -> bool:
+    """Does an INVALID_ARGUMENT error point at the registration token?
+
+    Structured first: the response's ``error.details[]`` BadRequest entry
+    whose ``fieldViolations[].field`` is ``message.token``. Then the message
+    text FCM uses for it ("The registration token is not a valid FCM
+    registration token"). Both shapes are taken from the FCM v1 error
+    documentation, not observed on live traffic here.
+    """
+    response = getattr(exc, "http_response", None)
+    if response is not None:
+        try:
+            body = response.json()
+        except Exception:  # noqa: BLE001 - not JSON: fall back to the text
+            body = None
+        details = ((body or {}).get("error") or {}).get("details") if isinstance(body, dict) else None
+        for detail in details or ():
+            if not isinstance(detail, dict) or not str(detail.get("@type", "")).endswith("google.rpc.BadRequest"):
+                continue
+            for violation in detail.get("fieldViolations") or ():
+                if isinstance(violation, dict) and violation.get("field") == "message.token":
+                    return True
+    return "registration token" in str(exc).lower()
+
+
+def classify_fcm_error(exc: BaseException, messaging) -> str:
+    """``"unregistered"``, ``"sender_mismatch"``, ``"invalid_token"`` or ``"transient"``.
+
+    A generic ``InvalidArgumentError`` is transient here: it also covers a
     message this library built wrong, and deactivating every device for that
     would silence the user for good. Quota, unavailable, internal, timeout
-    and third-party auth errors are transient or configuration faults; the
-    token stays.
+    and third-party auth errors are transient or configuration faults.
     """
-    permanent = tuple(
-        cls for cls in (
-            getattr(messaging, "UnregisteredError", None),
-            getattr(messaging, "SenderIdMismatchError", None),
-        ) if isinstance(cls, type)
-    )
-    if permanent and isinstance(exc, permanent):
-        return True
+    classes = fcm_error_classes(messaging)
+    if isinstance(exc, classes["UnregisteredError"]):
+        return "unregistered"
+    if isinstance(exc, classes["SenderIdMismatchError"]):
+        return "sender_mismatch"
     try:
         from firebase_admin.exceptions import InvalidArgumentError
     except ImportError:
-        return False
-    return isinstance(exc, InvalidArgumentError) and "registration token" in str(exc).lower()
+        return "transient"
+    if isinstance(exc, InvalidArgumentError) and _names_the_token(exc):
+        return "invalid_token"
+    return "transient"
 
 
 def _fcm_message(messaging, token: str, payload: dict):
@@ -242,6 +305,13 @@ class _FCMPushProvider:
     inside ``firebase_admin`` itself, a bounded number of times with backoff
     (its ``DEFAULT_RETRY_CONFIG``); what still fails here is recorded as
     ``failed`` for that device and the row stays active.
+
+    ``UnregisteredError`` and an invalid-token ``InvalidArgumentError``
+    deactivate the row. ``SenderIdMismatchError`` deactivates only when
+    another device of the same send succeeded: when every device fails that
+    way the likelier cause is this deployment's credential belonging to
+    another Firebase project, and deactivating would silence every user the
+    moment the wrong key is deployed.
     """
 
     def deliver(self, user_id: str, title: str, body: str, data: dict | None) -> PushReport:
@@ -257,6 +327,7 @@ class _FCMPushProvider:
             return report
 
         payloads: dict[str, dict] = {}
+        mismatched = []
         for pk, token, platform in targets:
             if platform not in payloads:
                 payloads[platform] = compose(
@@ -266,13 +337,11 @@ class _FCMPushProvider:
                 messaging.send(_fcm_message(messaging, token, payloads[platform]))
                 report.add(pk, platform, SENT)
             except Exception as e:
-                if is_permanent_fcm_error(e, messaging):
-                    logger.info(
-                        "Deactivating push device %s of user %s: %s",
-                        pk, user_id, type(e).__name__,
-                    )
-                    DevicePushToken.objects.filter(pk=pk).update(is_active=False)
-                    report.add(pk, platform, DEACTIVATED, type(e).__name__)
+                kind = classify_fcm_error(e, messaging)
+                if kind in ("unregistered", "invalid_token"):
+                    self._deactivate(report, user_id, pk, platform, e)
+                elif kind == "sender_mismatch":
+                    mismatched.append((pk, platform, e))
                 else:
                     logger.error(
                         "Push failed for user %s device %s: %s: %s",
@@ -280,7 +349,28 @@ class _FCMPushProvider:
                     )
                     report.add(pk, platform, FAILED, type(e).__name__)
 
+        if mismatched and report.sent:
+            for pk, platform, e in mismatched:
+                self._deactivate(report, user_id, pk, platform, e)
+        elif mismatched:
+            logger.error(
+                "PUSH SENDER ID MISMATCH: every device of user %s (%d) was "
+                "refused with SenderIdMismatchError — the service account in "
+                "GOOGLE_APPLICATION_CREDENTIALS likely belongs to another "
+                "Firebase project than the apps. No device was deactivated.",
+                user_id, len(mismatched),
+            )
+            for pk, platform, e in mismatched:
+                report.add(pk, platform, FAILED, type(e).__name__)
         return report
+
+    @staticmethod
+    def _deactivate(report, user_id, pk, platform, exc):
+        logger.info(
+            "Deactivating push device %s of user %s: %s", pk, user_id, type(exc).__name__,
+        )
+        DevicePushToken.objects.filter(pk=pk).update(is_active=False)
+        report.add(pk, platform, DEACTIVATED, type(exc).__name__)
 
     def send(self, user_id: str, title: str, body: str, data: dict | None) -> int:
         return self.deliver(user_id, title, body, data).sent
@@ -408,7 +498,11 @@ def _deliver_push(msg) -> bool:
     report = deliver_push(msg.user_id, title, body, data)
     sent_count = report.sent
     if report.outcomes:
-        msg.facts["device_outcomes"] = report.outcomes
+        msg.facts["device_outcomes"] = report.journal()
+    if report.all_denied:
+        # Every device said it cannot show notifications: the person's own
+        # setting, not a delivery gap (services reads this fact).
+        msg.facts["all_devices_denied"] = True
     # The count, always — not only when it is zero. `True` means "the provider
     # was reached", and on this channel that is not the same as "a handset got
     # it": the in-app feed IS this journal (views.NotificationFeedView reads
@@ -421,7 +515,7 @@ def _deliver_push(msg) -> bool:
     # gap from the undeliverable escalation. See services._dispatch and
     # NotificationLog.device_count.
     msg.facts["device_count"] = sent_count
-    if sent_count == 0:
+    if sent_count == 0 and not report.all_denied:
         logging.getLogger(__name__).warning(
             "No active push tokens for user %s, notification_type=%s — the "
             "feed row is written, no handset was reached",

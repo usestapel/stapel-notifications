@@ -144,7 +144,7 @@
             "link": {
               "type": "string",
               "pattern": "^https://",
-              "description": "HTTPS page a click opens: data.url when it is an absolute https URL, or a path data.url joined to PUSH_WEB_BASE_URL. Absent otherwise; the app's service worker then routes data.url itself."
+              "description": "HTTPS page a click opens: a path data.url joined to PUSH_WEB_BASE_URL, or an absolute https data.url whose origin is that base URL's or one listed in PUSH_WEB_LINK_ORIGINS. Absent otherwise; the app's service worker then routes data.url itself."
             }
           }
         }

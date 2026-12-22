@@ -26,6 +26,7 @@ a 403 it would have to special-case.
 import logging
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
@@ -277,7 +278,9 @@ class DeviceTokenView(SerializerSeamMixin, APIView):
             return StapelErrorResponse(409, ERR_409_CONFLICT)
 
         dto = DeviceTokenResponse(
-            token=row.token or "",
+            # Only ever the token this request carried: a stored token is a
+            # bearer value and is never read back out.
+            token=token or "",
             platform=platform,
             device_id=row.device_id,
             session_bound=bool(row.session_id),
@@ -286,7 +289,24 @@ class DeviceTokenView(SerializerSeamMixin, APIView):
         return StapelResponse(response_cls(dto), status=status.HTTP_201_CREATED)
 
     @staticmethod
-    def _register_token(me, token, device_id, platform, state, session_id):
+    def _mine_to_take(me, device_id, session_id):
+        """The caller's rows of this installation a registration may rewrite.
+
+        A row bound to another session of the same account is not this
+        request's to rewrite: the installation id is listed by
+        ``GET devices/`` to every session of the account, so taking such a
+        row on the strength of ``device_id`` alone would let one session
+        silence or re-bind another's device. Unbound rows (clients that
+        never named a session) and rows of this very session are taken.
+        """
+        rows = DevicePushToken.objects.filter(user_id=me, device_id=device_id)
+        unbound = Q(session_id__isnull=True) | Q(session_id="")
+        if session_id:
+            return rows.filter(unbound | Q(session_id=session_id))
+        return rows.filter(unbound)
+
+    @classmethod
+    def _register_token(cls, me, token, device_id, platform, state, session_id):
         """The row for ``token`` under ``me``, or None when another account holds it."""
         # A device token identifies one physical device, and it is a
         # bearer value: whoever learns it can present it. A token that is
@@ -333,9 +353,10 @@ class DeviceTokenView(SerializerSeamMixin, APIView):
                 user_id=me
             ).delete()
             # Token rotation (or the first token after a tokenless denied
-            # report): the installation's row takes the new token.
+            # report): the installation's newest row this request may take
+            # receives the new token; the other takeable rows are dropped.
             rotated = (
-                DevicePushToken.objects.filter(user_id=me, device_id=device_id)
+                cls._mine_to_take(me, device_id, session_id)
                 .exclude(token=token)
                 .order_by("-updated_at", "-pk")
             )
@@ -348,7 +369,10 @@ class DeviceTokenView(SerializerSeamMixin, APIView):
             row = DevicePushToken(token=token, user_id=me)
         row.token = token
         row.platform = platform
-        row.is_active = True
+        # A row the account-closure grace period paused stays paused until
+        # user.deletion_cancelled revives it.
+        if row.closure_paused_at is None:
+            row.is_active = True
         if device_id:
             row.device_id = device_id
         if session_id:
@@ -358,24 +382,50 @@ class DeviceTokenView(SerializerSeamMixin, APIView):
         row.save()
         return row
 
-    @staticmethod
-    def _report_without_token(me, device_id, platform, state, session_id):
-        """A denied installation with no token: its one row, kept or created.
+    @classmethod
+    def _report_without_token(cls, me, device_id, platform, state, session_id):
+        """A denied installation with no token.
 
-        The token the row may already hold is kept — the provider token
-        outlives the OS permission, and nothing is sent to a denied row — so
-        a later grant needs no new token to be delivered to again.
+        * A token-holding row of this installation that this request may
+          take (``_mine_to_take``) records the report: its state fields are
+          updated, its token, platform, session and activity are left as
+          they are (nothing is sent to a denied row; a later grant needs no
+          new token). Tokenless rows of the installation are then dropped.
+        * Otherwise the installation's one tokenless row is written,
+          ``is_active=False`` (a pre-0.35 process sends only to active rows,
+          so it never meets a row without a token). Token rows this request
+          may not take are left untouched.
+
+        Another account's tokenless rows of the installation are dropped
+        (one installation, one account); its token rows are not — a report
+        without a token proves nothing about them.
         """
-        DevicePushToken.objects.filter(device_id=device_id).exclude(user_id=me).delete()
-        rows = DevicePushToken.objects.filter(
-            user_id=me, device_id=device_id,
-        ).order_by("-updated_at", "-pk")
-        row = rows.first()
+        DevicePushToken.objects.filter(
+            device_id=device_id, token__isnull=True,
+        ).exclude(user_id=me).delete()
+        tokenless = DevicePushToken.objects.filter(
+            user_id=me, device_id=device_id, token__isnull=True,
+        )
+        holder = (
+            cls._mine_to_take(me, device_id, session_id)
+            .filter(token__isnull=False)
+            .order_by("-updated_at", "-pk")
+            .first()
+        )
+        if holder is not None:
+            tokenless.delete()
+            for name, value in state.items():
+                setattr(holder, name, value)
+            holder.save()
+            return holder
+
+        row = tokenless.order_by("-updated_at", "-pk").first()
         if row is None:
             row = DevicePushToken(user_id=me, device_id=device_id, token=None)
         else:
-            rows.exclude(pk=row.pk).delete()
+            tokenless.exclude(pk=row.pk).delete()
         row.platform = platform
+        row.is_active = False
         if session_id:
             row.session_id = session_id
         for name, value in state.items():

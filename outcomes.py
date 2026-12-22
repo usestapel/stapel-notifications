@@ -36,6 +36,9 @@ PROVIDER_UNCONFIGURED = "provider_unconfigured"
 PROVIDER_FAILED = "provider_failed"
 #: Another delivery of the same event to the same address holds the claim.
 DUPLICATE = "duplicate"
+#: A push row (in the feed) whose every device reported permission denied:
+#: nothing was handed to a handset, by the person's own setting.
+DEVICES_DENIED = "devices_denied"
 
 REASONS = (
     PREFERENCE_OFF,
@@ -46,6 +49,7 @@ REASONS = (
     PROVIDER_UNCONFIGURED,
     PROVIDER_FAILED,
     DUPLICATE,
+    DEVICES_DENIED,
 )
 
 
@@ -82,6 +86,7 @@ __all__ = [
     "CATEGORY_MUTED",
     "ChannelOutcome",
     "DEFERRED",
+    "DEVICES_DENIED",
     "DUPLICATE",
     "DispatchResult",
     "FAILED",

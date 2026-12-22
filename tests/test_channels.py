@@ -318,6 +318,9 @@ def fake_firebase(monkeypatch):
     class UnregisteredError(Exception):
         pass
 
+    class SenderIdMismatchError(Exception):
+        pass
+
     class Notification:
         def __init__(self, title, body):
             self.title = title
@@ -351,6 +354,7 @@ def fake_firebase(monkeypatch):
     messaging.WebpushNotification = lambda **kw: kw
     messaging.WebpushFCMOptions = lambda **kw: kw
     messaging.UnregisteredError = UnregisteredError
+    messaging.SenderIdMismatchError = SenderIdMismatchError
     messaging.send = send
 
     credentials = types.ModuleType("firebase_admin.credentials")

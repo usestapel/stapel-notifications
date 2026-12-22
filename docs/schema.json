@@ -1096,7 +1096,8 @@
             "type": "string",
             "nullable": true,
             "description": "FCM device token. Required, except with permission denied and a device_id: such a report records an installation that cannot show notifications",
-            "example": "eHh4eHg6dG9rZW4..."
+            "example": "eHh4eHg6dG9rZW4...",
+            "maxLength": 500
           },
           "device_id": {
             "type": "string",

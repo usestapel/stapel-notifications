@@ -2,10 +2,11 @@
 
 Additive and nullable only: four nullable columns on the device row, one on
 the journal, ``token`` relaxed to NULL (no rewrite on PostgreSQL: DROP NOT
-NULL is a catalogue change) and a partial unique index that only tokenless
-rows can match, so no existing row can violate it. A process still running
-0.34.x leaves the new columns out of its INSERT and gets NULL, the "never
-reported" value.
+NULL is a catalogue change), a partial unique index that only tokenless rows
+can match (no existing row can violate it), and an index on the device row's
+``updated_at`` for ``prune_push_devices``. A process still running 0.34.x
+leaves the new columns out of its INSERT and gets NULL, the "never reported"
+value; tokenless rows are written inactive, so its send loop never meets one.
 """
 from django.db import migrations, models
 
@@ -45,12 +46,17 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='devicepushtoken',
             name='token',
-            field=models.CharField(blank=True, help_text="The provider's device token. NULL on a row an installation registered with permission=denied and no token: the device exists and cannot show notifications.", max_length=500, null=True, unique=True),
+            field=models.CharField(blank=True, help_text="The provider's device token. NULL on a row an installation registered with permission=denied and no token: the device exists and cannot show notifications. Such a row is kept is_active=False.", max_length=500, null=True, unique=True),
         ),
         migrations.AlterField(
             model_name='devicepushtoken',
             name='updated_at',
-            field=models.DateTimeField(auto_now=True, help_text='Last registration of this row (last_seen). Rows older than DEVICE_STALE_DAYS are removed by prune_push_devices.'),
+            field=models.DateTimeField(auto_now=True, db_index=True, help_text='Last registration of this row (last_seen). Rows older than DEVICE_STALE_DAYS are removed by prune_push_devices.'),
+        ),
+        migrations.AlterField(
+            model_name='notificationlog',
+            name='reason',
+            field=models.CharField(blank=True, db_default='', default='', help_text='Machine reason for a row that is not a plain delivery: category_muted, quiet_hours, rate_limited, provider_unconfigured, no_address, preference_off, provider_failed; on a sent push row devices_denied (every device reported permission denied). Empty on a plain sent row and on rows written before 0.32.0. See outcomes.py.', max_length=40),
         ),
         migrations.AlterField(
             model_name='quiethours',

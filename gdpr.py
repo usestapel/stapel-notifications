@@ -50,7 +50,8 @@ class NotificationsGDPRProvider(GDPRProvider):
             pass
 
         devices = list(DevicePushToken.objects.filter(user_id=user_id).values(
-            'platform', 'is_active', 'created_at',
+            'platform', 'is_active', 'created_at', 'updated_at',
+            'permission', 'timezone', 'locale', 'app_version',
         ))
 
         # Export log metadata without recipient PII. `read_at` is in here

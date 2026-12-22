@@ -148,13 +148,16 @@ class TestTokenlessDenied:
         row = DevicePushToken.objects.get()
         assert (row.token, row.permission) == ("tok-a", "denied")
 
-    def test_a_denied_report_moves_the_installation_to_the_new_account(
+    def test_a_denied_report_drops_another_accounts_tokenless_row_only(
         self, authed_client, other_user,
     ):
+        DevicePushToken.objects.create(user_id=other_user.id, token=None, platform="ios",
+                                       device_id=DEVICE, permission="denied", is_active=False)
         DevicePushToken.objects.create(user_id=other_user.id, token="tok-old",
                                        platform="ios", device_id=DEVICE)
         _register(authed_client, platform="ios", device_id=DEVICE, permission="denied")
-        assert not DevicePushToken.objects.filter(user_id=other_user.id).exists()
+        assert list(DevicePushToken.objects.filter(user_id=other_user.id)
+                    .values_list("token", flat=True)) == ["tok-old"]
 
     def test_the_database_holds_one_tokenless_row_per_installation(self, user):
         DevicePushToken.objects.create(user_id=user.id, token=None, platform="web",
@@ -274,7 +277,7 @@ def _errors():
     return {
         "permanent": [
             messaging.UnregisteredError("Requested entity was not found."),
-            messaging.SenderIdMismatchError("SenderId mismatch"),
+            messaging.SenderIdMismatchError("SenderId mismatch"),  # needs a success beside it
             exceptions.InvalidArgumentError(
                 "The registration token is not a valid FCM registration token"),
         ],
@@ -294,7 +297,7 @@ class TestFcmErrors:
     def test_permanent_errors_deactivate_the_row(self, user, fcm):
         raised, _sent = fcm
         rows = []
-        for i, exc in enumerate(_errors()["permanent"]):
+        for i, exc in enumerate(_errors()["permanent"][::2]):
             rows.append(DevicePushToken.objects.create(
                 user_id=user.id, token=f"tok-{i}", platform="android"))
             raised[f"tok-{i}"] = exc
@@ -345,7 +348,8 @@ class TestWebpush:
         data = _data(url="https://app.example/news/1")
         assert "webpush" not in compose(title="T", body="B", data=data, platform="ios")
         assert "webpush" not in compose(title="T", body="B", data=data)
-        web = compose(title="T", body="B", data=data, platform="web")
+        with override_settings(STAPEL_NOTIFICATIONS={"PUSH_WEB_BASE_URL": "https://app.example"}):
+            web = compose(title="T", body="B", data=data, platform="web")
         assert web["webpush"] == {
             "headers": {"Urgency": "normal"},
             "fcm_options": {"link": "https://app.example/news/1"},
@@ -377,7 +381,8 @@ class TestWebpush:
     def test_the_mock_records_the_web_message_and_it_conforms(self, user, outbox):
         DevicePushToken.objects.create(user_id=user.id, token="tok-w", platform="web")
         DevicePushToken.objects.create(user_id=user.id, token="tok-i", platform="ios")
-        with override_settings(STAPEL_NOTIFICATIONS=MOCK):
+        with override_settings(STAPEL_NOTIFICATIONS={
+            **MOCK, "PUSH_WEB_BASE_URL": "https://shop.example"}):
             process_notification(notification_type="new_message", user_id=str(user.id),
                                  variables={"chat_url": "https://shop.example/chat/42"})
         by_platform = {e["platform"]: e["message"] for e in outbox}
@@ -391,7 +396,8 @@ class TestWebpush:
         _raised, sent = fcm
         DevicePushToken.objects.create(user_id=user.id, token="tok-w", platform="web")
         DevicePushToken.objects.create(user_id=user.id, token="tok-a", platform="android")
-        with override_settings(STAPEL_NOTIFICATIONS={"PUSH_WEB_ICON": "https://a.example/i.png"}):
+        with override_settings(STAPEL_NOTIFICATIONS={"PUSH_WEB_ICON": "https://a.example/i.png",
+                                                      "PUSH_WEB_BASE_URL": "https://a.example"}):
             push_channel._FCMPushProvider().send(
                 str(user.id), "T", "B", _data(url="https://a.example/n/1"))
         by_token = {m.token: m for m in sent}
@@ -407,8 +413,9 @@ class TestWebpush:
 
         _raised, sent = fcm
         DevicePushToken.objects.create(user_id=user.id, token="tok-w", platform="web")
-        push_channel._FCMPushProvider().send(
-            str(user.id), "T", "B", _data(url="https://a.example/n/1", priority="important"))
+        with override_settings(STAPEL_NOTIFICATIONS={"PUSH_WEB_BASE_URL": "https://a.example"}):
+            push_channel._FCMPushProvider().send(
+                str(user.id), "T", "B", _data(url="https://a.example/n/1", priority="important"))
         encoded = _MessagingService.encode_message(sent[0])
         assert encoded["webpush"]["fcm_options"]["link"] == "https://a.example/n/1"
         assert encoded["webpush"]["headers"]["Urgency"] == "high"

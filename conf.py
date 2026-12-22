@@ -248,11 +248,15 @@ DEFAULTS = {
     "GOOGLE_APPLICATION_CREDENTIALS": "",
     # ── Web push (the FCM `webpush` block, sent to platform="web" devices) ──
     # HTTPS origin a relative data.url is joined to for the click target
-    # (webpush.fcm_options.link). Empty: only an absolute https data.url
-    # becomes the link, and the service worker routes a relative one itself —
-    # the right choice when several web apps on different origins share one
-    # Firebase project.
+    # (webpush.fcm_options.link), and the origin an absolute data.url must
+    # have to become the link. Empty: no link is sent and the service worker
+    # routes data.url itself — the right choice when several web apps on
+    # different origins share one Firebase project.
     "PUSH_WEB_BASE_URL": "",
+    # Further https origins an ABSOLUTE data.url may point a web push click
+    # at, besides PUSH_WEB_BASE_URL's own. Any other absolute URL gets no
+    # webpush link (the service worker routes data.url).
+    "PUSH_WEB_LINK_ORIGINS": [],
     # Notification icon and monochrome badge URLs. Empty: not sent.
     "PUSH_WEB_ICON": "",
     "PUSH_WEB_BADGE": "",

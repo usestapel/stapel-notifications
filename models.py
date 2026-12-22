@@ -148,8 +148,10 @@ class NotificationLog(models.Model):
         help_text=(
             "Machine reason for a row that is not a plain delivery: "
             "category_muted, quiet_hours, rate_limited, provider_unconfigured, "
-            "no_address, preference_off, provider_failed. Empty on a sent row "
-            "and on rows written before 0.32.0. See outcomes.py."
+            "no_address, preference_off, provider_failed; on a sent push row "
+            "devices_denied (every device reported permission denied). Empty "
+            "on a plain sent row and on rows written before 0.32.0. See "
+            "outcomes.py."
         ),
     )
     device_count = models.IntegerField(
@@ -364,9 +366,32 @@ class NotificationDelivery(models.Model):
         return f"{self.event_id}/{self.channel} → {self.recipient} ({self.state})"
 
 
+#: The rows a push may be handed to: active, holding a token, and not
+#: reported ``denied``. The seam a host's own push provider filters on.
+DELIVERABLE = (
+    models.Q(is_active=True, token__isnull=False)
+    & ~models.Q(token="")
+    & ~models.Q(permission="denied")
+)
+
+
+class DevicePushTokenQuerySet(models.QuerySet):
+    def deliverable(self):
+        """Rows a push may be sent to (``DELIVERABLE``)."""
+        return self.filter(DELIVERABLE)
+
+    def planned(self):
+        """Rows a send looks at: every active row, plus tokenless rows,
+        which are kept inactive (so a pre-0.35 process never meets them)
+        but still answer for the device in the journal."""
+        return self.filter(models.Q(is_active=True) | models.Q(token__isnull=True))
+
+
 @access.secret  # bearer push token carrier; `token` field auto-masked by StapelModelAdmin (AS-5)
 class DevicePushToken(models.Model):
     """FCM tokens for push notifications (iOS, Android, Web)."""
+
+    objects = DevicePushTokenQuerySet.as_manager()
 
     user_id = models.UUIDField(db_index=True)
     token = models.CharField(
@@ -377,7 +402,8 @@ class DevicePushToken(models.Model):
         help_text=(
             "The provider's device token. NULL on a row an installation "
             "registered with permission=denied and no token: the device "
-            "exists and cannot show notifications."
+            "exists and cannot show notifications. Such a row is kept "
+            "is_active=False."
         ),
     )
     PLATFORM_CHOICES = [
@@ -465,6 +491,7 @@ class DevicePushToken(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(
         auto_now=True,
+        db_index=True,
         help_text=(
             "Last registration of this row (last_seen). Rows older than "
             "DEVICE_STALE_DAYS are removed by prune_push_devices."
@@ -497,7 +524,8 @@ class DevicePushToken(models.Model):
     @property
     def deliverable(self) -> bool:
         """Active, holding a token, and not reported denied."""
-        return bool(self.is_active and self.token and self.permission != self.PERMISSION_DENIED)
+        return bool(self.is_active and self.token
+                    and self.permission != self.PERMISSION_DENIED)
 
     class Meta:
         verbose_name = "Device Push Token"
