@@ -1,5 +1,88 @@
 # Changelog
 
+## Unreleased
+
+The device-state report: an installation tells the server its notification
+permission, time zone, locale and app version every time it comes up, and
+the server stops sending to devices that cannot show anything. One FCM
+transport now also carries web pushes properly. Migration `0017` (additive,
+nullable).
+
+### Added — the device report on `POST devices/`
+
+- Optional request fields `permission` (`granted` | `denied` | `unknown`;
+  iOS provisional is `granted`), `timezone` (IANA), `locale` (BCP 47, `_`
+  stored as `-`), `app_version` (≤ 64 chars). A field left out keeps the value
+  stored before. Refused: an unknown `permission` (DRF `invalid_choice` on the
+  field), an unknown zone (`error.400.invalid_timezone`), a malformed tag (new
+  key `error.400.invalid_locale`, en/ru/es), an over-long value (`max_length`).
+- `token` may be left out with `permission: "denied"` and a `device_id`: the
+  row records an installation that cannot show notifications (one tokenless
+  row per account and installation, a partial unique index). The response's
+  `token` is then `""`. Any other request without a token gets the same
+  `{"token": ["This field is required."]}` as before.
+- `GET devices/` items gain `permission`, `timezone`, `locale`, `app_version`
+  (null until reported). `token_fingerprint` is `""` on a tokenless row.
+- Two registrations of one installation racing each other end in one row:
+  the loser of the unique constraint runs again (PostgreSQL test in the
+  `postgres` lane). Re-sending the same report only moves `last_seen`.
+
+### Added — delivery
+
+- Built-in push providers skip a device whose last report is `denied` (and a
+  row without a token). `NotificationLog.device_count` counts devices actually
+  reached; new `NotificationLog.device_outcomes` lists each device as `sent`,
+  `denied`, `deactivated` or `failed` (with the error class).
+- Push providers may implement `deliver(user_id, title, body, data) ->
+  channels.push.PushReport` for that list; `send(...) -> int` keeps working
+  (the row then has `device_outcomes = NULL`). `channels.push.deliver_push`.
+- `webpush` block for a `platform="web"` device (`docs/push.json`):
+  `headers.Urgency` (`high` for important/critical, else `normal`),
+  `headers.TTL` from `PUSH_WEB_TTL`, `notification.icon`/`badge` from
+  `PUSH_WEB_ICON`/`PUSH_WEB_BADGE`, `fcm_options.link` from an absolute https
+  `data.url` or a path joined to `PUSH_WEB_BASE_URL`. Android/iOS messages are
+  unchanged. `push_payload.compose(..., platform=...)`.
+- Quiet hours: the zone order is resolver → saved zone → **the zone of the
+  person's most recently seen device** → `QUIET_HOURS_DEFAULT_TIMEZONE` →
+  `TIME_ZONE` (`quiet_hours.device_zone`).
+- `manage.py prune_push_devices` (dry run; `--commit`; `--older-than-days`)
+  and `DEVICE_STALE_DAYS` (default 60, 0 keeps rows). No beat schedule ships:
+  the host schedules it.
+- `checks.W013`: `DEVICE_STALE_DAYS` / `PUSH_WEB_TTL` not a non-negative int,
+  `PUSH_WEB_BASE_URL` not https.
+
+### Behaviour changes for an existing host
+
+- **FCM token hygiene.** `SenderIdMismatchError` and an `InvalidArgumentError`
+  naming the registration token now deactivate the row, as `UnregisteredError`
+  did. A generic `InvalidArgumentError`, quota, unavailable, internal, timeout
+  and third-party-auth errors never deactivate (unchanged for the last group).
+- **Web devices** now get the `webpush` block (`Urgency: normal` at least);
+  before, a web token got a bare notification with no click target.
+- A host that sends nothing new sees no other change: no row reports
+  `denied`, no row has a zone, the register response is byte-identical.
+
+### Consumer edits
+
+- Clients (KMP `stapel-push`, `@stapel/pwa`): send the four fields on every
+  sign-in, start, foreground return, permission change and token rotation,
+  retry until 2xx, and send `permission: "denied"` without a token when there
+  is none. Regenerate from `docs/schema.json` / `docs/push.json`.
+- Hosts: schedule `manage.py prune_push_devices --commit` daily; set
+  `PUSH_WEB_ICON` / `PUSH_WEB_BADGE` / `PUSH_WEB_BASE_URL` if web pushes should
+  carry them.
+- A host's own `PUSH_PROVIDER` reads tokens itself: filter on
+  `DevicePushToken.deliverable` (active, has a token, not denied) to honour
+  the report, and implement `deliver()` to fill `device_outcomes`.
+- Rolling deploy: a 0.34.x process meeting a tokenless row (created only once
+  a new client reports `denied` without a token) fails to send to that user
+  and answers `GET devices/` with a 500 until it is replaced. Migrate, then
+  roll the code before shipping clients that send tokenless reports.
+
+### Unchanged
+
+- llms.txt budget 7800 → 8000 (the invalid-locale error, measured 7805).
+
 ## 0.34.3 - 2026-12-17
 
 ### Fixed — a request that reached nobody no longer holds its `dedup_key`

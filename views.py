@@ -25,10 +25,11 @@ a 403 it would have to special-case.
 
 import logging
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
+from rest_framework.exceptions import ErrorDetail, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 from stapel_core.django.api.errors import (
@@ -53,7 +54,7 @@ from .dto import (
     FeedItemResponse,
     FeedReadResponse,
 )
-from .device_binding import resolve_session, valid_device_id
+from .device_binding import normalize_locale, resolve_session, valid_device_id
 from .errors import (
     ERR_400_CATEGORY_MANDATORY,
     ERR_400_INVALID_QUIET_HOURS,
@@ -62,6 +63,7 @@ from .errors import (
     ERR_400_UNKNOWN_CATEGORY_CHANNEL,
     ERR_400_DEVICE_TARGET_REQUIRED,
     ERR_400_INVALID_DEVICE_ID,
+    ERR_400_INVALID_LOCALE,
     ERR_400_INVALID_PLATFORM,
     ERR_400_READ_TARGET_REQUIRED,
     ERR_400_TOO_MANY_IDS,
@@ -69,6 +71,7 @@ from .errors import (
     ERR_404_TOKEN_NOT_FOUND,
 )
 from .models import DevicePushToken, NotificationLog
+from .quiet_hours import valid_timezone
 from .realtime import broadcast_feed_read
 from .serializers import (
     DeviceListItemResponseSerializer,
@@ -121,13 +124,17 @@ def _device_dto(device: DevicePushToken) -> DeviceListItemResponse:
     """
     return DeviceListItemResponse(
         id=device.pk,
-        token_fingerprint=device.token_fingerprint,
+        token_fingerprint=device.token_fingerprint or "",
         platform=device.platform,
         is_active=device.is_active,
         created_at=device.created_at.isoformat(),
         last_seen=device.updated_at.isoformat(),
         device_id=device.device_id,
         session_bound=bool(device.session_id),
+        permission=device.permission,
+        timezone=device.timezone,
+        locale=device.locale,
+        app_version=device.app_version,
     )
 
 
@@ -209,92 +216,172 @@ class DeviceTokenView(SerializerSeamMixin, APIView):
         serializer.is_valid(raise_exception=True)
 
         # validated_data is a DeviceTokenRequest dataclass instance
-        token = serializer.validated_data.token
-        platform = serializer.validated_data.platform
-        device_id = serializer.validated_data.device_id or None
+        data = serializer.validated_data
+        token = data.token or None
+        platform = data.platform
+        device_id = data.device_id or None
+        permission = data.permission
 
         if platform not in VALID_PLATFORMS:
             return StapelErrorResponse(400, ERR_400_INVALID_PLATFORM)
         if not valid_device_id(device_id):
             return StapelErrorResponse(400, ERR_400_INVALID_DEVICE_ID)
+        if token is None and not (
+            permission == DevicePushToken.PERMISSION_DENIED and device_id
+        ):
+            # The same answer a missing required field always got: only a
+            # denied report from a named installation may come without one.
+            raise ValidationError(
+                {"token": [ErrorDetail("This field is required.", code="required")]}
+            )
+        if data.timezone is not None and not valid_timezone(data.timezone):
+            return StapelErrorResponse(
+                400, ERR_400_INVALID_TIMEZONE, params={"timezone": data.timezone},
+            )
+        locale = None
+        if data.locale is not None:
+            locale = normalize_locale(data.locale)
+            if locale is None:
+                return StapelErrorResponse(
+                    400, ERR_400_INVALID_LOCALE, params={"locale": data.locale},
+                )
+        # A field the client left out keeps the value it reported before.
+        state = {
+            name: value for name, value in (
+                ("permission", permission),
+                ("timezone", data.timezone),
+                ("locale", locale),
+                ("app_version", data.app_version),
+            ) if value is not None
+        }
 
-        session_id = resolve_session(request, serializer.validated_data.session_id)
+        session_id = resolve_session(request, data.session_id)
         me = request.user.id
 
-        with transaction.atomic():
-            # A device token identifies one physical device, and it is a
-            # bearer value: whoever learns it can present it. A token that is
-            # LIVE for another account stays there — moving it on request
-            # would let anybody who saw the token take that account's push
-            # routing. Two exits: the previous account's own unregister, or
-            # the same installation (equal device_id) announcing that it now
-            # belongs to this account. A binding the provider already
-            # rejected (is_active=False) routes nothing, so it moves freely.
-            holder = (
-                DevicePushToken.objects.select_for_update()
-                .filter(token=token)
-                .exclude(user_id=me)
-                .first()
-            )
-            if holder is not None and holder.is_active and not (
-                device_id and holder.device_id == device_id
-            ):
-                logger.warning(
-                    "push token rebinding refused: token %s... is live for "
-                    "user %s, requested by user %s",
-                    token[:20],
-                    holder.user_id,
-                    me,
-                )
-                return StapelErrorResponse(409, ERR_409_CONFLICT)
-            if holder is not None:
-                logger.warning(
-                    "push token rebinding: token %s... moves from user %s "
-                    "to user %s (platform=%s, same installation=%s)",
-                    token[:20],
-                    holder.user_id,
-                    me,
-                    platform,
-                    bool(device_id and holder.device_id == device_id),
-                )
-                holder.delete()
-
-            row = DevicePushToken.objects.filter(token=token, user_id=me).first()
-            if device_id:
-                # One installation, one account: its rows under any other
-                # account belong to a previous sign-in on this handset.
-                DevicePushToken.objects.filter(device_id=device_id).exclude(
-                    user_id=me
-                ).delete()
-                # Token rotation: the installation's row takes the new token.
-                rotated = (
-                    DevicePushToken.objects.filter(user_id=me, device_id=device_id)
-                    .exclude(token=token)
-                )
-                if row is None:
-                    row = rotated.first()
-                    rotated = rotated.exclude(pk=row.pk) if row else rotated
-                rotated.delete()
-
-            if row is None:
-                row = DevicePushToken(token=token, user_id=me)
-            row.token = token
-            row.platform = platform
-            row.is_active = True
-            if device_id:
-                row.device_id = device_id
-            if session_id:
-                row.session_id = session_id
-            row.save()
+        # Two registrations of the same installation racing each other both
+        # find no row and both insert; the loser hits a unique constraint
+        # (the token's, or the tokenless row's per installation) and runs
+        # again, now finding the winner's row.
+        for attempt in range(2):
+            try:
+                with transaction.atomic():
+                    if token is None:
+                        row = self._report_without_token(me, device_id, platform, state, session_id)
+                    else:
+                        row = self._register_token(me, token, device_id, platform, state, session_id)
+                break
+            except IntegrityError:
+                if attempt:
+                    raise
+        if row is None:
+            return StapelErrorResponse(409, ERR_409_CONFLICT)
 
         dto = DeviceTokenResponse(
-            token=token,
+            token=row.token or "",
             platform=platform,
             device_id=row.device_id,
             session_bound=bool(row.session_id),
         )
         response_cls = self.get_response_serializer_class()
         return StapelResponse(response_cls(dto), status=status.HTTP_201_CREATED)
+
+    @staticmethod
+    def _register_token(me, token, device_id, platform, state, session_id):
+        """The row for ``token`` under ``me``, or None when another account holds it."""
+        # A device token identifies one physical device, and it is a
+        # bearer value: whoever learns it can present it. A token that is
+        # LIVE for another account stays there — moving it on request
+        # would let anybody who saw the token take that account's push
+        # routing. Two exits: the previous account's own unregister, or
+        # the same installation (equal device_id) announcing that it now
+        # belongs to this account. A binding the provider already
+        # rejected (is_active=False) routes nothing, so it moves freely.
+        holder = (
+            DevicePushToken.objects.select_for_update()
+            .filter(token=token)
+            .exclude(user_id=me)
+            .first()
+        )
+        if holder is not None and holder.is_active and not (
+            device_id and holder.device_id == device_id
+        ):
+            logger.warning(
+                "push token rebinding refused: token %s... is live for "
+                "user %s, requested by user %s",
+                token[:20],
+                holder.user_id,
+                me,
+            )
+            return None
+        if holder is not None:
+            logger.warning(
+                "push token rebinding: token %s... moves from user %s "
+                "to user %s (platform=%s, same installation=%s)",
+                token[:20],
+                holder.user_id,
+                me,
+                platform,
+                bool(device_id and holder.device_id == device_id),
+            )
+            holder.delete()
+
+        row = DevicePushToken.objects.filter(token=token, user_id=me).first()
+        if device_id:
+            # One installation, one account: its rows under any other
+            # account belong to a previous sign-in on this handset.
+            DevicePushToken.objects.filter(device_id=device_id).exclude(
+                user_id=me
+            ).delete()
+            # Token rotation (or the first token after a tokenless denied
+            # report): the installation's row takes the new token.
+            rotated = (
+                DevicePushToken.objects.filter(user_id=me, device_id=device_id)
+                .exclude(token=token)
+                .order_by("-updated_at", "-pk")
+            )
+            if row is None:
+                row = rotated.first()
+                rotated = rotated.exclude(pk=row.pk) if row else rotated
+            rotated.delete()
+
+        if row is None:
+            row = DevicePushToken(token=token, user_id=me)
+        row.token = token
+        row.platform = platform
+        row.is_active = True
+        if device_id:
+            row.device_id = device_id
+        if session_id:
+            row.session_id = session_id
+        for name, value in state.items():
+            setattr(row, name, value)
+        row.save()
+        return row
+
+    @staticmethod
+    def _report_without_token(me, device_id, platform, state, session_id):
+        """A denied installation with no token: its one row, kept or created.
+
+        The token the row may already hold is kept — the provider token
+        outlives the OS permission, and nothing is sent to a denied row — so
+        a later grant needs no new token to be delivered to again.
+        """
+        DevicePushToken.objects.filter(device_id=device_id).exclude(user_id=me).delete()
+        rows = DevicePushToken.objects.filter(
+            user_id=me, device_id=device_id,
+        ).order_by("-updated_at", "-pk")
+        row = rows.first()
+        if row is None:
+            row = DevicePushToken(user_id=me, device_id=device_id, token=None)
+        else:
+            rows.exclude(pk=row.pk).delete()
+        row.platform = platform
+        if session_id:
+            row.session_id = session_id
+        for name, value in state.items():
+            setattr(row, name, value)
+        row.save()
+        return row
 
 
 @extend_schema(tags=["Devices"])
@@ -865,7 +952,6 @@ class PreferencesView(SerializerSeamMixin, APIView):
     def patch(self, request):  # noqa: R007
         from . import categories as cats
         from .models import CategoryPreference, QuietHours
-        from .quiet_hours import valid_timezone
 
         serializer = self.get_request_serializer_class()(data=request.data)
         serializer.is_valid(raise_exception=True)

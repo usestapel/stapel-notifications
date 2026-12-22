@@ -246,6 +246,24 @@ DEFAULTS = {
     "TWILIO_AUTH_TOKEN": "",
     "TWILIO_PHONE_NUMBER": "",
     "GOOGLE_APPLICATION_CREDENTIALS": "",
+    # ── Web push (the FCM `webpush` block, sent to platform="web" devices) ──
+    # HTTPS origin a relative data.url is joined to for the click target
+    # (webpush.fcm_options.link). Empty: only an absolute https data.url
+    # becomes the link, and the service worker routes a relative one itself —
+    # the right choice when several web apps on different origins share one
+    # Firebase project.
+    "PUSH_WEB_BASE_URL": "",
+    # Notification icon and monochrome badge URLs. Empty: not sent.
+    "PUSH_WEB_ICON": "",
+    "PUSH_WEB_BADGE": "",
+    # Seconds the push service keeps an undelivered web push (TTL header).
+    # 0: not sent, the provider's default applies.
+    "PUSH_WEB_TTL": 0,
+    # Device rows not registered for this many days are removed by
+    # `manage.py prune_push_devices --commit`. Every start of the app
+    # re-registers, so a row this old belongs to an app that is gone.
+    # 0 keeps them.
+    "DEVICE_STALE_DAYS": 60,
     # Template variables
     #
     # NO DEFAULT, on purpose (0.22.0). COMPANY_NAME is not decoration: it is

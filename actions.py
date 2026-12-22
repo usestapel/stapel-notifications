@@ -101,6 +101,14 @@ def handle_user_merged(event):
             logs = NotificationLog.objects.filter(user_id=from_user_id).update(
                 user_id=into_user_id
             )
+            # One tokenless row per installation and account: the survivor's
+            # report for the same installation wins.
+            DevicePushToken.objects.filter(
+                user_id=from_user_id, token__isnull=True,
+                device_id__in=list(DevicePushToken.objects.filter(
+                    user_id=into_user_id, device_id__isnull=False,
+                ).values_list("device_id", flat=True)),
+            ).delete()
             tokens = DevicePushToken.objects.filter(user_id=from_user_id).update(
                 user_id=into_user_id
             )

@@ -2,7 +2,7 @@
 
 Multi-channel user notifications: routes typed notification requests to email, SMS, push and Telegram with per-user preferences and language, branded email templates, device push-token management (registered devices are listable, so a push toggle can render its own state) and an in-app notification feed, live over the realtime substrate where it is installed; delivery is logged per channel with idempotency.
 
-Contract: axes 9 · surface 62 · extension points 6 · operations 14 · error codes 55.
+Contract: axes 9 · surface 62 · extension points 6 · operations 14 · error codes 56.
 Generated from docs/capabilities.json by `stapel-llms-txt` — do not edit; drift-gated by `make contract-check`.
 
 ## Configuration axes — what a product switches on
@@ -216,7 +216,7 @@ Paths are relative to `/notifications/api/v1/`.
 ### Translation Keys
 - GET /notification-keys/ — get_notification_keys
 
-## Error codes (55) — the StapelError envelope
+## Error codes (56) — the StapelError envelope
 Render `t(code, params)`; branch UX on the remediation. Localized text lives in docs/errors.<lang>.md, not here.
 - error.400.bad_request [400] fix_input
 - error.400.captcha_invalid [400] retry
@@ -236,6 +236,7 @@ Render `t(code, params)`; branch UX on the remediation. Localized text lives in 
 - error.400.field.unique [400] fix_input {field}
 - error.400.invalid_ad_id [400] fix_input
 - error.400.invalid_device_id [400] fix_input
+- error.400.invalid_locale [400] fix_input {locale}
 - error.400.invalid_platform [400] fix_input
 - error.400.invalid_quiet_hours [400] fix_input
 - error.400.invalid_timezone [400] fix_input {timezone}

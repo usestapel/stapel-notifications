@@ -889,6 +889,7 @@ def process_notification(
                 channel=channel,
                 status="sent",
                 device_count=device_count,
+                device_outcomes=msg.facts.get("device_outcomes"),
                 language=lang,
                 recipient=recipient,
                 title=all_vars.get("push_title", all_vars.get("heading", "")),

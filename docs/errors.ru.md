@@ -1,6 +1,6 @@
 # Errors — Русский
 
-`55` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.ru.json`.
+`56` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.ru.json`.
 
 | Код | Статус | Параметры | Действие | Текст |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@
 | `error.400.field.unique` | 400 | `field` | `fix_input` | Значение поля «{field}» должно быть уникальным |
 | `error.400.invalid_ad_id` | 400 | — | `fix_input` | Недопустимый идентификатор объявления |
 | `error.400.invalid_device_id` | 400 | — | `fix_input` | device_id должен быть непрозрачным случайным значением длиной от 16 до 255 символов (буквы, цифры и - . _ ~ : + / =), созданным один раз на установку. |
+| `error.400.invalid_locale` | 400 | `locale` | `fix_input` | Не является языковым тегом BCP 47: {locale}. |
 | `error.400.invalid_platform` | 400 | — | `fix_input` | Платформа должна быть одной из: ios, android, web. |
 | `error.400.invalid_quiet_hours` | 400 | — | `fix_input` | Для тихих часов нужны время начала и окончания в формате ЧЧ:ММ. |
 | `error.400.invalid_timezone` | 400 | `timezone` | `fix_input` | Неизвестный часовой пояс: {timezone}. |

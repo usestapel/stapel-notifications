@@ -8,6 +8,10 @@
       "hash": "de7dde983892f098",
       "origin": "llm"
     },
+    "error.400.invalid_locale": {
+      "hash": "c50d1ad477695fd2",
+      "origin": "llm"
+    },
     "error.400.invalid_platform": {
       "hash": "4e73b81787614773",
       "origin": "seed:stapel-builtin"
@@ -52,6 +56,10 @@
     },
     "error.400.invalid_device_id": {
       "hash": "de7dde983892f098",
+      "origin": "llm"
+    },
+    "error.400.invalid_locale": {
+      "hash": "c50d1ad477695fd2",
       "origin": "llm"
     },
     "error.400.invalid_platform": {

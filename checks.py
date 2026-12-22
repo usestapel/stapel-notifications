@@ -1040,3 +1040,35 @@ def check_code_delivery_timeout_value(app_configs, **kwargs):
         f"number of seconds; {DEFAULT_CODE_DELIVERY_TIMEOUT:g} is used.",
         id="stapel_notifications.W010",
     )]
+
+
+@checks.register(checks.Tags.compatibility)
+def check_push_device_settings(app_configs, **kwargs):
+    """W013 — a push-device or web-push setting that cannot mean what it says."""
+    from .conf import notifications_settings
+
+    warnings = []
+    days = notifications_settings.DEVICE_STALE_DAYS
+    if isinstance(days, bool) or not isinstance(days, int) or days < 0:
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['DEVICE_STALE_DAYS']={days!r} is not a "
+            "non-negative number of days; prune_push_devices does nothing "
+            "until it is (0 keeps every device row).",
+            id="stapel_notifications.W013",
+        ))
+    ttl = notifications_settings.PUSH_WEB_TTL
+    if isinstance(ttl, bool) or not isinstance(ttl, int) or ttl < 0:
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['PUSH_WEB_TTL']={ttl!r} is not a "
+            "non-negative number of seconds; no TTL header is sent.",
+            id="stapel_notifications.W013",
+        ))
+    base = notifications_settings.PUSH_WEB_BASE_URL
+    if base and not str(base).startswith("https://"):
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['PUSH_WEB_BASE_URL']={base!r} is not an "
+            "https URL; FCM accepts only https click links, so relative "
+            "data.url values get no webpush link.",
+            id="stapel_notifications.W013",
+        ))
+    return warnings

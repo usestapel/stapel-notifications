@@ -170,6 +170,16 @@
     "owner": "stapel_notifications"
   },
   {
+    "code": "error.400.invalid_locale",
+    "status": 400,
+    "params": [
+      "locale"
+    ],
+    "remediation": "fix_input",
+    "en": "Not a BCP 47 language tag: {locale}.",
+    "owner": "stapel_notifications"
+  },
+  {
     "code": "error.400.invalid_platform",
     "status": 400,
     "params": [],

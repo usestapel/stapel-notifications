@@ -33,7 +33,8 @@ PUSH_PAYLOAD_SCHEMA: dict = {
         "One push notification as stapel-notifications sends it to one device. "
         "`title`/`body` are the visible notification; `data` is the app's "
         "payload (all values strings); `android` and `apns` are the per-platform "
-        "delivery hints the sender sets. A tap opens `data.url` when present "
+        "delivery hints the sender sets, and `webpush` is added for a device "
+        "registered with platform `web`. A tap opens `data.url` when present "
         "(a deep link the app's link router validates), else the app's feed."
     ),
     "type": "object",
@@ -86,6 +87,69 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                         "iOS interruption level (`aps.interruption-level`): "
                         "`time-sensitive` for data.priority critical; absent otherwise."
                     ),
+                },
+            },
+        },
+        "webpush": {
+            "type": "object",
+            "description": (
+                "Web push hints (FCM `webpush`), present only for a device "
+                "registered with platform `web`."
+            ),
+            "required": ["headers"],
+            "additionalProperties": False,
+            "properties": {
+                "headers": {
+                    "type": "object",
+                    "required": ["Urgency"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "Urgency": {
+                            "type": "string",
+                            "enum": ["normal", "high"],
+                            "description": (
+                                "Web Push urgency: `high` for data.priority "
+                                "important or critical, `normal` otherwise."
+                            ),
+                        },
+                        "TTL": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$",
+                            "description": (
+                                "Seconds the push service keeps an undelivered "
+                                "message (PUSH_WEB_TTL); absent: the provider default."
+                            ),
+                        },
+                    },
+                },
+                "notification": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "description": "Present when an icon or a badge is configured.",
+                    "properties": {
+                        "icon": {"type": "string", "description": "Notification icon URL (PUSH_WEB_ICON)."},
+                        "badge": {
+                            "type": "string",
+                            "description": "Monochrome status-bar badge URL (PUSH_WEB_BADGE).",
+                        },
+                    },
+                },
+                "fcm_options": {
+                    "type": "object",
+                    "required": ["link"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "link": {
+                            "type": "string",
+                            "pattern": "^https://",
+                            "description": (
+                                "HTTPS page a click opens: data.url when it is an "
+                                "absolute https URL, or a path data.url joined to "
+                                "PUSH_WEB_BASE_URL. Absent otherwise; the app's "
+                                "service worker then routes data.url itself."
+                            ),
+                        },
+                    },
                 },
             },
         },
@@ -176,12 +240,57 @@ def link_of(all_vars: dict, routing: dict) -> str | None:
     return None
 
 
-def compose(*, title: str, body: str, data: dict) -> dict:
+def web_link(url: str | None) -> str | None:
+    """The HTTPS page a web push click opens, or None.
+
+    FCM refuses a ``webpush.fcm_options.link`` that is not HTTPS, and a
+    refused link would fail the whole message, so anything else is left to
+    the service worker (it reads ``data.url``).
+    """
+    from .conf import notifications_settings
+
+    if not url:
+        return None
+    if url.startswith("https://"):
+        return url
+    base = str(notifications_settings.PUSH_WEB_BASE_URL or "").rstrip("/")
+    if url.startswith("/") and not url.startswith("//") and base.startswith("https://"):
+        return base + url
+    return None
+
+
+def _webpush(data: dict, priority: str | None) -> dict:
+    from .conf import notifications_settings
+
+    headers = {"Urgency": "high" if priority in ("important", "critical") else "normal"}
+    try:
+        ttl = int(notifications_settings.PUSH_WEB_TTL or 0)
+    except (TypeError, ValueError):
+        ttl = 0
+    if ttl > 0:
+        headers["TTL"] = str(ttl)
+    webpush: dict = {"headers": headers}
+    notification = {
+        key: str(value) for key, value in (
+            ("icon", notifications_settings.PUSH_WEB_ICON),
+            ("badge", notifications_settings.PUSH_WEB_BADGE),
+        ) if value
+    }
+    if notification:
+        webpush["notification"] = notification
+    link = web_link(data.get("url"))
+    if link:
+        webpush["fcm_options"] = {"link": link}
+    return webpush
+
+
+def compose(*, title: str, body: str, data: dict, platform: str | None = None) -> dict:
     """The message for one device, from the ``data`` map the channel built.
 
     ``data`` must already carry the contract keys (``_deliver_push`` writes
     them); a custom provider gets the same map and can call this to build the
-    same message.
+    same message. ``platform="web"`` adds the ``webpush`` block; any other
+    platform gets the message without it.
     """
     group = data.get("group") or "system"
     badge = int(data.get("badge") or 0)
@@ -192,10 +301,13 @@ def compose(*, title: str, body: str, data: dict) -> dict:
         android["priority"] = "high"
     if priority == "critical":
         apns["interruption_level"] = "time-sensitive"
-    return {
+    message = {
         "title": title or "",
         "body": body or "",
         "data": {k: str(v) for k, v in data.items()},
         "android": android,
         "apns": apns,
     }
+    if platform == "web":
+        message["webpush"] = _webpush(message["data"], priority)
+    return message

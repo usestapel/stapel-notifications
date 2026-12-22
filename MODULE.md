@@ -74,6 +74,10 @@ select a provider per environment adds that key to `env_overridable=` in
 | `GATEWAYAPI_TOKEN`, `GATEWAYAPI_SENDER` | `""`, `"Stapel"` | GatewayAPI credentials + sender name |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | `""` | Twilio credentials |
 | `GOOGLE_APPLICATION_CREDENTIALS` | `""` | FCM service-account file path |
+| `PUSH_WEB_BASE_URL` | `""` | HTTPS origin a relative `data.url` is joined to for a web push click (`webpush.fcm_options.link`); empty: only an absolute https `data.url` becomes the link |
+| `PUSH_WEB_ICON`, `PUSH_WEB_BADGE` | `""` | Web push notification icon / monochrome badge URLs; empty: not sent |
+| `PUSH_WEB_TTL` | `0` | Seconds a web push waits for an offline browser (`TTL` header); `0`: the provider default |
+| `DEVICE_STALE_DAYS` | `60` | `prune_push_devices --commit` deletes device rows not registered for this many days; `0` keeps them |
 | `COMPANY_NAME` | `"Stapel"` | Template variable `company_name` |
 | `COMPANY_URL`, `COMPANY_ADDRESS`, `COMPANY_YEAR` | `""` | Footer/legal template variables (`COMPANY_YEAR` empty → current year) |
 | `FRONTEND_URL` | `""` | Base for `unsubscribe_url` / `manage_notifications_url` |
@@ -291,7 +295,7 @@ force with `DEBUG=False` **on a channel the effective registry routes to**.
 |---|---|---|---|
 | Email | `EMAIL_PROVIDER` | `resend`, `smtp`, `mailgun`, `mock`, `unconfigured` | `.send(recipient, subject, html_body, headers: dict \| None) -> None` |
 | SMS | `SMS_PROVIDER` | `gatewayapi`, `twilio`, `mock`, `unconfigured` | `.send(phone, body) -> None` |
-| Push | `PUSH_PROVIDER` | `fcm`, `mock`, `unconfigured` | `.send(user_id, title, body, data: dict \| None) -> int` (count sent) |
+| Push | `PUSH_PROVIDER` | `fcm`, `mock`, `unconfigured` | `.send(user_id, title, body, data: dict \| None) -> int` (count sent); optionally `.deliver(...) -> channels.push.PushReport` for the per-device outcome in `NotificationLog.device_outcomes` |
 | Telegram | `TELEGRAM_PROVIDER` | `mock`, `unconfigured` — **no delivering built-in** | `.send(chat_id, text) -> None` |
 | Flash call | `FLASH_CALL_PROVIDER` | `mock`, `unconfigured` — **no delivering built-in** | `code_delivery.CodeProvider`: `mode`, `code_length`, `.deliver(CodeRequest) -> CodeDelivery`, `.check(...)` in `provider_verify` mode — see **The code facade** below |
 
@@ -774,11 +778,43 @@ A row is bound to two things besides the account (`device_binding.py`):
 body — a bearer value does not belong in a URL path, which ends up in access
 logs and traces. `DELETE devices/{token}/` stays as a deprecated alias.
 
-What a mobile client calls:
+### The device report — the reporting contract (0.35.0)
+
+The installation tells the server, every time it comes up, what its token is,
+whether the OS lets it show notifications and where it is. `POST devices/`
+takes four optional fields next to `token, platform, device_id`:
+
+| Field | Values | Server use |
+|---|---|---|
+| `permission` | `granted` / `denied` / `unknown` (iOS provisional is `granted`; anything else is a 400) | `denied`: nothing is sent to the row, the journal records `denied` for it |
+| `timezone` | IANA name (`error.400.invalid_timezone` otherwise) | quiet-hours zone fallback: the most recently seen device's zone |
+| `locale` | BCP 47 tag, `_` accepted and stored as `-` (`error.400.invalid_locale` otherwise) | stored and listed |
+| `app_version` | free text, at most 64 characters | stored and listed |
+
+A field left out keeps the value stored before; a client that sends none of
+them (every client before 0.35.0) is answered and stored exactly as before,
+and a row that never reported a permission is delivered to as before.
+`token` may be left out only with `permission: "denied"` and a `device_id`:
+the row (no token; the response's `token` is `""`) records "this installation exists and cannot show
+notifications". A later report with a token lands on the same row; a later
+`denied` report keeps the token the row holds. Any other request without a
+token gets the same `{"token": ["This field is required."]}` as always.
+`GET devices/` lists `permission`, `timezone`, `locale`, `app_version` and
+`last_seen`; `token_fingerprint` is `""` on a tokenless row (match it by
+`device_id`). Both stay non-nullable strings, so no v1 client meets a null.
+
+The payload is sent even when nothing changed — that is what moves
+`last_seen`, which `prune_push_devices` reads. Re-sending the same report
+changes nothing else; two reports of one installation racing each other end
+in one row (the loser of the unique constraint runs again).
+
+What a client calls (the library clients — `stapel-push` in KMP,
+`@stapel/pwa` on the web — do this, not app code):
 
 | Moment | Call |
 |---|---|
-| sign-in, and every app start while signed in | `POST devices/ {token, platform, device_id}` (`session_id` only for tokens from an auth older than 0.54.0) |
+| sign-in, every app start while signed in, every return to the foreground, every permission change | `POST devices/ {token, platform, device_id, permission, timezone, locale, app_version}` (`session_id` only for tokens from an auth older than 0.54.0); with permission denied and no token, the same call without `token` |
+| a failed attempt | retry with backoff (10 s, 30 s, 2 min, then at the next trigger) until a 2xx |
 | token refresh (FCM rotation) | the same call with the new token and the same `device_id` |
 | sign-out, while the bearer is still valid | `POST devices/unregister/ {device_id}`, then delete the token at the provider |
 | sign-out that never reached the server, session revoked elsewhere, session expired | nothing: `user.session_revoked` / `user.session_expired` removes the session's rows |
@@ -803,6 +839,31 @@ sender's captured message is validated against it in
 | `data.chat_url` / `listing_url` / `notifications_chat_url` | legacy link keys, still sent; read `url` |
 | `android.channel_id` | equal to `group` |
 | `apns.badge` / `sound` / `thread_id` | the badge as a number, `default`, and `group` |
+| `webpush` | only for a `web` device: `headers.Urgency` (`high` for important/critical, else `normal`), `headers.TTL` (`PUSH_WEB_TTL`, when set), `notification.icon` / `badge` (`PUSH_WEB_ICON` / `PUSH_WEB_BADGE`, when set), `fcm_options.link` (an absolute https `data.url`, or a path joined to `PUSH_WEB_BASE_URL`; absent otherwise — the service worker routes `data.url`) |
+
+One FCM transport serves Android, iOS and the web (FCM web tokens): the
+message for a `web` device carries the `webpush` block, the others do not.
+
+**Who is sent to, and what the journal says.** Built-in providers send to the
+user's active rows that hold a token and whose last report is not `denied`.
+`NotificationLog.device_count` counts the devices actually reached;
+`NotificationLog.device_outcomes` lists each device: `sent`, `denied`,
+`deactivated` (the provider rejected the token for good) or `failed` (with the
+error class; the row stays active). FCM errors that deactivate:
+`UnregisteredError`, `SenderIdMismatchError`, and an `InvalidArgumentError`
+that names the registration token. A generic `InvalidArgumentError` (it also
+covers a message built wrong), quota, unavailable, internal, timeout and
+third-party-auth errors never deactivate. Transient HTTP failures (500/503,
+connect/read errors) are retried inside `firebase_admin` itself, up to four
+times with backoff; a 429 is not retried.
+
+**Stale rows.** `manage.py prune_push_devices` (dry run; `--commit` deletes;
+`--older-than-days N` overrides) removes rows not registered for
+`DEVICE_STALE_DAYS` (60). This library ships no beat schedule: run it daily
+from the host's scheduler next to `release_deferred_notifications`.
+`stapel_notifications.W013` warns on a `DEVICE_STALE_DAYS` or `PUSH_WEB_TTL`
+that is not a non-negative integer and on a `PUSH_WEB_BASE_URL` that is not
+https.
 
 A host type points `url` at its link with `"link": "<variable>"` in its
 `TYPES` entry. A custom `PUSH_PROVIDER` receives the same `data` map and can
@@ -1030,8 +1091,9 @@ only for a call without an event id). Security-class types (`auth` group or
 
 **Quiet hours.** `QuietHours` holds one window per person (`start`, `end`,
 `timezone`); `start > end` crosses midnight, `start == end` is empty. The zone
-is `TIMEZONE_RESOLVER(user_id)` first, then the saved zone,
-`QUIET_HOURS_DEFAULT_TIMEZONE`, `settings.TIME_ZONE`, UTC; window ends are
+is `TIMEZONE_RESOLVER(user_id)` first, then the saved zone, the zone of the
+person's most recently seen device that reported one (`POST devices/`
+`timezone`), `QUIET_HOURS_DEFAULT_TIMEZONE`, `settings.TIME_ZONE`, UTC; window ends are
 computed in local wall time and normalised through UTC, so DST nights are an
 hour shorter or longer, not wrong. A held delivery is a `DeferredDelivery`
 (unique per person, channel and request key), released by
