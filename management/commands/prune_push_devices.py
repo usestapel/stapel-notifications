@@ -20,6 +20,8 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--older-than-days", type=int, default=None,
                             help="Override DEVICE_STALE_DAYS.")
+        parser.add_argument("--batch-size", type=int, default=1000,
+                            help="Rows per DELETE statement (default 1000).")
         parser.add_argument("--commit", action="store_true",
                             help="Actually delete. Without it the command only counts.")
 
@@ -33,6 +35,8 @@ class Command(BaseCommand):
         if days <= 0:
             self.stdout.write("pruning is off (DEVICE_STALE_DAYS=0): nothing to do")
             return
-        count = prune_stale_devices(days, commit=options["commit"])
+        count = prune_stale_devices(
+            days, commit=options["commit"], batch=max(options["batch_size"], 1),
+        )
         verb = "deleted" if options["commit"] else "would delete"
         self.stdout.write(f"{verb} {count} push device(s) not seen for {days} day(s)")

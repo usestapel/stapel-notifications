@@ -1,6 +1,7 @@
 """Device state reported by the installation, and the per-device push outcome.
 
-Additive and nullable only: four nullable columns on the device row, one on
+Additive only: four nullable columns and two mismatch-tracking columns (one
+with a database default, so a 0.34.x INSERT still works) on the device row, one on
 the journal, ``token`` relaxed to NULL (no rewrite on PostgreSQL: DROP NOT
 NULL is a catalogue change), a partial unique index that only tokenless rows
 can match (no existing row can violate it), and an index on the device row's
@@ -32,6 +33,16 @@ class Migration(migrations.Migration):
             model_name='devicepushtoken',
             name='permission',
             field=models.CharField(blank=True, choices=[('granted', 'Granted'), ('denied', 'Denied'), ('unknown', 'Unknown')], help_text='The OS notification permission the installation last reported. denied: nothing is sent to this row. NULL: never reported (a client older than 0.35.0), delivered to as before.', max_length=16, null=True),
+        ),
+        migrations.AddField(
+            model_name='devicepushtoken',
+            name='sender_mismatch_count',
+            field=models.PositiveIntegerField(db_default=0, default=0, help_text='Consecutive sends in which the provider refused this token with a sender-id mismatch and nothing in the send succeeded. Reset by a delivery. See PUSH_SENDER_MISMATCH_LIMIT.'),
+        ),
+        migrations.AddField(
+            model_name='devicepushtoken',
+            name='sender_mismatch_since',
+            field=models.DateTimeField(blank=True, help_text='When the current run of sender-id mismatches began.', null=True),
         ),
         migrations.AddField(
             model_name='devicepushtoken',

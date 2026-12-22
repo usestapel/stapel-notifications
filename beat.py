@@ -12,6 +12,10 @@ process that runs beat without it::
         ...
     }
 
+The task is registered by ``stapel_notifications.tasks``, which Celery's
+``app.autodiscover_tasks()`` imports, so a host that writes the schedule entry
+by hand (``"task": PRUNE_TASK_NAME``) needs nothing else.
+
 Celery is optional: ``prune_push_devices`` is a plain callable and the
 command works from cron, a systemd timer or a k8s CronJob.
 """

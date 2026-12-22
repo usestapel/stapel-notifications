@@ -74,6 +74,7 @@ select a provider per environment adds that key to `env_overridable=` in
 | `GATEWAYAPI_TOKEN`, `GATEWAYAPI_SENDER` | `""`, `"Stapel"` | GatewayAPI credentials + sender name |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | `""` | Twilio credentials |
 | `GOOGLE_APPLICATION_CREDENTIALS` | `""` | FCM service-account file path |
+| `PUSH_SENDER_MISMATCH_LIMIT`, `PUSH_SENDER_MISMATCH_MIN_HOURS` | `5`, `24` | consecutive mismatch-only sends, spanning at least this many hours and while other pushes get through, after which a device whose token belongs to another Firebase project is deactivated; limit `0`: never |
 | `PUSH_WEB_BASE_URL` | `""` | HTTPS origin a relative `data.url` is joined to for a web push click (`webpush.fcm_options.link`), and the origin an absolute `data.url` must have; empty: no link |
 | `PUSH_WEB_LINK_ORIGINS` | `[]` | Further https origins an absolute `data.url` may open |
 | `PUSH_WEB_ICON`, `PUSH_WEB_BADGE` | `""` | Web push notification icon / monochrome badge URLs; empty: not sent |
@@ -897,11 +898,17 @@ FCM errors that deactivate: `UnregisteredError`, and an `InvalidArgumentError`
 that names the registration token — read from the response's
 `error.details[]` BadRequest `fieldViolations[].field == "message.token"`,
 else from FCM's message text (both per the FCM v1 error documentation, not
-verified against live traffic). `SenderIdMismatchError` deactivates only when
-another device of the same send succeeded; when every device fails that way
-the deployment's credential most likely belongs to another Firebase project,
-so nothing is deactivated and one `PUSH SENDER ID MISMATCH` ERROR is logged
-per send. A generic `InvalidArgumentError` (it also covers a message built
+verified against live traffic). `SenderIdMismatchError` deactivates at once only
+when another device of the same send succeeded. When every device fails that
+way the deployment's credential most likely belongs to another Firebase
+project, so one `PUSH SENDER ID MISMATCH` ERROR is logged per send and each
+device is counted (`sender_mismatch_count`, reset by any delivery). A device
+is deactivated once it has been refused in `PUSH_SENDER_MISMATCH_LIMIT` (5)
+sends in a row, the first at least `PUSH_SENDER_MISMATCH_MIN_HOURS` (24) ago,
+and some push reached a device in that window: a lone token of another
+Firebase project (a single-device user) stops being retried and logged
+forever, while a wrong fleet-wide credential, which delivers nothing, never
+deactivates anyone. A generic `InvalidArgumentError` (it also covers a message built
 wrong), quota, unavailable, internal, timeout and third-party-auth errors
 never deactivate. The classes are looked up by name without a fallback:
 `stapel_notifications.E013` refuses a boot whose firebase-admin lacks one.
