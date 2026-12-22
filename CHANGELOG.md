@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Docs: schema descriptions for the elements client code generators refused as
+undocumented. Descriptions only; no behaviour or wire change.
+
+- `PermissionEnum` carries a real description (what `granted`, `denied` and
+  `unknown` mean) on the component itself, and `NullEnum` one too, written by
+  the post-processing hook `stapel_notifications.openapi`, which the app
+  registers on start.
+- The `items` property of every paginated list (feed, inbox) and the list
+  components themselves are described.
+- The `direction` query parameter of the feed and the inbox says which way
+  each value pages.
+- The path parameters of the two device-unregister operations (`token`,
+  `device_id`) are described.
+- `tests/test_contract.py` fails when a component, property or operation
+  parameter of `schema.json` / `schema.v2.json` has no description or only
+  the generated choice list; the allowlist is empty.
+
 ## 0.35.0 - 2026-12-22
 
 The device-state report: an installation tells the server its notification

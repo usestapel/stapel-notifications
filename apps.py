@@ -48,3 +48,11 @@ class NotificationsConfig(AppConfig):
         from .erasure import GDPR_OWNER, GDPR_SUBJECT_TYPES, erase_subject
 
         register_gdpr_owner(GDPR_OWNER, GDPR_SUBJECT_TYPES, erase_subject)
+
+        # Real descriptions on the enum components of the schema.
+        try:
+            from .openapi import register_hook
+
+            register_hook()
+        except ImportError:  # drf-spectacular is an optional host dependency
+            pass

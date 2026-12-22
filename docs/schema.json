@@ -197,6 +197,7 @@
             "schema": {
               "type": "string"
             },
+            "description": "The device token to remove (URL-encoded).",
             "required": true
           }
         ],
@@ -248,6 +249,7 @@
             "schema": {
               "type": "integer"
             },
+            "description": "The device registration id, as listed by the devices list.",
             "required": true
           }
         ],
@@ -374,7 +376,7 @@
             "name": "direction",
             "required": false,
             "in": "query",
-            "description": "Pagination direction",
+            "description": "Which way to page from `anchor`: `next` returns the items after it (older ones, the list is newest first), `prev` the items before it (newer ones), `center` a page around it. Without an anchor the list starts at its newest item.",
             "schema": {
               "type": "string",
               "enum": [
@@ -533,7 +535,7 @@
             "name": "direction",
             "required": false,
             "in": "query",
-            "description": "Pagination direction",
+            "description": "Which way to page from `anchor`: `next` returns the items after it (older ones, the list is newest first), `prev` the items before it (newer ones), `center` a page around it. Without an anchor the list starts at its newest item.",
             "schema": {
               "type": "string",
               "enum": [
@@ -1468,7 +1470,8 @@
       "NullEnum": {
         "enum": [
           null
-        ]
+        ],
+        "description": "The explicit null of a nullable enumerated field."
       },
       "PaginatedFeedItemResponseList": {
         "type": "object",
@@ -1477,7 +1480,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FeedItemResponse"
-            }
+            },
+            "description": "The rows of this page, in the order of the list."
           },
           "next_anchor": {
             "type": "string",
@@ -1518,7 +1522,8 @@
           "has_prev",
           "count",
           "unread_count"
-        ]
+        ],
+        "description": "One page of the list: its rows plus the anchors, flags and counts that move to the neighbouring pages."
       },
       "PaginatedInboxItemResponseList": {
         "type": "object",
@@ -1527,7 +1532,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/InboxItemResponse"
-            }
+            },
+            "description": "The rows of this page, in the order of the list."
           },
           "next_anchor": {
             "type": "string",
@@ -1568,7 +1574,8 @@
           "has_prev",
           "count",
           "unread_count"
-        ]
+        ],
+        "description": "One page of the list: its rows plus the anchors, flags and counts that move to the neighbouring pages."
       },
       "PatchedPreferencesUpdateRequest": {
         "type": "object",
@@ -1605,7 +1612,7 @@
           "unknown"
         ],
         "type": "string",
-        "description": "* `granted` - granted\n* `denied` - denied\n* `unknown` - unknown"
+        "description": "The installation's notification permission as last reported by the device. `granted`: the OS or browser lets the app show notifications (iOS provisional counts as granted). `denied`: the person or the OS refused. `unknown`: not asked yet, or cannot be determined."
       },
       "PreferenceSwitchRequest": {
         "type": "object",
