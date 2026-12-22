@@ -152,6 +152,58 @@ def test_emission_is_deterministic(tmp_path):
         assert (a / name).read_bytes() == (b / name).read_bytes()
 
 
+#: Elements that may stay without a description, as ``kind:name``. Empty on
+#: purpose: a new entry here is a decision, not a convenience. (Response
+#: objects are not checked: drf-spectacular writes ``""`` for each and
+#: OpenAPI wants the key, not a sentence; client code generators read the
+#: types, properties and parameters.)
+UNDOCUMENTED_ALLOWLIST: frozenset[str] = frozenset()
+
+
+def _undocumented(schema):
+    """Every component, component property, operation parameter and operation
+    without a description, or whose description is only the generated choice
+    list (``* `value` - label``)."""
+
+    def bare(node):
+        text = (node.get("description") or "").strip()
+        return not text or text.startswith("* `")
+
+    found = []
+    for name, component in schema["components"]["schemas"].items():
+        if bare(component):
+            found.append(f"schema:{name}")
+        for prop, prop_schema in (component.get("properties") or {}).items():
+            if "$ref" in prop_schema and len(prop_schema) == 1:
+                continue
+            if bare(prop_schema):
+                found.append(f"property:{name}.{prop}")
+    for path, item in schema["paths"].items():
+        for method, operation in item.items():
+            if not isinstance(operation, dict) or "operationId" not in operation:
+                continue
+            oid = operation["operationId"]
+            if bare(operation):
+                found.append(f"operation:{oid}")
+            for parameter in operation.get("parameters") or []:
+                if bare(parameter):
+                    found.append(f"parameter:{oid}.{parameter['name']}")
+    return found
+
+
+@pytest.mark.parametrize("name", ["schema.json", "schema.v2.json"])
+def test_schema_elements_are_documented(name):
+    """Client code generators refuse an undocumented type, property or
+    parameter; the gap is closed at the source (``help_text``, ``extend_schema``
+    or :mod:`stapel_notifications.openapi`), not in the generated file."""
+    schema = json.loads((DOCS / name).read_text())
+    missing = sorted(set(_undocumented(schema)) - UNDOCUMENTED_ALLOWLIST)
+    assert not missing, (
+        f"docs/{name}: elements without a description: {missing}. Document them "
+        "at the source and run `make contract`."
+    )
+
+
 def test_paths_carry_canonical_prefix():
     """The mount-prefix fix: schema paths + flow endpoints are
     /notifications/api/*, not bare."""

@@ -456,6 +456,14 @@ class DeviceTokenDeleteView(SerializerSeamMixin, APIView):
             "token in the body instead of the URL path."
         ),
         deprecated=True,
+        parameters=[
+            OpenApiParameter(
+                "token",
+                str,
+                OpenApiParameter.PATH,
+                description="The device token to remove (URL-encoded).",
+            ),
+        ],
         responses={
             204: None,
             403: StapelErrorSerializer,
@@ -544,6 +552,14 @@ class DeviceUnregisterView(SerializerSeamMixin, APIView):
     @extend_schema(
         operation_id="unregister_device",
         summary="Unregister a push device by id",
+        parameters=[
+            OpenApiParameter(
+                "device_id",
+                int,
+                OpenApiParameter.PATH,
+                description="The device registration id, as listed by the devices list.",
+            ),
+        ],
         responses={
             204: None,
             403: StapelErrorSerializer,
@@ -627,6 +643,18 @@ class FeedPagination(CreatedAtAnchorPagination):
         response = super().get_paginated_response(data)
         response.data["unread_count"] = self.unread_count
         return response
+
+    def get_schema_operation_parameters(self, auto_schema=None):
+        parameters = super().get_schema_operation_parameters(auto_schema)
+        for parameter in parameters:
+            if parameter["name"] == self.direction_param:
+                parameter["description"] = (
+                    "Which way to page from `anchor`: `next` returns the items "
+                    "after it (older ones, the list is newest first), `prev` the "
+                    "items before it (newer ones), `center` a page around it. "
+                    "Without an anchor the list starts at its newest item."
+                )
+        return parameters
 
     def get_paginated_response_schema(self, schema):
         envelope = super().get_paginated_response_schema(schema)
