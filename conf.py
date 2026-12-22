@@ -268,6 +268,15 @@ DEFAULTS = {
     # re-registers, so a row this old belongs to an app that is gone.
     # 0 keeps them.
     "DEVICE_STALE_DAYS": 60,
+    # A device whose token belongs to another Firebase project is refused
+    # with SenderIdMismatchError on every send. When nothing else in the send
+    # succeeds, the row is deactivated only after this many such sends in a
+    # row, the first at least PUSH_SENDER_MISMATCH_MIN_HOURS earlier, and
+    # only while some push reached a device within that window (a wrong
+    # fleet-wide credential never does). A delivery resets the count.
+    # LIMIT 0: never deactivate on a mismatch-only send.
+    "PUSH_SENDER_MISMATCH_LIMIT": 5,
+    "PUSH_SENDER_MISMATCH_MIN_HOURS": 24,
     # Template variables
     #
     # NO DEFAULT, on purpose (0.22.0). COMPANY_NAME is not decoration: it is

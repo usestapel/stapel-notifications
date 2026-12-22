@@ -488,6 +488,20 @@ class DevicePushToken(models.Model):
         blank=True,
         help_text="App version string the installation last reported.",
     )
+    sender_mismatch_count = models.PositiveIntegerField(
+        default=0,
+        db_default=0,
+        help_text=(
+            "Consecutive sends in which the provider refused this token with "
+            "a sender-id mismatch and nothing in the send succeeded. Reset "
+            "by a delivery. See PUSH_SENDER_MISMATCH_LIMIT."
+        ),
+    )
+    sender_mismatch_since = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the current run of sender-id mismatches began.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(
         auto_now=True,

@@ -140,7 +140,12 @@ def ask_profiles(user_id) -> tuple[str | None, str | None, bool]:
 
 
 def device_language(user_id) -> str | None:
-    """Primary language subtag of the most recently seen device's locale."""
+    """Primary language subtag of the most recently seen device's locale.
+
+    Only a language the host supports (``settings.LANGUAGES``, the set its
+    locale middleware accepts) is answered; a device in another language
+    leaves the choice to the next source.
+    """
     if not user_id:
         return None
     from django.core.exceptions import ValidationError
@@ -159,7 +164,14 @@ def device_language(user_id) -> str | None:
         return None
     if not locale:
         return None
-    return locale.split("-", 1)[0].lower()[:5] or None
+    subtag = locale.split("-", 1)[0].lower()[:5]
+    return subtag if subtag in _supported_languages() else None
+
+
+def _supported_languages() -> set[str]:
+    from django.conf import settings
+
+    return {str(code).split("-", 1)[0].lower() for code, _name in settings.LANGUAGES}
 
 
 def resolve(user_id, language: str | None) -> LanguageChoice:

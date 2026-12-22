@@ -1125,7 +1125,9 @@ def check_push_device_prune_is_scheduled(app_configs, **kwargs):
         "not in it: push device rows of uninstalled apps are never removed.",
         hint=(
             "Add **get_push_devices_beat_schedule() from "
-            "stapel_notifications.beat to CELERY_BEAT_SCHEDULE, or set "
+            "stapel_notifications.beat to CELERY_BEAT_SCHEDULE (the task "
+            "registers itself through stapel_notifications.tasks, which "
+            "app.autodiscover_tasks() imports), or set "
             "DEVICE_STALE_DAYS=0 and run manage.py prune_push_devices from "
             "another scheduler."
         ),

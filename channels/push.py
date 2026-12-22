@@ -298,6 +298,65 @@ def _fcm_message(messaging, token: str, payload: dict):
     )
 
 
+def _mismatch_settings() -> tuple[int, int]:
+    from stapel_notifications.conf import notifications_settings
+
+    def number(name):
+        try:
+            return max(int(getattr(notifications_settings, name)), 0)
+        except (TypeError, ValueError):
+            return 0
+
+    return number("PUSH_SENDER_MISMATCH_LIMIT"), number("PUSH_SENDER_MISMATCH_MIN_HOURS")
+
+
+def _record_mismatches(pks) -> set:
+    """Count one mismatch-only send against each device; the pks to deactivate.
+
+    A device is let go only when it has been refused in ``LIMIT`` consecutive
+    sends, the first of them at least ``MIN_HOURS`` ago, and the fleet is
+    otherwise delivering (a push reached a device in that window). A wrong
+    credential refuses every device of every user alike, so it never meets the
+    last condition; a lone token of another Firebase project does.
+    """
+    import datetime as dt
+
+    from django.db.models import F
+    from django.utils import timezone
+
+    from stapel_notifications.models import NotificationLog
+
+    limit, min_hours = _mismatch_settings()
+    now = timezone.now()
+    DevicePushToken.objects.filter(pk__in=pks, sender_mismatch_since__isnull=True).update(
+        sender_mismatch_since=now,
+    )
+    DevicePushToken.objects.filter(pk__in=pks).update(
+        sender_mismatch_count=F("sender_mismatch_count") + 1,
+    )
+    if not limit:
+        return set()
+    window = dt.timedelta(hours=min_hours)
+    due = list(DevicePushToken.objects.filter(
+        pk__in=pks, sender_mismatch_count__gte=limit,
+        sender_mismatch_since__lte=now - window,
+    ).values_list("pk", flat=True))
+    if due and not NotificationLog.objects.filter(
+        channel="push", device_count__gt=0, created_at__gte=now - window,
+    ).exists():
+        return set()
+    return set(due)
+
+
+def _clear_mismatches(report) -> None:
+    """A delivery ends a device's run of mismatches."""
+    sent = [o["device"] for o in report.outcomes if o.get("outcome") == SENT]
+    if sent:
+        DevicePushToken.objects.filter(pk__in=sent, sender_mismatch_count__gt=0).update(
+            sender_mismatch_count=0, sender_mismatch_since=None,
+        )
+
+
 class _FCMPushProvider:
     """FCM HTTP v1 through ``firebase_admin``.
 
@@ -307,11 +366,14 @@ class _FCMPushProvider:
     ``failed`` for that device and the row stays active.
 
     ``UnregisteredError`` and an invalid-token ``InvalidArgumentError``
-    deactivate the row. ``SenderIdMismatchError`` deactivates only when
-    another device of the same send succeeded: when every device fails that
-    way the likelier cause is this deployment's credential belonging to
+    deactivate the row. ``SenderIdMismatchError`` deactivates at once only
+    when another device of the same send succeeded. When every device fails
+    that way the likelier cause is this deployment's credential belonging to
     another Firebase project, and deactivating would silence every user the
-    moment the wrong key is deployed.
+    moment the wrong key is deployed; such a device is counted instead and
+    let go after ``PUSH_SENDER_MISMATCH_LIMIT`` sends over
+    ``PUSH_SENDER_MISMATCH_MIN_HOURS``, and only while pushes to other
+    devices get through (``_record_mismatches``).
     """
 
     def deliver(self, user_id: str, title: str, body: str, data: dict | None) -> PushReport:
@@ -357,11 +419,18 @@ class _FCMPushProvider:
                 "PUSH SENDER ID MISMATCH: every device of user %s (%d) was "
                 "refused with SenderIdMismatchError — the service account in "
                 "GOOGLE_APPLICATION_CREDENTIALS likely belongs to another "
-                "Firebase project than the apps. No device was deactivated.",
+                "Firebase project than the apps. Devices are deactivated only "
+                "after PUSH_SENDER_MISMATCH_LIMIT such sends over "
+                "PUSH_SENDER_MISMATCH_MIN_HOURS while other pushes get through.",
                 user_id, len(mismatched),
             )
+            doomed = _record_mismatches([pk for pk, _p, _e in mismatched])
             for pk, platform, e in mismatched:
-                report.add(pk, platform, FAILED, type(e).__name__)
+                if pk in doomed:
+                    self._deactivate(report, user_id, pk, platform, e)
+                else:
+                    report.add(pk, platform, FAILED, type(e).__name__)
+        _clear_mismatches(report)
         return report
 
     @staticmethod

@@ -5,8 +5,38 @@
 The device-state report: an installation tells the server its notification
 permission, time zone, locale and app version every time it comes up, and
 the server stops sending to devices that cannot show anything. One FCM
-transport now also carries web pushes properly. Migration `0017` (additive,
-nullable, plus an index on the device row's `updated_at`).
+transport now also carries web pushes properly. Migration `0017` (additive:
+nullable columns, two mismatch counters, an index on the device row's
+`updated_at`).
+
+### Review follow-ups
+
+- **Language from a device** is taken only when its primary subtag is one of
+  the host's `settings.LANGUAGES`; otherwise the next source decides (a
+  device locale `zz-ZZ` no longer lands in the journal as `language="zz"`).
+- **`stapel_notifications.tasks`** registers the Celery task
+  `stapel_notifications.prune_push_devices` under `autodiscover_tasks()`;
+  a host that writes the beat entry by hand no longer gets "unregistered
+  task" while `W014` passes. Without Celery the module imports as a no-op.
+- **A lone token of another Firebase project is bounded.** A device refused
+  with a sender-id mismatch in a send where nothing succeeded is counted
+  (`DevicePushToken.sender_mismatch_count`, `sender_mismatch_since`; reset by
+  a delivery) and deactivated after `PUSH_SENDER_MISMATCH_LIMIT` (5) such
+  sends spanning `PUSH_SENDER_MISMATCH_MIN_HOURS` (24), provided some push
+  reached a device within that window. A wrong fleet-wide credential delivers
+  nothing, so it still deactivates no one. `0` for the limit keeps the old
+  never-deactivate behaviour. Both columns are part of migration `0017`.
+- `prune_push_devices --batch-size N` (default 1000).
+- Tests for the branches the review found unpinned: the most recent device
+  wins, a session-less registration takes no row bound to a session, a web
+  link compares the port (`:443` equals none), `deliverable()` drops an
+  empty token, the prune total spans batches.
+
+**Operator note.** Migration `0017` builds two indexes (on `updated_at` and
+the partial unique `(user_id, device_id)` for tokenless rows) with a plain
+`CREATE INDEX`, not `CONCURRENTLY`: the device table takes a brief write lock
+while they build, which is short at typical table sizes. On a very large
+device table, create the indexes `CONCURRENTLY` by hand first.
 
 ### Added — the device report on `POST devices/`
 
