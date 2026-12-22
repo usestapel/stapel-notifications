@@ -48,6 +48,7 @@ from stapel_core.django.api.permissions import (
     IsStaffUser,
 )
 
+from .openapi import PAGE_DIRECTION_REF
 from .presenters import get_inbox_presenter, get_preferences_presenter
 from .dto import (
     DeviceListItemResponse,
@@ -591,7 +592,16 @@ class NotificationKeysView(SerializerSeamMixin, APIView):
         operation_id="get_notification_keys",
         summary="Get notification translation keys",
         description="Returns all notification translation keys with English defaults. Used by translate service to sync.",
-        responses={200: dict},
+        responses={
+            200: {
+                "type": "object",
+                "additionalProperties": {},
+                "description": (
+                    "Translation key -> English default text, for every key "
+                    "this library registers."
+                ),
+            }
+        },
     )
     def get(self, request):  # noqa: R007
         return StapelResponse(NOTIFICATION_KEYS)
@@ -647,13 +657,17 @@ class FeedPagination(CreatedAtAnchorPagination):
     def get_schema_operation_parameters(self, auto_schema=None):
         parameters = super().get_schema_operation_parameters(auto_schema)
         for parameter in parameters:
-            if parameter["name"] == self.direction_param:
-                parameter["description"] = (
-                    "Which way to page from `anchor`: `next` returns the items "
-                    "after it (older ones, the list is newest first), `prev` the "
-                    "items before it (newer ones), `center` a page around it. "
-                    "Without an anchor the list starts at its newest item."
-                )
+            if parameter["name"] != self.direction_param:
+                continue
+            parameter["description"] = (
+                "Which way to page from `anchor`: `next` returns the items "
+                "after it (older ones, the list is newest first), `prev` the "
+                "items before it (newer ones), `center` a page around it. "
+                "Without an anchor the list starts at its newest item."
+            )
+            # One named, documented enum rather than an inline one; the
+            # component itself is added by stapel_notifications.openapi.
+            parameter["schema"] = {"$ref": PAGE_DIRECTION_REF}
         return parameters
 
     def get_paginated_response_schema(self, schema):

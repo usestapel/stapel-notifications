@@ -122,3 +122,39 @@ def test_pagination_envelope_keeps_the_sentinel_and_adds_unread_count():
         assert envelope["properties"]["items"] is sentinel
         assert envelope["properties"]["unread_count"]["description"]
         assert "unread_count" in envelope["required"]
+
+
+def _direction_ops(ref=openapi.PAGE_DIRECTION_REF):
+    return {"/x/": {"get": {"parameters": [{"name": "direction", "schema": {"$ref": ref}}]}}}
+
+
+def test_page_direction_component_is_added_when_a_parameter_points_at_it():
+    result = {"paths": _direction_ops(), "components": {"schemas": {"ZEnum": {}, "AThing": {}}}}
+    out = postprocess_enum_descriptions(result, None, None, True)["components"]["schemas"]
+    component = out[openapi.PAGE_DIRECTION_NAME]
+    assert component["enum"] == ["next", "prev", "center"] and component["default"] == "next"
+    assert component["description"]
+    assert list(out) == sorted(out)
+
+
+def test_page_direction_component_is_not_invented_or_replaced():
+    unreferenced = {"paths": _direction_ops("#/components/schemas/Other"), "components": {"schemas": {}}}
+    assert openapi.PAGE_DIRECTION_NAME not in postprocess_enum_descriptions(
+        unreferenced, None, None, True)["components"]["schemas"]
+    own = {"enum": ["next"], "description": "Host's own."}
+    kept = {"paths": _direction_ops(), "components": {"schemas": {openapi.PAGE_DIRECTION_NAME: own}}}
+    assert postprocess_enum_descriptions(kept, None, None, True)["components"]["schemas"][
+        openapi.PAGE_DIRECTION_NAME] is own
+
+
+def test_page_direction_tolerates_odd_operations():
+    result = {"paths": {"/x/": {"parameters": [], "get": {"parameters": ["x", {"schema": None}]}, "post": None},
+                        "/y/": None}, "components": {"schemas": {}}}
+    assert openapi.PAGE_DIRECTION_NAME not in postprocess_enum_descriptions(
+        result, None, None, True)["components"]["schemas"]
+
+
+def test_both_paginators_point_direction_at_the_component():
+    for cls in (FeedPagination, InboxPagination):
+        params = {p["name"]: p for p in cls().get_schema_operation_parameters()}
+        assert params["direction"]["schema"] == {"$ref": openapi.PAGE_DIRECTION_REF}
