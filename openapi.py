@@ -19,6 +19,21 @@ ENUM_DESCRIPTIONS: dict[str, str] = {
     "NullEnum": "The explicit null of a nullable enumerated field.",
 }
 
+#: ``direction`` of an anchor-paginated list. An inline enum under a parameter
+#: is a type a client generator has to name, so it is one component, described.
+#: The values and the default are core's paginator's, unchanged.
+PAGE_DIRECTION_NAME = "PageDirectionEnum"
+PAGE_DIRECTION_REF = f"#/components/schemas/{PAGE_DIRECTION_NAME}"
+PAGE_DIRECTION_SCHEMA = {
+    "type": "string",
+    "enum": ["next", "prev", "center"],
+    "default": "next",
+    "description": (
+        "Paging direction from an anchor: `next` the items after it, `prev` "
+        "the items before it, `center` a page around it."
+    ),
+}
+
 #: What ``items`` of a page envelope says. The envelope is built by core's
 #: paginator around a placeholder that drf-spectacular uses to wrap examples
 #: into the page, so the description is added to the finished component.
@@ -45,7 +60,31 @@ def postprocess_enum_descriptions(result, generator, request, public):
             items = (component.get("properties") or {}).get("items")
             if isinstance(items, dict) and not items.get("description"):
                 items["description"] = PAGE_ITEMS_DESCRIPTION
+    _add_page_direction(result, schemas)
     return result
+
+
+def _operations(result):
+    for item in (result.get("paths") or {}).values():
+        for operation in (item or {}).values():
+            if isinstance(operation, dict):
+                yield operation
+
+
+def _add_page_direction(result, schemas):
+    """Add the component the ``direction`` parameters point at, when any do."""
+    referenced = any(
+        isinstance(parameter, dict)
+        and (parameter.get("schema") or {}).get("$ref") == PAGE_DIRECTION_REF
+        for operation in _operations(result)
+        for parameter in operation.get("parameters") or []
+    )
+    if referenced and PAGE_DIRECTION_NAME not in schemas:
+        schemas[PAGE_DIRECTION_NAME] = dict(PAGE_DIRECTION_SCHEMA)
+        # drf-spectacular emits components sorted by name; keep that.
+        ordered = dict(sorted(schemas.items()))
+        schemas.clear()
+        schemas.update(ordered)
 
 
 def register_hook() -> None:

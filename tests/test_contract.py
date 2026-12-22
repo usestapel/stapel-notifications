@@ -160,35 +160,68 @@ def test_emission_is_deterministic(tmp_path):
 UNDOCUMENTED_ALLOWLIST: frozenset[str] = frozenset()
 
 
+def _bare(node):
+    text = (node.get("description") or "").strip()
+    return not text or text.startswith("* `")
+
+
+def _undocumented_inline(node, path):
+    """Inline enums and objects under *node*, however deep, without a
+    description: a generator turns each into a named type, which needs a doc."""
+    if not isinstance(node, dict) or ("$ref" in node and len(node) == 1):
+        return []
+    found = []
+    if ("enum" in node or "properties" in node or node.get("type") == "object"
+            or "additionalProperties" in node) and _bare(node):
+        found.append(path)
+    for name, prop in (node.get("properties") or {}).items():
+        found += _undocumented_inline(prop, f"{path}/properties/{name}")
+    found += _undocumented_inline(node.get("items"), f"{path}/items")
+    for keyword in ("oneOf", "anyOf", "allOf"):
+        for i, member in enumerate(node.get(keyword) or []):
+            found += _undocumented_inline(member, f"{path}/{keyword}/{i}")
+    found += _undocumented_inline(node.get("additionalProperties"), f"{path}/additionalProperties")
+    return found
+
+
 def _undocumented(schema):
-    """Every component, component property, operation parameter and operation
-    without a description, or whose description is only the generated choice
-    list (``* `value` - label``)."""
-
-    def bare(node):
-        text = (node.get("description") or "").strip()
-        return not text or text.startswith("* `")
-
+    """Every component, component property, operation and parameter without a
+    description (or with only the generated choice list), and every inline
+    enum or object schema anywhere below them: parameter schemas, request and
+    response bodies, array items, ``oneOf``/``anyOf``/``allOf`` members and
+    ``additionalProperties``."""
     found = []
     for name, component in schema["components"]["schemas"].items():
-        if bare(component):
-            found.append(f"schema:{name}")
+        if _bare(component):
+            found.append(f"#/components/schemas/{name}")
         for prop, prop_schema in (component.get("properties") or {}).items():
             if "$ref" in prop_schema and len(prop_schema) == 1:
                 continue
-            if bare(prop_schema):
-                found.append(f"property:{name}.{prop}")
+            if _bare(prop_schema):
+                found.append(f"#/components/schemas/{name}/properties/{prop}")
+        found += _undocumented_inline(component, f"#/components/schemas/{name}")
     for path, item in schema["paths"].items():
         for method, operation in item.items():
             if not isinstance(operation, dict) or "operationId" not in operation:
                 continue
-            oid = operation["operationId"]
-            if bare(operation):
-                found.append(f"operation:{oid}")
+            base = f"#/paths/{path}/{method}"
+            if _bare(operation):
+                found.append(base)
             for parameter in operation.get("parameters") or []:
-                if bare(parameter):
-                    found.append(f"parameter:{oid}.{parameter['name']}")
-    return found
+                where = f"{base}/parameters/{parameter['name']}"
+                if _bare(parameter):
+                    found.append(where)
+                found += _undocumented_inline(parameter.get("schema"), f"{where}/schema")
+            for kind, content in (
+                ("requestBody", (operation.get("requestBody") or {}).get("content")),
+                *(
+                    (f"responses/{code}", response.get("content"))
+                    for code, response in (operation.get("responses") or {}).items()
+                ),
+            ):
+                for media, body in (content or {}).items():
+                    found += _undocumented_inline(body.get("schema"), f"{base}/{kind}/{media}")
+    return sorted(set(found))
 
 
 @pytest.mark.parametrize("name", ["schema.json", "schema.v2.json"])

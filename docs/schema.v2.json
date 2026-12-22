@@ -431,13 +431,7 @@
             "in": "query",
             "description": "Which way to page from `anchor`: `next` returns the items after it (older ones, the list is newest first), `prev` the items before it (newer ones), `center` a page around it. Without an anchor the list starts at its newest item.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "next",
-                "prev",
-                "center"
-              ],
-              "default": "next"
+              "$ref": "#/components/schemas/PageDirectionEnum"
             }
           },
           {
@@ -609,13 +603,7 @@
             "in": "query",
             "description": "Which way to page from `anchor`: `next` returns the items after it (older ones, the list is newest first), `prev` the items before it (newer ones), `center` a page around it. Without an anchor the list starts at its newest item.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "next",
-                "prev",
-                "center"
-              ],
-              "default": "next"
+              "$ref": "#/components/schemas/PageDirectionEnum"
             }
           },
           {
@@ -851,7 +839,8 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "additionalProperties": {}
+                  "additionalProperties": {},
+                  "description": "Translation key -> English default text, for every key this library registers."
                 }
               }
             },
@@ -1588,6 +1577,16 @@
           null
         ],
         "description": "The explicit null of a nullable enumerated field."
+      },
+      "PageDirectionEnum": {
+        "type": "string",
+        "enum": [
+          "next",
+          "prev",
+          "center"
+        ],
+        "default": "next",
+        "description": "Paging direction from an anchor: `next` the items after it, `prev` the items before it, `center` a page around it."
       },
       "PaginatedFeedItemResponseList": {
         "type": "object",

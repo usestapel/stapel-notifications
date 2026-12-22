@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Docs: schema descriptions for the inline enums and objects client code
+generators have to name. Descriptions only; the query values and response
+bodies are unchanged.
+
+- The `direction` query parameter of the feed and the inbox is one named,
+  documented enum component, `PageDirectionEnum` (`next`, `prev`, `center`,
+  default `next`), instead of an inline enum under each parameter. The
+  component is added by the post-processing hook of `stapel_notifications.openapi`.
+- The `get_notification_keys` response object carries a description.
+- `test_schema_elements_are_documented` now descends into parameter schemas,
+  request and response bodies, array `items`, `oneOf`/`anyOf`/`allOf` members and
+  `additionalProperties`: any inline enum or object without a description
+  fails it. The allowlist is still empty.
+
 ## 0.35.1 - 2026-12-22
 
 Docs: schema descriptions for the elements client code generators refused as
