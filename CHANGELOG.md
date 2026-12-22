@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.35.0 - 2026-12-22
 
 The device-state report: an installation tells the server its notification
 permission, time zone, locale and app version every time it comes up, and
