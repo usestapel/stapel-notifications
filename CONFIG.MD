@@ -70,6 +70,17 @@ the only thing that ever touches it.
 | TWILIO_PHONE_NUMBER | str | env | the `from` number Twilio sends with. | no | (empty) |
 | GOOGLE_APPLICATION_CREDENTIALS | str | env | filesystem path to the FCM service-account JSON — the path is config, the file it names is the secret. Unset disables push with a logged warning. | no | (empty) |
 
+### Push devices and web push (0.35.0)
+
+| Key | Type | Source | Purpose | Required | Default |
+|-----|------|--------|---------|----------|---------|
+| DEVICE_STALE_DAYS | int | env | `manage.py prune_push_devices --commit` deletes device rows not registered for this many days (every app start re-registers). 0 keeps them; not a non-negative int → `checks.W013`. Schedule it with `stapel_notifications.beat.get_push_devices_beat_schedule()` (`checks.W014` in a beat process without it) or from cron. | no | 60 |
+| PUSH_WEB_BASE_URL | str | env | https origin of the web app: a relative `data.url` is joined to it for the click target of a web push (`webpush.fcm_options.link`), and an absolute `data.url` becomes the link only with this origin (or one in `PUSH_WEB_LINK_ORIGINS`). Empty: no link is sent and the service worker routes `data.url` (the choice when several web apps share one Firebase project). Not https → `checks.W013`. | no | "" |
+| PUSH_WEB_LINK_ORIGINS | list[str] | settings | further https origins an absolute `data.url` may open from a web push. Non-https entries never match (`checks.W013`). | no | [] |
+| PUSH_WEB_ICON | str | env | web push notification icon URL (`webpush.notification.icon`); empty: not sent. | no | "" |
+| PUSH_WEB_BADGE | str | env | web push monochrome badge URL (`webpush.notification.badge`); empty: not sent. | no | "" |
+| PUSH_WEB_TTL | int | env | seconds the push service keeps an undelivered web push (`TTL` header); 0: not sent, the provider default applies. Not a non-negative int → `checks.W013`. | no | 0 |
+
 ### Notification registry and policy
 
 | Key | Type | Source | Purpose | Required | Default |
@@ -119,7 +130,7 @@ All off until set: a host that sets none of these behaves as 0.31 did.
 |-----|------|--------|---------|----------|---------|
 | CATEGORIES | dict | settings | user-facing categories: `{key: {title_key, description_key?, default_channels?, mandatory?, critical_overrides_mute?}}`. A type joins one with `"category"` in `TYPES`; `checks.E009`–`E011` refuse an undeclared category, an unknown key or a bad priority. | no | {} |
 | QUIET_HOURS_CHANNELS | list[str] | settings | channels quiet hours hold; e-mail and telegram are never held unless listed. | no | [push, sms] |
-| QUIET_HOURS_DEFAULT_TIMEZONE | str | env | zone for a window saved without one (then `settings.TIME_ZONE`, then UTC). | no | "" |
+| QUIET_HOURS_DEFAULT_TIMEZONE | str | env | zone for a window saved without one when no device of the person reported a zone (then `settings.TIME_ZONE`, then UTC). | no | "" |
 | QUIET_HOURS_RELEASE | str | env | `digest` — several held pushes to one person go out as one `notifications.digest`; `each` — every held push replays. | no | digest |
 | QUIET_HOURS_RELEASE_SPREAD | int | env | seconds over which releases are spread, deterministically per person, so a window's end is not one burst. | no | 900 |
 | CRITICAL_BYPASSES_QUIET_HOURS | bool | env | a `critical` delivery ignores quiet hours. | no | true |

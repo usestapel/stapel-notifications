@@ -1,5 +1,128 @@
 # Changelog
 
+## Unreleased
+
+The device-state report: an installation tells the server its notification
+permission, time zone, locale and app version every time it comes up, and
+the server stops sending to devices that cannot show anything. One FCM
+transport now also carries web pushes properly. Migration `0017` (additive,
+nullable, plus an index on the device row's `updated_at`).
+
+### Added — the device report on `POST devices/`
+
+- Optional request fields `permission` (`granted` | `denied` | `unknown`;
+  iOS provisional is `granted`), `timezone` (IANA), `locale` (BCP 47, `_`
+  stored as `-`), `app_version` (≤ 64 chars). A field left out keeps the value
+  stored before. Refused: an unknown `permission` (DRF `invalid_choice` on the
+  field), an unknown zone (`error.400.invalid_timezone`), a malformed tag (new
+  key `error.400.invalid_locale`, en/ru/es), an over-long value (`max_length`;
+  `token` is now bounded at 500 too, a 400 instead of a database error).
+- `token` may be left out with `permission: "denied"` and a `device_id`. Such
+  a report marks the caller's own token row of the installation denied when
+  it may take it, else writes one tokenless row per account and installation
+  (partial unique index), kept `is_active=False`. The response's `token` is
+  always what the request sent (`""` here), never a stored token. Any other
+  request without a token gets the same `{"token": ["This field is
+  required."]}` as before.
+- `GET devices/` items gain `permission`, `timezone`, `locale`, `app_version`
+  (null until reported). `token_fingerprint` is `""` on a tokenless row.
+- Two registrations of one installation racing each other end in one row
+  (the loser of the unique constraint runs again; PostgreSQL test). A token
+  report racing a tokenless one can leave two rows; the next report of either
+  kind drops the extra one. Re-sending the same report only moves `last_seen`.
+
+### Added — delivery
+
+- Built-in push providers send to `DevicePushToken.objects.deliverable()`
+  (`models.DELIVERABLE`: active, token, not `denied`) and record every other
+  device. `NotificationLog.device_count` counts devices actually reached; new
+  `NotificationLog.device_outcomes` lists each device as `sent`, `denied`,
+  `no_token`, `deactivated` or `failed` (with the error class), at most 50
+  entries then `{"truncated": n}`.
+- When every device reported `denied`: the feed row gets
+  `reason="devices_denied"`, it is not a reachability gap (no `NOTIFICATION
+  UNDELIVERABLE`), and quiet hours do not hold it.
+- Push providers may implement `deliver(user_id, title, body, data) ->
+  channels.push.PushReport`; `send(...) -> int` keeps working (the row then
+  has `device_outcomes = NULL`). `channels.push.deliver_push`.
+- `webpush` block for a `platform="web"` device (`docs/push.json`):
+  `headers.Urgency` (`high` for important/critical, else `normal`),
+  `headers.TTL` from `PUSH_WEB_TTL`, `notification.icon`/`badge` from
+  `PUSH_WEB_ICON`/`PUSH_WEB_BADGE`, `fcm_options.link` from a path `data.url`
+  joined to `PUSH_WEB_BASE_URL`, or an absolute https `data.url` whose origin
+  is that base's or listed in `PUSH_WEB_LINK_ORIGINS` (else no link; the
+  service worker routes `data.url`). Android/iOS messages are unchanged.
+  `push_payload.compose(..., platform=...)`, `push_payload.web_link`.
+- Quiet hours: the zone order is resolver → saved zone → **the zone of the
+  person's most recently seen device** → `QUIET_HOURS_DEFAULT_TIMEZONE` →
+  `TIME_ZONE` (`quiet_hours.device_zone`).
+- Language: after profiles' choice, the caller's language and profiles'
+  observation, the most recently seen device's `locale` (primary subtag,
+  `language_source="recipient_device"`) comes before the sender's language.
+- `manage.py prune_push_devices` (dry run; `--commit`; `--older-than-days`;
+  1000 rows per delete) and `DEVICE_STALE_DAYS` (default 60, 0 keeps rows).
+  `stapel_notifications.beat.get_push_devices_beat_schedule()` (daily) and a
+  Celery task `stapel_notifications.prune_push_devices` when Celery is
+  installed.
+- Checks: `W013` (`DEVICE_STALE_DAYS` / `PUSH_WEB_TTL` not a non-negative int,
+  `PUSH_WEB_BASE_URL` / `PUSH_WEB_LINK_ORIGINS` not https), `W014` (a beat
+  schedule without the prune), `E013` (the installed firebase-admin lacks an
+  error class the token hygiene relies on).
+- GDPR export lists the four report fields and `updated_at` per device.
+- `user.merged`: where both accounts hold the same installation, its most
+  recently registered row is kept.
+
+### Behaviour changes for an existing host
+
+- **Rows of another session are no longer taken over by installation id.** A
+  registration rotates into, re-binds or marks denied only the caller's rows
+  of that installation that are unbound or bound to the caller's session.
+  Before, any session of the account could rotate a fake token into another
+  session's row by naming its `device_id` (which `GET devices/` lists). A
+  client that re-registers with a new token under a new session while its old
+  session is still alive now gets a second row until that session ends or the
+  old token is rejected; clients that never name a session are unaffected.
+- **A paused row stays paused.** Registering a token whose row the
+  account-closure grace period paused no longer re-activates it;
+  `user.deletion_cancelled` does.
+- **FCM token hygiene.** An `InvalidArgumentError` naming the registration
+  token now deactivates the row, as `UnregisteredError` did.
+  `SenderIdMismatchError` deactivates only beside a success in the same send.
+  A generic `InvalidArgumentError`, quota, unavailable, internal, timeout and
+  third-party-auth errors never deactivate.
+- **Web devices** now get the `webpush` block (`Urgency: normal` at least).
+- **Language** may now come from a device's `locale` where it used to be the
+  sender's.
+- A host that sends nothing new sees no other change: no row reports
+  `denied`, no row has a zone or locale, the register response is
+  byte-identical.
+
+### Consumer edits
+
+- Clients (KMP `stapel-push`, `@stapel/pwa`): send the four fields on every
+  sign-in, start, foreground return, permission change and token rotation,
+  retry until 2xx, send `permission: "denied"` without a token when there is
+  none, and send the session (`sid` in the access token, or `session_id`) so
+  the report can mark the device's own row. Regenerate from
+  `docs/schema.json` / `docs/push.json`.
+- Hosts: add `**get_push_devices_beat_schedule()` to `CELERY_BEAT_SCHEDULE`
+  (or run `prune_push_devices --commit` daily); set `PUSH_WEB_BASE_URL` (and
+  `PUSH_WEB_LINK_ORIGINS`) for web push click links, `PUSH_WEB_ICON` /
+  `PUSH_WEB_BADGE` for the icons.
+- A host's own `PUSH_PROVIDER` reads tokens itself: send to
+  `DevicePushToken.objects.filter(user_id=...).deliverable()` (or
+  `models.DELIVERABLE`) to honour the report, and implement `deliver()` to
+  fill `device_outcomes`.
+- Rolling deploy: tokenless rows are inactive, so a 0.34.x process never
+  sends to them. Two 0.34.x paths still read every row of an account and
+  fail on one without a token: `GET devices/` (500, it hashes the token) and
+  the admin list (`__str__`). Such rows appear only once a new client sends a
+  tokenless report; roll the server before shipping those clients.
+
+### Unchanged
+
+- llms.txt budget 7800 → 8000 (the invalid-locale error, measured 7805).
+
 ## 0.34.3 - 2026-12-17
 
 ### Fixed — a request that reached nobody no longer holds its `dedup_key`

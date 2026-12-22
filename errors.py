@@ -33,6 +33,9 @@ ERR_400_CATEGORY_MANDATORY = 'error.400.notification_category_mandatory'
 ERR_400_UNKNOWN_CATEGORY_CHANNEL = 'error.400.unknown_category_channel'
 ERR_400_INVALID_QUIET_HOURS = 'error.400.invalid_quiet_hours'
 ERR_400_INVALID_TIMEZONE = 'error.400.invalid_timezone'
+# The device's language tag is a fallback for the recipient's language, so a
+# value that is not one is refused rather than stored and guessed at later.
+ERR_400_INVALID_LOCALE = 'error.400.invalid_locale'
 
 SERVICE_ERRORS = {
     ERR_400_INVALID_PLATFORM: 'Platform must be one of: ios, android, web.',
@@ -46,6 +49,7 @@ SERVICE_ERRORS = {
     ERR_400_UNKNOWN_CATEGORY_CHANNEL: 'The category {category} is not delivered on the channel {channel}.',
     ERR_400_INVALID_QUIET_HOURS: 'Quiet hours need a start and an end time in HH:MM format.',
     ERR_400_INVALID_TIMEZONE: 'Unknown time zone: {timezone}.',
+    ERR_400_INVALID_LOCALE: 'Not a BCP 47 language tag: {locale}.',
 }
 
 # Machine-readable recovery hints (remediation) — the canonical "what to do"
@@ -75,6 +79,7 @@ SERVICE_REMEDIATION = {
     ERR_400_UNKNOWN_CATEGORY_CHANNEL: 'fix_input',
     ERR_400_INVALID_QUIET_HOURS: 'fix_input',
     ERR_400_INVALID_TIMEZONE: 'fix_input',
+    ERR_400_INVALID_LOCALE: 'fix_input',
 }
 
 register_service_errors(SERVICE_ERRORS, remediation=SERVICE_REMEDIATION)

@@ -158,3 +158,37 @@ def test_unread_counter_under_concurrent_reads_and_a_new_item():
         # rows, not the final figure (asserted above).
         for res, _ in results[:3]:
             assert 0 <= res[1] <= 7
+
+
+def _registrar(user, body):
+    from rest_framework.test import APIClient
+
+    def register():
+        client = APIClient()
+        client.force_authenticate(user=user)
+        return client.post("/devices/", body, format="json").status_code
+
+    return register
+
+
+@pytest.mark.parametrize("body", [
+    {"token": "tok-race", "platform": "ios", "device_id": "3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90",
+     "permission": "granted", "timezone": "Europe/Berlin"},
+    {"platform": "web", "device_id": "3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90",
+     "permission": "denied"},
+])
+def test_concurrent_registrations_of_one_installation_keep_one_row(body):
+    from django.contrib.auth import get_user_model
+
+    user = get_user_model().objects.create_user(
+        username=f"racer-{uuid.uuid4().hex[:8]}", email="racer@example.com", password="x",
+    )
+    for _ in range(ROUNDS):
+        DevicePushToken.objects.filter(user_id=user.id).delete()  # every round races the insert
+        results = _race(*[_registrar(user, body)] * 4)
+
+        assert [exc for _, exc in results] == [None] * 4
+        assert [res for res, _ in results] == [201] * 4
+        rows = DevicePushToken.objects.filter(user_id=user.id)
+        assert rows.count() == 1
+        assert rows.get().permission == body["permission"]

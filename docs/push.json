@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "stapel-notifications/push.json",
   "title": "PushMessage",
-  "description": "One push notification as stapel-notifications sends it to one device. `title`/`body` are the visible notification; `data` is the app's payload (all values strings); `android` and `apns` are the per-platform delivery hints the sender sets. A tap opens `data.url` when present (a deep link the app's link router validates), else the app's feed.",
+  "description": "One push notification as stapel-notifications sends it to one device. `title`/`body` are the visible notification; `data` is the app's payload (all values strings); `android` and `apns` are the per-platform delivery hints the sender sets, and `webpush` is added for a device registered with platform `web`. A tap opens `data.url` when present (a deep link the app's link router validates), else the app's feed.",
   "type": "object",
   "required": [
     "title",
@@ -86,6 +86,67 @@
             "time-sensitive"
           ],
           "description": "iOS interruption level (`aps.interruption-level`): `time-sensitive` for data.priority critical; absent otherwise."
+        }
+      }
+    },
+    "webpush": {
+      "type": "object",
+      "description": "Web push hints (FCM `webpush`), present only for a device registered with platform `web`.",
+      "required": [
+        "headers"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "headers": {
+          "type": "object",
+          "required": [
+            "Urgency"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "Urgency": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "high"
+              ],
+              "description": "Web Push urgency: `high` for data.priority important or critical, `normal` otherwise."
+            },
+            "TTL": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Seconds the push service keeps an undelivered message (PUSH_WEB_TTL); absent: the provider default."
+            }
+          }
+        },
+        "notification": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Present when an icon or a badge is configured.",
+          "properties": {
+            "icon": {
+              "type": "string",
+              "description": "Notification icon URL (PUSH_WEB_ICON)."
+            },
+            "badge": {
+              "type": "string",
+              "description": "Monochrome status-bar badge URL (PUSH_WEB_BADGE)."
+            }
+          }
+        },
+        "fcm_options": {
+          "type": "object",
+          "required": [
+            "link"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "link": {
+              "type": "string",
+              "pattern": "^https://",
+              "description": "HTTPS page a click opens: a path data.url joined to PUSH_WEB_BASE_URL, or an absolute https data.url whose origin is that base URL's or one listed in PUSH_WEB_LINK_ORIGINS. Absent otherwise; the app's service worker then routes data.url itself."
+            }
+          }
         }
       }
     }

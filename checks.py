@@ -1040,3 +1040,94 @@ def check_code_delivery_timeout_value(app_configs, **kwargs):
         f"number of seconds; {DEFAULT_CODE_DELIVERY_TIMEOUT:g} is used.",
         id="stapel_notifications.W010",
     )]
+
+
+@checks.register(checks.Tags.compatibility)
+def check_push_device_settings(app_configs, **kwargs):
+    """W013 — a push-device or web-push setting that cannot mean what it says."""
+    from .conf import notifications_settings
+
+    warnings = []
+    days = notifications_settings.DEVICE_STALE_DAYS
+    if isinstance(days, bool) or not isinstance(days, int) or days < 0:
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['DEVICE_STALE_DAYS']={days!r} is not a "
+            "non-negative number of days; prune_push_devices does nothing "
+            "until it is (0 keeps every device row).",
+            id="stapel_notifications.W013",
+        ))
+    ttl = notifications_settings.PUSH_WEB_TTL
+    if isinstance(ttl, bool) or not isinstance(ttl, int) or ttl < 0:
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['PUSH_WEB_TTL']={ttl!r} is not a "
+            "non-negative number of seconds; no TTL header is sent.",
+            id="stapel_notifications.W013",
+        ))
+    base = notifications_settings.PUSH_WEB_BASE_URL
+    if base and not str(base).startswith("https://"):
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['PUSH_WEB_BASE_URL']={base!r} is not an "
+            "https URL; FCM accepts only https click links, so relative "
+            "data.url values get no webpush link.",
+            id="stapel_notifications.W013",
+        ))
+    origins = notifications_settings.PUSH_WEB_LINK_ORIGINS or []
+    if isinstance(origins, str) or not all(str(o).startswith("https://") for o in origins):
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['PUSH_WEB_LINK_ORIGINS']={origins!r} must be a "
+            "list of https origins; other entries never match.",
+            id="stapel_notifications.W013",
+        ))
+    return warnings
+
+
+@checks.register(checks.Tags.compatibility)
+def check_fcm_error_classes(app_configs, **kwargs):
+    """E013 — the installed firebase-admin lacks a class token hygiene relies on."""
+    from .conf import notifications_settings
+
+    if notifications_settings.PUSH_PROVIDER != "fcm":
+        return []
+    try:
+        from firebase_admin import messaging
+    except ImportError:
+        return []  # not installed: the provider refuses at send time, as before
+    from .channels.push import FCM_ERROR_CLASSES
+
+    missing = [name for name in FCM_ERROR_CLASSES if not hasattr(messaging, name)]
+    if not missing:
+        return []
+    return [checks.Error(
+        f"firebase_admin.messaging has no {', '.join(missing)}: push token "
+        "hygiene cannot tell a dead token from a transient error with this "
+        "firebase-admin release.",
+        hint="Pin firebase-admin to a release that has them (the [firebase] extra).",
+        id="stapel_notifications.E013",
+    )]
+
+
+@checks.register(checks.Tags.compatibility)
+def check_push_device_prune_is_scheduled(app_configs, **kwargs):
+    """W014 — this process runs a beat schedule without the device prune."""
+    from .beat import PRUNE_TASK_NAME
+    from .conf import notifications_settings
+
+    schedule = getattr(django_settings, "CELERY_BEAT_SCHEDULE", None) or {}
+    if not schedule or not notifications_settings.DEVICE_STALE_DAYS:
+        return []
+    if any(
+        isinstance(entry, dict) and entry.get("task") == PRUNE_TASK_NAME
+        for entry in schedule.values()
+    ):
+        return []
+    return [checks.Warning(
+        "This process runs a Celery beat schedule, but prune_push_devices is "
+        "not in it: push device rows of uninstalled apps are never removed.",
+        hint=(
+            "Add **get_push_devices_beat_schedule() from "
+            "stapel_notifications.beat to CELERY_BEAT_SCHEDULE, or set "
+            "DEVICE_STALE_DAYS=0 and run manage.py prune_push_devices from "
+            "another scheduler."
+        ),
+        id="stapel_notifications.W014",
+    )]

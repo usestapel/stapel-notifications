@@ -40,6 +40,7 @@ from .inbox import record as record_inbox_item
 from .outcomes import (
     CATEGORY_MUTED,
     DEFERRED,
+    DEVICES_DENIED,
     DUPLICATE,
     FAILED,
     NO_ADDRESS,
@@ -749,7 +750,12 @@ def process_notification(
             result.channels[channel] = ChannelOutcome(SKIPPED, skip_reason)
             continue
 
-        if not release and user_id and quiet_hours_apply(routing, meta.priority, channel):
+        if (
+            not release and user_id and quiet_hours_apply(routing, meta.priority, channel)
+            # A push no device can show is not held: it would wake nobody, and
+            # sending it now records the denied devices in the journal.
+            and not (channel == "push" and _push_devices_all_denied(user_id))
+        ):
             release_at = quiet_release_time(user_id)
             if release_at is not None:
                 defer_delivery(
@@ -877,7 +883,12 @@ def process_notification(
             # delivery for escalation purposes, even though the row is
             # legitimately "sent" — see NotificationLog.device_count.
             device_count = msg.facts.get("device_count")
-            if device_count == 0:
+            devices_denied = bool(msg.facts.get("all_devices_denied"))
+            if devices_denied:
+                # Every device reported it cannot show notifications: the
+                # person's own setting — neither a delivery nor a gap.
+                pass
+            elif device_count == 0:
                 any_reachability_gap = True
             else:
                 any_delivered = True
@@ -888,7 +899,9 @@ def process_notification(
                 notification_type=notification_type,
                 channel=channel,
                 status="sent",
+                reason=DEVICES_DENIED if devices_denied else "",
                 device_count=device_count,
+                device_outcomes=msg.facts.get("device_outcomes"),
                 language=lang,
                 recipient=recipient,
                 title=all_vars.get("push_title", all_vars.get("heading", "")),
@@ -921,7 +934,9 @@ def process_notification(
             # durable. A no-op on a host with no signal transport, and
             # best-effort by contract: the row is the truth, the frame is
             # the courtesy.
-            result.channels[channel] = ChannelOutcome(SENT)
+            result.channels[channel] = ChannelOutcome(
+                SENT, DEVICES_DENIED if devices_denied else "",
+            )
             if channel == "push":
                 broadcast_feed_item(entry)
         except Exception as e:
@@ -972,6 +987,16 @@ def process_notification(
             recipient_email, recipient_phone, recipient_telegram, event_id,
         )
     return result
+
+
+def _push_devices_all_denied(user_id) -> bool:
+    """The user has push devices and every one reported permission denied."""
+    from .models import DevicePushToken
+
+    rows = DevicePushToken.objects.filter(user_id=user_id).planned()
+    return rows.exists() and not rows.exclude(
+        permission=DevicePushToken.PERMISSION_DENIED,
+    ).exists()
 
 
 def _dispatch(msg: ChannelMessage) -> bool:

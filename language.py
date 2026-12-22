@@ -16,6 +16,10 @@ this library came to be written to in the SENDER's language:
 3. ``recipient_detected`` — the last language OBSERVED for the recipient
    (their Accept-Language, mirrored by profiles). About the right person,
    but never stated by them, so it loses to anything they actually said.
+3a. ``recipient_device`` — the language of the locale the recipient's most
+   recently seen push device reported (``POST devices/`` ``locale``, its
+   primary subtag). Also observed, and from the device rather than from a
+   profile, so it comes after profiles' observation.
 4. ``sender`` — the language active in the process doing the send, i.e. the
    language of whoever pressed the button. **A decision, not a fallthrough:**
    an unregistered invitee has no profile and no preference and will not
@@ -67,6 +71,7 @@ PROFILES_LANGUAGE = "profiles.language"
 SOURCE_RECIPIENT_CHOICE = "recipient_choice"
 SOURCE_CALLER = "caller"
 SOURCE_RECIPIENT_DETECTED = "recipient_detected"
+SOURCE_RECIPIENT_DEVICE = "recipient_device"
 SOURCE_SENDER = "sender"
 SOURCE_DEFAULT = "default"
 
@@ -134,6 +139,29 @@ def ask_profiles(user_id) -> tuple[str | None, str | None, bool]:
     )
 
 
+def device_language(user_id) -> str | None:
+    """Primary language subtag of the most recently seen device's locale."""
+    if not user_id:
+        return None
+    from django.core.exceptions import ValidationError
+
+    from .models import DevicePushToken
+
+    try:
+        locale = (
+            DevicePushToken.objects.filter(user_id=user_id, locale__isnull=False)
+            .exclude(locale="")
+            .order_by("-updated_at", "-pk")
+            .values_list("locale", flat=True)
+            .first()
+        )
+    except (ValueError, TypeError, ValidationError):  # a user id that is not a UUID
+        return None
+    if not locale:
+        return None
+    return locale.split("-", 1)[0].lower()[:5] or None
+
+
 def resolve(user_id, language: str | None) -> LanguageChoice:
     """Decide the language of one notification. See the module docstring."""
     from .services import _active_language, default_language
@@ -149,6 +177,9 @@ def resolve(user_id, language: str | None) -> LanguageChoice:
         return LanguageChoice(language, SOURCE_CALLER, reachable)
     if detected:
         return LanguageChoice(detected, SOURCE_RECIPIENT_DETECTED, reachable)
+    device = device_language(user_id)
+    if device:
+        return LanguageChoice(device, SOURCE_RECIPIENT_DEVICE, reachable)
 
     sender = _active_language()
     if sender:

@@ -1,6 +1,6 @@
 # Errors — Español
 
-`55` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.es.json`.
+`56` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.es.json`.
 
 | Código | Estado | Parámetros | Acción | Texto |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@
 | `error.400.field.unique` | 400 | `field` | `fix_input` | {field} debe ser único |
 | `error.400.invalid_ad_id` | 400 | — | `fix_input` | ID de anuncio no válido |
 | `error.400.invalid_device_id` | 400 | — | `fix_input` | device_id debe ser un valor aleatorio opaco de 16 a 255 caracteres (letras, dígitos y - . _ ~ : + / =), generado una vez por instalación. |
+| `error.400.invalid_locale` | 400 | `locale` | `fix_input` | No es una etiqueta de idioma BCP 47: {locale}. |
 | `error.400.invalid_platform` | 400 | — | `fix_input` | La plataforma debe ser una de las siguientes: ios, android, web. |
 | `error.400.invalid_quiet_hours` | 400 | — | `fix_input` | Las horas de silencio necesitan una hora de inicio y de fin en formato HH:MM. |
 | `error.400.invalid_timezone` | 400 | `timezone` | `fix_input` | Zona horaria desconocida: {timezone}. |

@@ -318,18 +318,22 @@ def fake_firebase(monkeypatch):
     class UnregisteredError(Exception):
         pass
 
+    class SenderIdMismatchError(Exception):
+        pass
+
     class Notification:
         def __init__(self, title, body):
             self.title = title
             self.body = body
 
     class Message:
-        def __init__(self, notification, token, data, android=None, apns=None):
+        def __init__(self, notification, token, data, android=None, apns=None, webpush=None):
             self.notification = notification
             self.token = token
             self.data = data
             self.android = android
             self.apns = apns
+            self.webpush = webpush
 
     def send(message):
         if message.token == "tok-dead":
@@ -346,7 +350,11 @@ def fake_firebase(monkeypatch):
     messaging.Aps = lambda **aps: aps
     messaging.AndroidConfig = lambda notification: {"notification": notification}
     messaging.AndroidNotification = lambda channel_id: {"channel_id": channel_id}
+    messaging.WebpushConfig = lambda **kw: kw
+    messaging.WebpushNotification = lambda **kw: kw
+    messaging.WebpushFCMOptions = lambda **kw: kw
     messaging.UnregisteredError = UnregisteredError
+    messaging.SenderIdMismatchError = SenderIdMismatchError
     messaging.send = send
 
     credentials = types.ModuleType("firebase_admin.credentials")

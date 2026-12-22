@@ -76,3 +76,46 @@ def resolve_session(request, declared: str | None) -> str | None:
         if declared and len(declared) <= SESSION_ID_MAX:
             return declared
     return None
+
+
+#: A BCP 47 language tag, loosely: a 2-3 letter language and alphanumeric
+#: subtags. ``_`` is accepted (Android's ``Locale.toString()``) and stored as
+#: ``-``.
+LOCALE_RE = re.compile(r"^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{1,8})*$")
+LOCALE_MAX = 35
+
+
+def normalize_locale(value: str | None) -> str | None:
+    """The tag as stored, or ``None`` when ``value`` is not one."""
+    if not value or len(value) > LOCALE_MAX or not LOCALE_RE.match(value):
+        return None
+    return value.replace("_", "-")
+
+
+def prune_stale_devices(days: int, *, commit: bool = False, batch: int = 1000) -> int:
+    """Delete (or, without ``commit``, count) device rows not seen for ``days``.
+
+    "Seen" is ``updated_at`` (indexed): every registration moves it, a
+    provider deactivation does not. A device that still runs the app
+    re-registers on every start, so a row this old belongs to an app that is
+    gone. Deleted ``batch`` rows at a time, so a large table is not locked
+    by one statement.
+    """
+    import datetime as dt
+
+    from django.utils import timezone
+
+    from .models import DevicePushToken
+
+    stale = DevicePushToken.objects.filter(
+        updated_at__lt=timezone.now() - dt.timedelta(days=days),
+    )
+    if not commit:
+        return stale.count()
+    total = 0
+    while True:
+        ids = list(stale.order_by().values_list("pk", flat=True)[:batch])
+        if not ids:
+            return total
+        deleted, _ = DevicePushToken.objects.filter(pk__in=ids).delete()
+        total += int(deleted)

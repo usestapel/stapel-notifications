@@ -74,7 +74,11 @@
                         "created_at": "2026-03-17T10:30:00Z",
                         "last_seen": "2026-03-18T08:02:11Z",
                         "device_id": "3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90",
-                        "session_bound": true
+                        "session_bound": true,
+                        "permission": "granted",
+                        "timezone": "Europe/Berlin",
+                        "locale": "de-DE",
+                        "app_version": "2.4.1 (812)"
                       }
                     ]
                   }
@@ -1004,7 +1008,7 @@
           },
           "token_fingerprint": {
             "type": "string",
-            "description": "SHA-256 of the device token, hex — hash your own token to find this device",
+            "description": "SHA-256 of the device token, hex — hash your own token to find this device. Empty for a device that reported permission denied without a token (match it by device_id)",
             "example": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
           },
           "platform": {
@@ -1037,6 +1041,37 @@
             "type": "boolean",
             "description": "True when the row is deleted together with the session that registered it",
             "example": true
+          },
+          "permission": {
+            "nullable": true,
+            "description": "The notification permission the device last reported (granted, denied, unknown), or null when it never reported one\n\n* `granted` - granted\n* `denied` - denied\n* `unknown` - unknown",
+            "example": "granted",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PermissionEnum"
+              },
+              {
+                "$ref": "#/components/schemas/NullEnum"
+              }
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "nullable": true,
+            "description": "The IANA time zone the device last reported, or null",
+            "example": "Europe/Berlin"
+          },
+          "locale": {
+            "type": "string",
+            "nullable": true,
+            "description": "The BCP 47 language tag the device last reported, or null",
+            "example": "de-DE"
+          },
+          "app_version": {
+            "type": "string",
+            "nullable": true,
+            "description": "The app version the device last reported, or null",
+            "example": "2.4.1 (812)"
           }
         },
         "required": [
@@ -1050,17 +1085,19 @@
       },
       "DeviceTokenRequest": {
         "type": "object",
-        "description": "Register a push token.\n\nSend it on every sign-in and every token refresh: a repeat refreshes the\nsame row, and the row is bound to the session that sent it.",
+        "description": "Register a push token, or report this installation's state.\n\nSend it on every sign-in, every start, every return to the foreground,\nevery permission change and every token refresh, and retry until it is\nacknowledged: a repeat refreshes the same row (that is what moves\nlast_seen), and the row is bound to the session that sent it. The four\nstate fields are optional; one left out keeps the value stored before.",
         "properties": {
-          "token": {
-            "type": "string",
-            "description": "FCM device token",
-            "example": "eHh4eHg6dG9rZW4..."
-          },
           "platform": {
             "type": "string",
             "description": "Device platform",
             "example": "ios"
+          },
+          "token": {
+            "type": "string",
+            "nullable": true,
+            "description": "FCM device token. Required, except with permission denied and a device_id: such a report records an installation that cannot show notifications",
+            "example": "eHh4eHg6dG9rZW4...",
+            "maxLength": 500
           },
           "device_id": {
             "type": "string",
@@ -1073,11 +1110,44 @@
             "nullable": true,
             "description": "Only for access tokens without a session claim (issued by stapel-auth before 0.54.0) — the id auth's session list marks is_current. Ignored, not refused, when the token carries the session (sid) or the service can read it itself. When that session is revoked or expires the row is deleted",
             "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "permission": {
+            "nullable": true,
+            "description": "OS notification permission as the installation sees it now; iOS provisional counts as granted. Nothing is sent to a device whose last report is denied\n\n* `granted` - granted\n* `denied` - denied\n* `unknown` - unknown",
+            "example": "granted",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PermissionEnum"
+              },
+              {
+                "$ref": "#/components/schemas/NullEnum"
+              }
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "nullable": true,
+            "description": "The device's IANA time zone. The most recently seen device's zone is the quiet-hours fallback",
+            "example": "Europe/Berlin",
+            "maxLength": 64
+          },
+          "locale": {
+            "type": "string",
+            "nullable": true,
+            "description": "The device's BCP 47 language tag",
+            "example": "de-DE",
+            "maxLength": 35
+          },
+          "app_version": {
+            "type": "string",
+            "nullable": true,
+            "description": "The app's version string, at most 64 characters",
+            "example": "2.4.1 (812)",
+            "maxLength": 64
           }
         },
         "required": [
-          "platform",
-          "token"
+          "platform"
         ]
       },
       "DeviceTokenResponse": {
@@ -1086,7 +1156,7 @@
         "properties": {
           "token": {
             "type": "string",
-            "description": "Registered token",
+            "description": "Registered token; empty for a permission=denied report sent without one",
             "example": "eHh4eHg6dG9rZW4..."
           },
           "platform": {
@@ -1395,6 +1465,11 @@
           "push_devices"
         ]
       },
+      "NullEnum": {
+        "enum": [
+          null
+        ]
+      },
       "PaginatedFeedItemResponseList": {
         "type": "object",
         "properties": {
@@ -1522,6 +1597,15 @@
             "example": "ws:8f14e45f"
           }
         }
+      },
+      "PermissionEnum": {
+        "enum": [
+          "granted",
+          "denied",
+          "unknown"
+        ],
+        "type": "string",
+        "description": "* `granted` - granted\n* `denied` - denied\n* `unknown` - unknown"
       },
       "PreferenceSwitchRequest": {
         "type": "object",

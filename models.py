@@ -148,8 +148,10 @@ class NotificationLog(models.Model):
         help_text=(
             "Machine reason for a row that is not a plain delivery: "
             "category_muted, quiet_hours, rate_limited, provider_unconfigured, "
-            "no_address, preference_off, provider_failed. Empty on a sent row "
-            "and on rows written before 0.32.0. See outcomes.py."
+            "no_address, preference_off, provider_failed; on a sent push row "
+            "devices_denied (every device reported permission denied). Empty "
+            "on a plain sent row and on rows written before 0.32.0. See "
+            "outcomes.py."
         ),
     )
     device_count = models.IntegerField(
@@ -162,6 +164,19 @@ class NotificationLog(models.Model):
             "status='sent' cannot express and used to hide. Split delivery "
             "dashboards on this: status='sent' answers 'is it in the feed', "
             "device_count > 0 answers 'did it leave the building'."
+        ),
+    )
+    device_outcomes = models.JSONField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Per-device result of a push: a list of {device, platform, "
+            "outcome[, error]} where outcome is sent, denied (the device "
+            "reported permission=denied), deactivated (the provider rejected "
+            "the token for good) or failed (a transient or unknown error; "
+            "the row stays active). NULL on every other channel, on rows "
+            "written before 0.35.0 and for a custom provider that reports "
+            "only a count."
         ),
     )
     created_at = models.DateTimeField(auto_now_add=True)
@@ -351,12 +366,46 @@ class NotificationDelivery(models.Model):
         return f"{self.event_id}/{self.channel} → {self.recipient} ({self.state})"
 
 
+#: The rows a push may be handed to: active, holding a token, and not
+#: reported ``denied``. The seam a host's own push provider filters on.
+DELIVERABLE = (
+    models.Q(is_active=True, token__isnull=False)
+    & ~models.Q(token="")
+    & ~models.Q(permission="denied")
+)
+
+
+class DevicePushTokenQuerySet(models.QuerySet):
+    def deliverable(self):
+        """Rows a push may be sent to (``DELIVERABLE``)."""
+        return self.filter(DELIVERABLE)
+
+    def planned(self):
+        """Rows a send looks at: every active row, plus tokenless rows,
+        which are kept inactive (so a pre-0.35 process never meets them)
+        but still answer for the device in the journal."""
+        return self.filter(models.Q(is_active=True) | models.Q(token__isnull=True))
+
+
 @access.secret  # bearer push token carrier; `token` field auto-masked by StapelModelAdmin (AS-5)
 class DevicePushToken(models.Model):
     """FCM tokens for push notifications (iOS, Android, Web)."""
 
+    objects = DevicePushTokenQuerySet.as_manager()
+
     user_id = models.UUIDField(db_index=True)
-    token = models.CharField(max_length=500, unique=True)
+    token = models.CharField(
+        max_length=500,
+        unique=True,
+        null=True,
+        blank=True,
+        help_text=(
+            "The provider's device token. NULL on a row an installation "
+            "registered with permission=denied and no token: the device "
+            "exists and cannot show notifications. Such a row is kept "
+            "is_active=False."
+        ),
+    )
     PLATFORM_CHOICES = [
         ("ios", "iOS"),
         ("android", "Android"),
@@ -399,8 +448,55 @@ class DevicePushToken(models.Model):
             "user.deletion_cancelled does not revive it."
         ),
     )
+    PERMISSION_GRANTED = "granted"
+    PERMISSION_DENIED = "denied"
+    PERMISSION_UNKNOWN = "unknown"
+    PERMISSION_CHOICES = [
+        (PERMISSION_GRANTED, "Granted"),
+        (PERMISSION_DENIED, "Denied"),
+        (PERMISSION_UNKNOWN, "Unknown"),
+    ]
+    permission = models.CharField(
+        max_length=16,
+        choices=PERMISSION_CHOICES,
+        null=True,
+        blank=True,
+        help_text=(
+            "The OS notification permission the installation last reported. "
+            "denied: nothing is sent to this row. NULL: never reported (a "
+            "client older than 0.35.0), delivered to as before."
+        ),
+    )
+    timezone = models.CharField(
+        max_length=64,
+        null=True,
+        blank=True,
+        help_text=(
+            "IANA time zone the installation last reported. The user's most "
+            "recently seen device zone is a quiet-hours fallback."
+        ),
+    )
+    locale = models.CharField(
+        max_length=35,
+        null=True,
+        blank=True,
+        help_text="BCP 47 language tag the installation last reported.",
+    )
+    app_version = models.CharField(
+        max_length=64,
+        null=True,
+        blank=True,
+        help_text="App version string the installation last reported.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        db_index=True,
+        help_text=(
+            "Last registration of this row (last_seen). Rows older than "
+            "DEVICE_STALE_DAYS are removed by prune_push_devices."
+        ),
+    )
 
     @property
     def token_fingerprint(self) -> str:
@@ -421,14 +517,31 @@ class DevicePushToken(models.Model):
         """
         import hashlib
 
+        if not self.token:
+            return None
         return hashlib.sha256(self.token.encode("utf-8")).hexdigest()
+
+    @property
+    def deliverable(self) -> bool:
+        """Active, holding a token, and not reported denied."""
+        return bool(self.is_active and self.token
+                    and self.permission != self.PERMISSION_DENIED)
 
     class Meta:
         verbose_name = "Device Push Token"
         verbose_name_plural = "Device Push Tokens"
+        constraints = [
+            # A tokenless row is keyed by its installation: one per account.
+            models.UniqueConstraint(
+                fields=["user_id", "device_id"],
+                condition=models.Q(token__isnull=True),
+                name="notif_device_tokenless_uniq",
+            ),
+        ]
 
     def __str__(self):
-        return f"{self.platform}:{self.token[:20]}... (user={self.user_id})"
+        token = f"{self.token[:20]}..." if self.token else "<no token>"
+        return f"{self.platform}:{token} (user={self.user_id})"
 
 
 @access.secret  # carries the caller's raw template variables until it is sent or expires (AS-5)
@@ -566,8 +679,9 @@ class QuietHours(models.Model):
         blank=True,
         default="",
         help_text=(
-            "IANA time zone the window is read in. Empty: the host's "
-            "TIMEZONE_RESOLVER, else QUIET_HOURS_DEFAULT_TIMEZONE, else "
+            "IANA time zone the window is read in. The host's "
+            "TIMEZONE_RESOLVER is asked first; empty: the zone of the most "
+            "recently seen device, else QUIET_HOURS_DEFAULT_TIMEZONE, else "
             "settings.TIME_ZONE."
         ),
     )

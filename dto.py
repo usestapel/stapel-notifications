@@ -1,26 +1,37 @@
 """Data Transfer Objects for notifications API."""
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 
 @dataclass
 class DeviceTokenRequest:
-    """Register a push token.
+    """Register a push token, or report this installation's state.
 
-    Send it on every sign-in and every token refresh: a repeat refreshes the
-    same row, and the row is bound to the session that sent it.
+    Send it on every sign-in, every start, every return to the foreground,
+    every permission change and every token refresh, and retry until it is
+    acknowledged: a repeat refreshes the same row (that is what moves
+    last_seen), and the row is bound to the session that sent it. The four
+    state fields are optional; one left out keeps the value stored before.
 
     Attributes:
-        token: FCM device token. Example: eHh4eHg6dG9rZW4...
+        token: FCM device token. Required, except with permission denied and a device_id: such a report records an installation that cannot show notifications. Example: eHh4eHg6dG9rZW4...
         platform: Device platform. Example: ios
         device_id: The installation's stable id, generated once per install (opaque, 16-255 characters of letters, digits and - . _ ~ : + / =). A new token from the same installation refreshes its row instead of adding one, and a token still held by another account is handed over (instead of 409) when that row carries the same device_id. Example: 3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90
         session_id: Only for access tokens without a session claim (issued by stapel-auth before 0.54.0) — the id auth's session list marks is_current. Ignored, not refused, when the token carries the session (sid) or the service can read it itself. When that session is revoked or expires the row is deleted. Example: 550e8400-e29b-41d4-a716-446655440000
+        permission: OS notification permission as the installation sees it now; iOS provisional counts as granted. Nothing is sent to a device whose last report is denied. Example: granted
+        timezone: The device's IANA time zone. The most recently seen device's zone is the quiet-hours fallback. Example: Europe/Berlin
+        locale: The device's BCP 47 language tag. Example: de-DE
+        app_version: The app's version string, at most 64 characters. Example: 2.4.1 (812)
     """
-    token: str
     platform: str
+    token: Optional[str] = field(default=None, metadata={"serializer_kwargs": {"max_length": 500}})
     device_id: Optional[str] = None
     session_id: Optional[str] = None
+    permission: Optional[Literal["granted", "denied", "unknown"]] = None
+    timezone: Optional[str] = field(default=None, metadata={"serializer_kwargs": {"max_length": 64}})
+    locale: Optional[str] = field(default=None, metadata={"serializer_kwargs": {"max_length": 35}})
+    app_version: Optional[str] = field(default=None, metadata={"serializer_kwargs": {"max_length": 64}})
 
 
 @dataclass
@@ -28,7 +39,7 @@ class DeviceTokenResponse:
     """Push token registration result.
 
     Attributes:
-        token: Registered token. Example: eHh4eHg6dG9rZW4...
+        token: Registered token; empty for a permission=denied report sent without one. Example: eHh4eHg6dG9rZW4...
         platform: Device platform. Example: ios
         device_id: The installation id the row carries, or null. Example: 3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90
         session_bound: True when the row is bound to a session and is deleted when that session is revoked or expires. Example: true
@@ -47,13 +58,17 @@ class DeviceListItemResponse:
 
     Attributes:
         id: Device registration id, for DELETE devices/by-id/{id}/. Example: 42
-        token_fingerprint: SHA-256 of the device token, hex — hash your own token to find this device. Example: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+        token_fingerprint: SHA-256 of the device token, hex — hash your own token to find this device. Empty for a device that reported permission denied without a token (match it by device_id). Example: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
         platform: Device platform. Example: ios
         is_active: False once the push provider rejected this token — registered, but no longer delivered to. Example: true
         created_at: ISO 8601 timestamp of the first registration. Example: 2026-03-17T10:30:00Z
         last_seen: ISO 8601 timestamp of the last registration of this token. Example: 2026-03-18T08:02:11Z
         device_id: The installation id this row was registered with, or null. Example: 3f2b9c4e-8a71-4d6e-9b0a-5c1e7f2d4a90
         session_bound: True when the row is deleted together with the session that registered it. Example: true
+        permission: The notification permission the device last reported (granted, denied, unknown), or null when it never reported one. Example: granted
+        timezone: The IANA time zone the device last reported, or null. Example: Europe/Berlin
+        locale: The BCP 47 language tag the device last reported, or null. Example: de-DE
+        app_version: The app version the device last reported, or null. Example: 2.4.1 (812)
     """
     id: int
     token_fingerprint: str
@@ -63,6 +78,10 @@ class DeviceListItemResponse:
     last_seen: str
     device_id: Optional[str] = None
     session_bound: bool = field(default=False, metadata={"example": True})
+    permission: Optional[Literal["granted", "denied", "unknown"]] = None
+    timezone: Optional[str] = None
+    locale: Optional[str] = None
+    app_version: Optional[str] = None
 
 
 @dataclass

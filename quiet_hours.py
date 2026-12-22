@@ -16,7 +16,9 @@ person is, across midnight and across a DST change.
 
 Where the zone comes from, in order: the host's ``TIMEZONE_RESOLVER`` (the
 place the host already keeps the person's zone, if it keeps one), the zone
-saved with the window, ``QUIET_HOURS_DEFAULT_TIMEZONE``, ``settings.TIME_ZONE``.
+saved with the window, the zone the person's most recently seen device
+reported (``POST devices/`` ``timezone``), ``QUIET_HOURS_DEFAULT_TIMEZONE``,
+``settings.TIME_ZONE``.
 """
 from __future__ import annotations
 
@@ -69,10 +71,33 @@ def zone_for(user_id, saved: str = "") -> ZoneInfo:
             answer = None
         if answer and valid_timezone(answer):
             return ZoneInfo(answer)
-    for name in (saved, _fallback_zone(), "UTC"):
+    if valid_timezone(saved):
+        return ZoneInfo(saved)
+    device = device_zone(user_id)
+    if device:
+        return ZoneInfo(device)
+    for name in (_fallback_zone(), "UTC"):
         if valid_timezone(name):
             return ZoneInfo(name)
     return ZoneInfo("UTC")  # pragma: no cover - "UTC" is always valid
+
+
+def device_zone(user_id) -> str | None:
+    """The valid zone of the user's most recently seen device that reported one."""
+    from .models import DevicePushToken
+
+    if not user_id:
+        return None
+    zones = (
+        DevicePushToken.objects.filter(user_id=user_id, timezone__isnull=False)
+        .exclude(timezone="")
+        .order_by("-updated_at", "-pk")
+        .values_list("timezone", flat=True)[:5]
+    )
+    for name in zones:
+        if valid_timezone(name):
+            return name
+    return None
 
 
 def in_window(now: dt.datetime, start: dt.time, end: dt.time, zone: ZoneInfo) -> bool:
@@ -163,6 +188,7 @@ def applies(routing: dict | None, priority: str, channel: str) -> bool:
 
 __all__ = [
     "applies",
+    "device_zone",
     "in_window",
     "release_time",
     "spread_offset",
