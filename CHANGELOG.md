@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.35.1 - 2026-12-22
 
 Docs: schema descriptions for the elements client code generators refused as
 undocumented. Descriptions only; no behaviour or wire change.
