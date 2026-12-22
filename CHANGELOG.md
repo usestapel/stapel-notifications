@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.35.2 - 2026-12-22
 
 Docs: schema descriptions for the inline enums and objects client code
 generators have to name. Descriptions only; the query values and response
