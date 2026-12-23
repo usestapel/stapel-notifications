@@ -25,6 +25,42 @@ from stapel_core.comm import on_action
 logger = logging.getLogger(__name__)
 
 
+def _carry_keyed_rows(model, key_field, scope, event_id_of, from_user_id,
+                      into_user_id) -> int:
+    """Move a guest's rows that are unique per ``(user, *scope, key)``.
+
+    Rows are compared by the key in today's format, so a row stored under the
+    typeless event key (``inbox.untyped_event_key``) and its typed twin are
+    one, and two types behind one typeless key are two. A carried typeless
+    row is rewritten, or it would collide with the survivor's.
+    """
+    from .inbox import canonical_key
+
+    def identity(row):
+        key = canonical_key(
+            getattr(row, key_field), row.notification_type, event_id_of(row),
+        )
+        return (*(getattr(row, name) for name in scope), key)
+
+    seen = {identity(row) for row in model.objects.filter(user_id=into_user_id).iterator()}
+    drop, rekey = [], []
+    rows = list(model.objects.filter(user_id=from_user_id))
+    # Of two twins the typed one is kept.
+    rows.sort(key=lambda row: identity(row)[-1] != getattr(row, key_field))
+    for row in rows:
+        ident = identity(row)
+        if ident in seen:
+            drop.append(row.pk)
+            continue
+        seen.add(ident)
+        if ident[-1] != getattr(row, key_field):
+            rekey.append((row.pk, ident[-1]))
+    model.objects.filter(pk__in=drop).delete()
+    for pk, key in rekey:
+        model.objects.filter(pk=pk).update(**{key_field: key})
+    return model.objects.filter(user_id=from_user_id).update(user_id=into_user_id)
+
+
 @on_action("user.merged")
 def handle_user_merged(event):
     """Carry a merged-away account's notification data to the survivor.
@@ -142,28 +178,18 @@ def handle_user_merged(event):
                 user_id=from_user_id
             ).update(user_id=into_user_id)
             # The inbox is the person's own history, like the feed: carried.
-            # A row whose idempotency key the survivor already holds is the
-            # same notification twice — the survivor's copy stays.
-            survivor_keys = InboxItem.objects.filter(
-                user_id=into_user_id
-            ).values_list("idempotency_key", flat=True)
-            InboxItem.objects.filter(
-                user_id=from_user_id, idempotency_key__in=list(survivor_keys)
-            ).delete()
-            inbox = InboxItem.objects.filter(user_id=from_user_id).update(
-                user_id=into_user_id
+            # A notification the survivor already holds is the same one
+            # twice — the survivor's copy stays.
+            inbox = _carry_keyed_rows(
+                InboxItem, "idempotency_key", (), lambda row: row.event_id,
+                from_user_id, into_user_id,
             )
             # Held deliveries are owed to the same person: carried, the
             # survivor's copy of a duplicate wins.
-            held_keys = DeferredDelivery.objects.filter(
-                user_id=into_user_id
-            ).values_list("channel", "key")
-            for channel, key in list(held_keys):
-                DeferredDelivery.objects.filter(
-                    user_id=from_user_id, channel=channel, key=key
-                ).delete()
-            DeferredDelivery.objects.filter(user_id=from_user_id).update(
-                user_id=into_user_id
+            _carry_keyed_rows(
+                DeferredDelivery, "key", ("channel",),
+                lambda row: (row.request or {}).get("event_id"),
+                from_user_id, into_user_id,
             )
             # Switches and the quiet-hours window are choices: the survivor's
             # settled ones win, a guest's fill only what the survivor never set.

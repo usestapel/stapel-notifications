@@ -474,7 +474,7 @@ def test_merge_carries_inbox_and_keeps_the_survivors_choices(uid, night):
     with conf(), _at(night):
         send(uid, event_id="same")
     InboxItem.objects.create(user_id=survivor, notification_type="t.outage",
-                             idempotency_key="event:same")
+                             idempotency_key="event:same", event_id="same")
     CategoryPreference.objects.create(user_id=uid, category="news", channel="push", enabled=False)
     CategoryPreference.objects.create(user_id=survivor, category="news", channel="push", enabled=True)
     handle_user_merged(SimpleNamespace(event_id="m1", payload={

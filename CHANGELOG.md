@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+One event id can notify one person with several types. Three keys did not name
+the type, so the second type was lost:
+
+- Quiet hours held only the first type; the second was never sent.
+- The inbox wrote one item; the second type got none.
+- Two types sharing an e-mail template (or both raw content) sent one mail
+  to the same address.
+
+Quiet-hours holds and inbox items are now keyed `event:<type>:<event_id>`, and
+a delivery claim names the type. **No migration.** Rows written by 0.36.0 are
+still recognised: held deliveries are released as before, a redelivery writes
+no second held row or inbox item, and an account merge handles both formats.
+An e-mail claim written by 0.36.0 suppresses a redelivery when the journal
+shows that type sent to that address; otherwise the mail is sent again. While
+0.36.0 and this version run side by side, a request redelivered to the other
+version can be repeated.
+
 ## [0.36.0] - 2026-12-23
 
 Two additive behaviours for a host app with categories and quiet hours, both
@@ -133,11 +154,7 @@ a later partial run; a held push that keeps failing for 24 h leaves the
 feed; no socket frame announces an item's state change, a held or muted
 item sent in place included (`notification.new` means a row at the top of
 the feed; the next page read shows it). `delivery_state` and
-`quiet_hours_release` are strings in the schema, not enums. The quiet-hours
-hold key is the event id without the type: when two holdable types with one
-event id reach the same person on the same channel during quiet hours, only
-the first is held and the second is not sent (a fix follows in a patch;
-security-class types are never held).
+`quiet_hours_release` are strings in the schema, not enums.
 
 ## 0.35.2 - 2026-12-22
 

@@ -8,9 +8,9 @@ outage change what is delivered and never what the person can read. Read at
 ``POST inbox/read/``.
 
 Idempotent by the database: ``(user_id, idempotency_key)`` is unique, and
-the key is the bus event id — the same identity the per-channel delivery
-claim uses, so a redelivered request returns the row it already wrote and its
-push names that row. ``dedup_key`` is a window the intake enforces
+the key is the type and the bus event id (``event:<type>:<id>``) — per type,
+as the per-channel delivery claim is — so a redelivered request returns the row
+it already wrote and its push names that row. ``dedup_key`` is a window the intake enforces
 (``dedup_ttl``), not an identity: a request it lets through is new, and gets
 a new row. Only a call with no event id falls back to the ``dedup_key``.
 
@@ -34,12 +34,29 @@ MAX_READ_IDS = 500
 
 
 def idempotency_key(notification_type: str, dedup_key, event_id) -> str:
-    """The row's identity for one recipient: the event, else the dedup key."""
+    """The row's identity for one recipient: type and event, else dedup key.
+
+    Per type, because one event may notify one person with several types.
+    Also the key of a quiet-hours hold (``deferred.defer``).
+    """
     if event_id:
-        return f"event:{event_id}"[:320]
+        return f"event:{notification_type}:{event_id}"[:320]
     if isinstance(dedup_key, str) and dedup_key:
         return f"dedup:{notification_type}:{dedup_key}"[:320]
     return f"once:{uuid.uuid4()}"
+
+
+def untyped_event_key(event_id) -> str:
+    """The key 0.36.0 and older stored for an event, with no type in it. Rows
+    carrying it are matched by it AND their ``notification_type``."""
+    return f"event:{event_id}"[:320]
+
+
+def canonical_key(key: str, notification_type: str, event_id) -> str:
+    """A stored key in today's format, to compare rows of both formats."""
+    if event_id and key == untyped_event_key(event_id):
+        return idempotency_key(notification_type, None, event_id)
+    return key
 
 
 def record(*, user_id, notification_type: str, meta, title: str, body: str,
@@ -65,6 +82,11 @@ def record(*, user_id, notification_type: str, meta, title: str, body: str,
         event_id=str(event_id or "")[:255],
     )
     existing = InboxItem.objects.filter(user_id=user_id, idempotency_key=key).first()
+    if existing is None and event_id:
+        existing = InboxItem.objects.filter(
+            user_id=user_id, idempotency_key=untyped_event_key(event_id),
+            notification_type=notification_type,
+        ).first()
     if existing is not None:
         return existing, False
     try:

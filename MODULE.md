@@ -189,11 +189,25 @@ was not applied) and `auth_contact_released` (an unconfirmed phone/e-mail was
 removed because someone else confirmed it) are `auth`-group mail on
 email/SMS/push. The one variable is `kind` (`"phone"` | `"email"`); the copy
 is neutral and the address or number is never passed. The types carry no
-destination override: the producer chooses the recipient — the account that
-lost the contact, never the released address or number. Addresses not passed
-in the request come from the `UserContact` projection, which is synced
-separately, so update the contact before requesting the notice, or the
-projection may still hold the released one.
+destination override: the producer chooses the recipient.
+
+**Producer contract for `auth_contact_released`: it must never reach the
+released contact.** With a `user_id`, every destination the request does not
+pass is read from the `UserContact` projection (`email or contact.email`,
+`phone or contact.phone`), and an empty value counts as not passed, so a
+channel cannot be switched off from the request. The projection is synced on
+its own topic and may still hold the released address or number. So:
+
+- Request it **without `user_id`**, passing only a destination that remains on
+  the account and is not the released one (`email=` when `kind` is `"phone"`,
+  `phone=` when `kind` is `"email"`), plus `language=`. Nothing is read from
+  the projection; only that channel delivers (the routed push has no
+  recipient and is journalled `failed`).
+- With `user_id` (push to the account's devices too), pass **both** `email=`
+  and `phone=` as the account's current confirmed contacts. If the account
+  has none of the kind named by `kind`, use this form only once the
+  projection is known to have dropped the released one.
+- An account with no other contact has no safe explicit destination.
 
 ### 2a. `RAW_CONTENT` — who may compose branded mail (`raw_content.py`)
 
@@ -234,12 +248,20 @@ before the change are rewritten by `manage.py scrub_notification_logs`
 ### 2c. Delivery claims (`delivery.py`, `models.NotificationDelivery`)
 
 Idempotency is a row, not a `.exists()` check: a claim unique on
-`(event_id, channel, recipient, template_version)` taken before the dispatch,
+`(event_id, channel, recipient, template_version)` taken before the dispatch
+(`template_version` names the notification type, and the rendering where it
+differs: `<type>|<template path>`, `<type>|raw`),
 confirmed when the provider accepts the message, released when nothing was
 delivered. Per channel and recipient, so one channel's success no longer
 suppresses another channel's retry; atomic, so two consumers handed the same
 event cannot both send. A claim whose process died is taken over after
 `DELIVERY_CLAIM_TTL` seconds.
+
+One event id may notify one person with several types: the claim, the inbox
+row (`event:<type>:<event_id>`), the quiet-hours hold (same key) and the feed
+item are all per type. Keys written by 0.36.0 and older, without the type, are
+still matched together with the row's `notification_type`; an untyped e-mail
+claim counts only when the journal shows that type sent.
 
 ### 3. Channel registry (`channels/registry.py`) — the channel SET
 
@@ -1194,7 +1216,7 @@ between categories needs no data migration.
 **Request metadata** rides in reserved `variables` keys, because core's
 `notification.requested` payload is closed: `priority`, `scope_key`,
 `object_type`, `object_id`; the deep link is `push_url` or the type's `link`;
-the bus `event_id` is the inbox idempotency key — the same identity as the
+the type and the bus `event_id` are the inbox idempotency key — the same identity as the
 delivery claim, so a redelivered event lands on its row and a request the
 intake's `dedup_key` window lets through is a new row (`dedup_key` is the key
 only for a call without an event id). Security-class types (`auth` group or

@@ -872,7 +872,9 @@ def process_notification(
             continue
 
         template_version = _template_version(msg)
-        if not claim_delivery(event_id, channel, recipient, template_version):
+        if _sent_under_untyped_claim(msg, event_id, recipient) or not claim_delivery(
+            event_id, channel, recipient, template_version
+        ):
             logger.info(
                 "Skipping duplicate delivery: event_id=%s channel=%s recipient=%s",
                 event_id, channel, recipient,
@@ -1185,7 +1187,43 @@ def _dispatch(msg: ChannelMessage) -> bool:
 
 
 def _template_version(msg: ChannelMessage) -> str:
-    """Which rendering of this notification a delivery claim is claiming.
+    """What a delivery claim is claiming: the type and its rendering.
+
+    The type is always in it: one event may notify one recipient with several
+    types, and two of them may share a template.
+    """
+    rendering = _rendering_version(msg)
+    if rendering == msg.notification_type:
+        return rendering
+    return f"{msg.notification_type}|{rendering}"[:255]
+
+
+def _sent_under_untyped_claim(msg: ChannelMessage, event_id, recipient) -> bool:
+    """Was this delivered under the 0.36.0 claim, which named the rendering
+    alone (an e-mail template, ``raw``)?
+
+    Such a claim does not say which type it was for, so it counts only when
+    the journal shows this type sent. Otherwise the message goes out: a
+    repeated letter rather than a lost one.
+    """
+    rendering = _rendering_version(msg)
+    if not event_id or rendering == msg.notification_type:
+        return False
+    from .models import NotificationDelivery
+
+    if not NotificationDelivery.objects.filter(
+        event_id=event_id, channel=msg.channel, recipient=recipient,
+        template_version=rendering, state=NotificationDelivery.DELIVERED,
+    ).exists():
+        return False
+    return NotificationLog.objects.filter(
+        notification_type=msg.notification_type, channel=msg.channel,
+        recipient=recipient, status="sent", data__event_id=event_id,
+    ).exists()
+
+
+def _rendering_version(msg: ChannelMessage) -> str:
+    """Which rendering of the notification is being sent.
 
     Only email renders a template, so only email declares a
     ``template_version``; every other channel composes its text from the
