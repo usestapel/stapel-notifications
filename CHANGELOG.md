@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.36.1] — 2026-12-23
 
 ### Fixed
 
@@ -28,8 +28,9 @@ suppresses a redelivery when the journal shows that type sent to that address.
 - Rolling deploy: for an event redelivered to the other version, the inbox
   item, a templated e-mail and raw content on any channel can repeat once.
   Ordinary push and SMS do not.
-- An e-mail whose journal rows were deleted (`scrub_notification_logs
-  --delete-older-than-days`) is sent again on redelivery.
+- An e-mail or raw-content message sent by 0.36.0 whose journal rows were
+  deleted (`scrub_notification_logs --delete-older-than-days`) is sent again
+  on redelivery.
 - A 0.36.0 claim still in flight during the rollout does not block a send.
 
 ## [0.36.0] - 2026-12-23
