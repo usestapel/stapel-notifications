@@ -30,7 +30,7 @@ from .labels import labels_for
 from .language import resolve as resolve_language
 from .raw_content import apply_policy as apply_raw_content_policy
 from .realtime import broadcast_feed_item
-from .routing import get_routing, unsubscribe_allowed
+from .routing import _channel_list, get_routing, unsubscribe_allowed
 from .telemetry import telemetry
 from .translation_keys import NOTIFICATION_KEYS, keys_for_type
 from .channels.registry import ChannelMessage, get_channel, registered_channels
@@ -588,6 +588,12 @@ def process_notification(
     tag_facts = cancellation.facts(profile) if cancellable and profile.tag else {}
 
     group = routing.get("group", "")
+    routed = _channel_list(routing)
+    if not routed and routing.get("channels") != []:
+        logger.error(
+            "notifications: %s has no list of channels, so it is sent nowhere "
+            "(notifications.E016)", notification_type,
+        )
     meta = request_meta(routing, variables)
     result.priority = meta.priority
     result.category = meta.category
@@ -725,7 +731,7 @@ def process_notification(
 
     if tag_facts and user_id and cancellation.is_over(user_id, notification_type, profile.tag):
         # Its cancel, or what superseded it, came first.
-        for channel in routing["channels"]:
+        for channel in routed:
             if only_channels is None or channel in only_channels:
                 _journal_skip(result, notification_type, channel, CANCELLED, user_id, lang)
         return result
@@ -770,11 +776,13 @@ def process_notification(
     # as designed and must stay quiet.
     any_delivered = False
     any_reachability_gap = False
-    for channel in routing["channels"]:
+    for channel in routed:
         if only_channels is not None and channel not in only_channels:
             continue
         refusal = _profile_refusal(profile, channel)
-        if refusal:
+        # An unfilled tag stops the push alone, so it goes on to the skip
+        # branch below, which lists the notification in the feed.
+        if refusal and refusal != COLLAPSE_INVALID:
             if refusal == PUSH_DATA_TOO_LARGE:
                 logger.error(
                     "notifications: %s not pushed — its push_data is over %d bytes",
@@ -824,6 +832,8 @@ def process_notification(
             )
             if decision.mode == quiet_hours.DROP:
                 skip_reason = QUIET_HOURS
+        # The recipient's own switch, and a quiet-hours drop, outrank the tag.
+        skip_reason = skip_reason or refusal
         if channel == "push" and decision.mode == quiet_hours.SILENT:
             msg = dataclasses.replace(msg, silent=True)
         if skip_reason:
@@ -1136,12 +1146,12 @@ def process_notification(
     # invitation got a 201 and created the row, but nobody was ever told —
     # "no email address for this recipient" sat at WARNING in a consumer
     # log and nothing downstream ever looked at it.
-    if routing["channels"] and any_reachability_gap and not any_delivered:
+    if routed and any_reachability_gap and not any_delivered:
         logger.error(
             "NOTIFICATION UNDELIVERABLE: %s reached no channel at all "
             "(tried %s) for user_id=%s email=%s phone=%s telegram=%s "
             "event_id=%s — the recipient was never notified",
-            notification_type, routing["channels"], user_id,
+            notification_type, routed, user_id,
             recipient_email, recipient_phone, recipient_telegram, event_id,
         )
     return result

@@ -226,12 +226,12 @@ def offers_choice(routing: dict | None) -> bool:
 
 def choice_types() -> list[str]:
     """The registered types whose mode the person may choose."""
-    from .routing import _effective_types
+    from .routing import _effective_types, _channel_list
 
     held = set(notifications_settings.QUIET_HOURS_CHANNELS or [])
     return sorted(
         name for name, routing in _effective_types().items()
-        if offers_choice(routing) and held & set(routing.get("channels") or ())
+        if offers_choice(routing) and held & set(_channel_list(routing))
     )
 
 
@@ -255,11 +255,12 @@ def keeps_record(routing: dict | None) -> bool:
     from .capabilities import feed_on
     from .categories import inbox_enabled
     from .feed import feed_when_undelivered, include_undelivered
+    from .routing import _channel_list
 
     routing = routing or {}
     return inbox_enabled(routing) or (
         feed_on() and include_undelivered() and feed_when_undelivered(routing)
-        and "push" in (routing.get("channels") or ())
+        and "push" in _channel_list(routing)
     )
 
 

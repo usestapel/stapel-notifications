@@ -145,6 +145,11 @@ STAPEL_NOTIFICATIONS = {
   is a host-side one since the channel registry below: register `webhook` and
   it gains both. `services.valid_pref_fields()` is the readable form of the
   answer.
+- `notifications.E016`: a type whose `channels` is missing or no list (a list or
+  tuple is one). At send time such a type goes to no channel and raises
+  nothing: an error is logged, and the inbox row of an inbox-enabled type is
+  still written. `"channels": []` is accepted: a type sent nowhere on purpose.
+  `get_channels(type)` returns a list for every type.
 - **Unsubscribe policy** (`routing.unsubscribe_allowed`, one decision behind
   both the footer and the `List-Unsubscribe` / `List-Unsubscribe-Post:
   One-Click` headers): an **allowlist** — the group must be in
@@ -987,7 +992,7 @@ before. `checks.E014` refuses a malformed declaration at startup.
 | Key | Value | Effect |
 |---|---|---|
 | `expires` | variable name, or seconds | Past the deadline: `skipped`/`expired`, asked at intake, at a quiet-hours release (before any digest or summary is counted) and right before the provider. Seconds count from the original bus event, whatever redelivery or release this is. A request with no readable deadline (missing, no offset, milliseconds) is `skipped`/`expires_invalid`, with a warning and the counter `notifications_expires_invalid_total{type}`. The inbox item is written either way |
-| `collapse` | `"call:{call_id}"` | `data.tag`: a later push with the tag replaces this one. It names one occurrence. A placeholder is `{name}` in ASCII, without a conversion or format spec (`E014`). A request that leaves one unfilled is not pushed (`skipped`/`collapse_invalid`, with a warning; other channels are sent); a cancel that does is ignored. With two or more variables each value is written with its length first (`3.abc`) |
+| `collapse` | `"call:{call_id}"` | `data.tag`: a later push with the tag replaces this one. It names one occurrence. A placeholder is `{name}` in ASCII, without a conversion or format spec (`E014`). A request that leaves one unfilled is not pushed (`skipped`/`collapse_invalid`, with a warning; other channels are sent, and the inbox row and feed item are written); a cancel that does is ignored. The person's own switch or a quiet-hours `drop` is reported instead of the tag. With two or more variables each value is written with its length first (`3.abc`) |
 | `push_data` | list of variables | Added to the push `data` as strings. None is added without it. Contract keys (`docs/push.json`) and FCM/APNs names are refused. Over 2048 bytes the push is refused: `skipped`/`push_data_too_large` |
 | `cancels` | a type | Remove that type's notification without a replacement |
 | `supersedes` | a type | Replace that type's notification under the same tag |
@@ -1212,7 +1217,7 @@ mutes the push, not the record. One definition (`feed.py`) feeds the page,
 | `delivery_state` | journal row | in `unread_count` |
 |---|---|---|
 | `delivered` | `sent`, a device was reached | yes |
-| `no_device` | `sent` with `device_count=0` or `devices_denied` | yes |
+| `no_device` | `sent` with `device_count=0` or `devices_denied`; `skipped` / `collapse_invalid` | yes |
 | `muted` | `skipped` / `category_muted`, `preference_off` or `quiet_hours` | **no** |
 | `held` | `deferred` / `quiet_hours` | yes |
 | `summarized` | `skipped` / `digested` (a `summary` digest stood for it) | yes |

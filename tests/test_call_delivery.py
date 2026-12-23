@@ -28,6 +28,7 @@ from stapel_notifications.delivery_profile import (
     parse_deadline,
     tag_of,
 )
+from stapel_notifications.feed import delivery_state, feed_queryset, unread_count
 from stapel_notifications.intake import handle_notification_requested
 from stapel_notifications.models import (
     DeferredDelivery,
@@ -292,13 +293,50 @@ def test_a_tag_of_one_variable_is_the_value_in_its_place(template, value, tag):
     assert tag_of("t", {"collapse": template}, {"call_id": value}) == tag
 
 
-def test_an_unfilled_tag_stops_the_push_only(uid, outbox):
+def test_an_unfilled_tag_stops_the_push_only(uid, outbox, mailoutbox):
     device(uid)
-    types = {"t.o": {"channels": ["push", "sms"], "group": "system", "collapse": "o:{oid}"}}
-    with conf(types, SMS_PROVIDER="mock"):
-        result = request(uid, "t.o", variables={}, phone="+15005550006")
+    types = {"t.o": {"channels": ["push", "sms", "email"], "group": "system", "inbox": True,
+                     "collapse": "o:{oid}", "template": "notifications/email/new_message.html"}}
+    with conf(types, SMS_PROVIDER="mock", EMAIL_PROVIDER="smtp"):
+        result = request(uid, "t.o", variables={}, phone="+15005550006", email="a@example.com")
     assert result.reason("push") == outcomes.COLLAPSE_INVALID and outbox == []
     assert result.channels["sms"].status == "sent"
+    assert result.channels["email"].status == "sent"
+    assert [m.to for m in mailoutbox] == [["a@example.com"]]
+    assert InboxItem.objects.get().pk == uuid.UUID(result.inbox_item_id)
+
+
+def feed_of(uid):
+    return [(delivery_state(row), row.reason) for row in feed_queryset(uid)]
+
+
+FEED = {"NOTIFICATIONS_INBOX": False, "FEED_INCLUDE_UNDELIVERED": True}
+
+
+def test_a_push_stopped_by_its_tag_is_in_the_feed(uid, outbox):
+    device(uid)
+    with conf(**FEED):
+        for _ in range(2):  # a redelivery adds no second item
+            result = request(uid, "call.missed", variables={"caller_name": "Ann"}, event_id="e1")
+        assert result.reason("push") == outcomes.COLLAPSE_INVALID and outbox == []
+        assert feed_of(uid) == [("no_device", outcomes.COLLAPSE_INVALID)]
+        assert unread_count(uid) == 1
+
+
+@pytest.mark.parametrize("reason", [outcomes.PREFERENCE_OFF, outcomes.QUIET_HOURS])
+def test_the_recipients_own_switch_outranks_an_unfilled_tag(uid, outbox, reason):
+    device(uid)
+    types = {"t.o": {"channels": ["push"], "group": "system", "collapse": "o:{oid}",
+                     "quiet_hours": "drop"}}
+    if reason == outcomes.PREFERENCE_OFF:
+        UserNotificationSettings.objects.create(user_id=uid, push_system=False)
+    else:
+        quiet(uid)
+    with conf(types, **FEED):
+        result = request(uid, "t.o", NIGHT, variables={})
+        assert result.reason("push") == reason and outbox == []
+        assert feed_of(uid) == [("muted", reason)]
+        assert unread_count(uid) == 0
 
 
 #: Read by ``str.format``, not by the renderer: each would stay as written, one

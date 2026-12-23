@@ -384,12 +384,19 @@ def registered_types() -> list[str]:
     return sorted({**NOTIFICATION_ROUTING, **(notifications_settings.TYPES or {})})
 
 
+def _channel_list(routing: dict | None) -> list[str]:
+    """The channels of a routing entry, always as a list.
+
+    A ``channels`` that is missing or no list (``checks.E016``) names nowhere
+    to send: every reader gets ``[]``.
+    """
+    channels = (routing or {}).get("channels")
+    return list(channels) if isinstance(channels, (list, tuple)) else []
+
+
 def get_channels(notification_type: str) -> list[str]:
     """Get channels for a notification type."""
-    routing = get_routing(notification_type)
-    if not routing:
-        return []
-    return routing.get("channels", [])
+    return _channel_list(get_routing(notification_type))
 
 
 def get_group(notification_type: str) -> str:

@@ -28,6 +28,7 @@ from .routing import (
     SWITCHABLE_GROUPS,
     UNSUBSCRIBABLE_GROUPS,
     VALID_GROUPS,
+    _channel_list,
     unsubscribe_allowed,
 )
 
@@ -285,7 +286,7 @@ def check_notification_channels_have_a_preference(app_configs, **kwargs):
         # same registration twice under two ids.
         if group not in SWITCHABLE_GROUPS:
             continue
-        for channel in routing.get("channels") or []:
+        for channel in _channel_list(routing):
             if f"{channel}_{group}" in valid:
                 continue
             errors.append(checks.Error(
@@ -303,6 +304,30 @@ def check_notification_channels_have_a_preference(app_configs, **kwargs):
                 ),
                 id="stapel_notifications.E004",
             ))
+    return errors
+
+
+@checks.register(checks.Tags.compatibility)
+def check_notification_channels_are_a_list(app_configs, **kwargs):
+    """E016: a type whose ``channels`` is missing or no list.
+
+    Such a type is sent on no channel. ``[]`` says so on purpose and is
+    accepted; an entry that is empty or ``None`` altogether is E001's.
+    """
+    errors = []
+    for notification_type, routing in sorted(_effective_types().items()):
+        if not routing or isinstance(routing.get("channels"), (list, tuple)):
+            continue
+        errors.append(checks.Error(
+            f"STAPEL_NOTIFICATIONS['TYPES'][{notification_type!r}] has "
+            f"channels={routing.get('channels')!r}, which is not a list, so this "
+            "type is sent on no channel.",
+            hint=(
+                "Name the channels, for example \"channels\": [\"push\"], or "
+                "declare \"channels\": [] for a type that is sent nowhere."
+            ),
+            id="stapel_notifications.E016",
+        ))
     return errors
 
 
@@ -422,7 +447,7 @@ def check_channel_providers_deliver(app_configs, **kwargs):
     routed = {
         channel
         for routing in _effective_types().values()
-        for channel in ((routing or {}).get("channels") or [])
+        for channel in _channel_list(routing)
     }
 
     warnings = []
@@ -520,7 +545,7 @@ def _delivering_channels() -> set[str]:
     routed = {
         channel
         for routing in _effective_types().values()
-        for channel in ((routing or {}).get("channels") or [])
+        for channel in _channel_list(routing)
     }
     live = set()
     for setting, channel, _registry in _provider_axes():
@@ -625,7 +650,7 @@ def check_unsubscribe_has_somewhere_to_point(app_configs, **kwargs):
     unsubscribable = sorted(
         ntype for ntype, routing in _effective_types().items()
         if unsubscribe_allowed(routing)
-        and "email" in ((routing or {}).get("channels") or [])
+        and "email" in _channel_list(routing)
     )
     if not unsubscribable:
         return []

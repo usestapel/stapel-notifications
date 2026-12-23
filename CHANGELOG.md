@@ -28,6 +28,7 @@
 - `checks.E015`: a `quiet_hours` word or `quiet_hours_choice` value that means
   nothing. `checks.W017`: a `drop` nothing would list. `checks.W012` also names
   a choice while the preferences screen is off.
+- `checks.E016`: a type whose `channels` is missing or no list.
 - `checks.W018`: a `quiet_hours` value that is no word (`0`, `""`); still held.
 - Error `error.400.invalid_quiet_hours_mode`.
 - `{sender_label}` and `{message_label}` in a type's text: a name or "Someone";
@@ -46,11 +47,20 @@
   string read as "hold", `"deliver"` and `"False"` included. The four mode words
   now mean what they say, and any other non-empty string refuses startup
   (`checks.E015`).
+- A type with no `channels`, or `None`, raised at send time, and the bus event
+  was retried into the dead-letter queue; a string was read letter by letter.
+  Such a type is now sent nowhere and logged, and startup refuses it
+  (`checks.E016`).
+- With `FEED_INCLUDE_UNDELIVERED` on, a push stopped as `collapse_invalid` is a
+  feed item (`delivery_state` `no_device`, counted in the badge). The person's
+  own switch or a quiet-hours `drop` is now reported ahead of the tag.
 
 ### Upgrade
 
 A type that declares none of the new keys is delivered as before.
 
+- A `TYPES` entry without a `channels` list. Before: passed startup; now:
+  `checks.E016` refuses it. Declare `"channels": []` for one sent nowhere.
 - One migration, `0018`: adds the column `QuietHours.modes` with a database
   default. No row is rewritten; 0.36 processes keep running beside it.
 - `GET capabilities/`. Before: six keys; now: eight, on every host.
