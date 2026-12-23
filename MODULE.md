@@ -1055,14 +1055,19 @@ duplicate, the digest push itself, and a type declaring
 `"feed_when_undelivered": False` while it is muted or held (security-class
 types and the digest never are).
 
-**One item per notification per person, whatever the redelivery order.** No
-muted or held item for an event the push delivery claim shows delivered, or
-that already has an item (a muted event redelivered at night becomes the
-same item, held). A send of an event with a muted, held or summarized item
-turns that item into the sent row in place — same `id`, `created_at`,
-`read_at` (only the delivery's columns are written) — the push's
-`data.notification_id` names it, and no second `notification.new` frame is
-sent. Every release outcome settles a held item (sent: in place; duplicate,
+**One item per notification per person, whatever the redelivery order.** Per
+event AND type, as the delivery claim is (one event may notify several
+types). No muted or held item for an event the push delivery claim shows
+delivered, or that already has an item (a muted event redelivered at night
+becomes the same item, held). A send of an event with a muted, held or
+summarized item turns that item into the sent row in place — same `id`,
+`created_at`, `read_at` (only the delivery's columns are written) — the
+push's `data.notification_id` names it, and no second `notification.new`
+frame is sent. The feed is ordered by when the notification happened, so an
+item settled in place keeps its place; the send budget
+(`destination_limits`) counts it at its send time (`data.sent_at_epoch`). A
+redelivery of an event already summarized turns its item back to held, or
+sends it, as 0.35's digest mode re-sends. Every release outcome settles a held item (sent: in place; duplicate,
 spent budget, nothing routed: out of the feed; switched off since: `muted`;
 failed: held until it succeeds or expires). Rows written while the switch
 was off carry no feed copy and stay journal-only after it is turned on.
@@ -1226,9 +1231,11 @@ shipped in English and Russian); each held push is journalled `skipped` /
 so does a type declaring `"summarize": False` (not counted; never summarised:
 security-class types and the digest). With `FEED_INCLUDE_UNDELIVERED` on the
 summary's badge is the feed count and its `data.notification_id` (its own
-journal row, no feed item) read with `POST feed/read/` marks the unread
-`summarized` items up to it read. No push outcome (the digest type routed
-off push) is no delivery: the rows are retried. Exactly once: the digest's
+journal row, no feed item) read with `POST feed/read/` marks read the
+unread `summarized` items it covered (`data.digest_event_id`), not an
+earlier window's. The digest type not routed to push releases the held
+pushes one by one, as `"each"` (`W016`); any other missing push outcome is
+retried. Exactly once: the digest's
 event id is `quiet-digest:<user>:<release_at>`, claimed in the
 delivery-claim table, so a re-run, a releaser that died after sending, or two
 releasers holding different rows of one window send it once; a releaser

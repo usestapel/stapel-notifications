@@ -156,11 +156,15 @@ def _mute_reason(row) -> str:
     ) or ""
 
 
-def _settle_feed_rows(rows, status: str, reason: str) -> None:
+def _settle_feed_rows(rows, status: str, reason: str, digest_event_id: str = "") -> None:
     """Move the held journal rows of ``rows`` to their outcome: the feed
     item (``FEED_INCLUDE_UNDELIVERED``) or, under ``"summary"``, the plain
     journal row. A no-op for rows held without either: they name no row,
-    as in 0.35."""
+    as in 0.35.
+
+    ``digest_event_id``: the digest that covered these rows, recorded on
+    each (``data.digest_event_id``) so reading that digest reads exactly
+    them (``feed.read_queryset``)."""
     from .models import NotificationLog
     from .outcomes import DEFERRED
 
@@ -169,15 +173,24 @@ def _settle_feed_rows(rows, status: str, reason: str) -> None:
         for r in rows
     ]
     ids = [i for i in ids if i]
-    if ids:
-        NotificationLog.objects.filter(id__in=ids, status=DEFERRED).update(
+    if not ids:
+        return
+    held = NotificationLog.objects.filter(id__in=ids, status=DEFERRED)
+    if not digest_event_id:
+        held.update(status=status, reason=reason)
+        return
+    for row_id, data in held.values_list("id", "data"):
+        NotificationLog.objects.filter(id=row_id, status=DEFERRED).update(
             status=status, reason=reason,
+            data={**(data or {}), "digest_event_id": digest_event_id},
         )
 
 
-def _digest(user_id, rows) -> bool:
-    outcome = _send_digest(user_id, rows, len(rows), _row_set_event_id(rows))
-    return not (outcome and outcome.status == FAILED)
+def _digest(user_id, rows) -> str:
+    """Send the inbox digest of ``rows``: its event id, or "" when it failed."""
+    event_id = _row_set_event_id(rows)
+    outcome = _send_digest(user_id, rows, len(rows), event_id)
+    return "" if outcome and outcome.status == FAILED else event_id
 
 
 def _row_set_event_id(rows) -> str:
@@ -220,6 +233,14 @@ def _unsummarizable_types() -> list[str]:
     return [t for t in registered_types() if not _summarizable(t)]
 
 
+def digest_routed_to_push() -> bool:
+    """Does the digest type route to push? A configuration fact: a summary
+    it cannot push is no summary, and its rows go out one by one."""
+    from .routing import get_channels
+
+    return "push" in get_channels(DIGEST_TYPE)
+
+
 def window_digest_event_id(user_id, release_at: dt.datetime) -> str:
     """The one digest of one recipient's window end."""
     instant = release_at.astimezone(dt.timezone.utc).isoformat()
@@ -240,11 +261,15 @@ def _release_window(user_id, release_at, rows, now, counts) -> list:
     window end.
 
     ``rows`` are the held pushes of the window THIS releaser claimed; another
-    releaser may hold the rest. Returns the rows to release one by one —
-    only ever a window holding a single push and no digest.
+    releaser may hold the rest. Returns the rows to release one by one: a
+    window holding a single push and no digest, and every window while the
+    digest type is not routed to push (``W016``) — as ``"each"`` would,
+    rather than retry a summary that cannot be pushed until the rows expire.
     """
     from .models import DeferredDelivery
 
+    if not digest_routed_to_push():
+        return rows
     event_id = window_digest_event_id(user_id, release_at)
     # Counted before the claim is asked: a digest deletes its rows only after
     # its claim exists, so "one row left" with no claim really is one push.
@@ -260,13 +285,13 @@ def _release_window(user_id, release_at, rows, now, counts) -> list:
         outcome = None
         failed = True
     else:
-        # No push outcome at all (the digest type routed off push) is no
-        # delivery: the rows are retried, not marked covered.
+        # No push outcome at all is no delivery: the rows are retried, not
+        # marked covered (routed off push was answered above).
         failed = outcome is None or outcome.status == FAILED
     if outcome is not None and outcome.status == SKIPPED and outcome.reason == DUPLICATE:
         if _window_digest_claimed(event_id, delivered_only=True):
             # Another releaser sent this window's digest: these are covered.
-            _settle_feed_rows(rows, SKIPPED, DIGESTED)
+            _settle_feed_rows(rows, SKIPPED, DIGESTED, event_id)
             _delete(rows)
             counts["raced"] += len(rows)
         else:
@@ -281,7 +306,7 @@ def _release_window(user_id, release_at, rows, now, counts) -> list:
     if failed:
         _give_up_or_retry(rows, now, counts)
         return []
-    _settle_feed_rows(rows, SKIPPED, DIGESTED)
+    _settle_feed_rows(rows, SKIPPED, DIGESTED, event_id)
     _delete(rows)
     counts["digests"] += 1
     counts["released"] += len(rows)
@@ -345,12 +370,12 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
             and release_mode() == "digest"
         ):
             try:
-                ok = _digest(user_id, inboxed)
+                digest_event_id = _digest(user_id, inboxed)
             except Exception:
                 logger.exception("notifications: digest release failed for %s", user_id)
-                ok = False
-            if ok:
-                _settle_feed_rows(inboxed, SKIPPED, DIGESTED)
+                digest_event_id = ""
+            if digest_event_id:
+                _settle_feed_rows(inboxed, SKIPPED, DIGESTED, digest_event_id)
                 _delete(inboxed)
                 counts["digests"] += 1
                 counts["released"] += len(inboxed)

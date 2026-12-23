@@ -715,19 +715,54 @@ def test_an_unknown_mode_releases_one_by_one_as_it_did(uid, device, night, outbo
 
 
 def test_a_summary_with_no_push_outcome_is_not_a_delivery(uid, device, night, outbox):
-    """L6: the digest type routed off push sends nothing; the held rows are
-    retried, not marked covered."""
-    types = {**TYPES, "notifications.digest": {"channels": ["sms"], "group": "system",
-                                               "inbox": False, "quiet_hours": False}}
+    """L6: a summary that the push channel gave no outcome for (the digest
+    type IS routed to push: a transient answer) is no delivery; the held
+    rows are retried, not marked covered."""
+    with conf(**SUMMARY), _at(NIGHT):
+        send(uid)
+        send(uid, "t.news")
+    with conf(**SUMMARY), _at(MORNING), \
+            mock.patch.object(deferred, "_send_digest", return_value=None):
+        counts = deferred.release_due()
+    assert counts["digests"] == 0 and counts["failed"] == 2 and outbox == []
+    assert DeferredDelivery.objects.filter(user_id=uid).count() == 2
+    assert not NotificationLog.objects.filter(user_id=uid, reason=outcomes.DIGESTED).exists()
+
+
+def test_a_digest_routed_off_push_releases_the_held_pushes_one_by_one(authed_client, uid, device, night, outbox):
+    """R2-4: the digest type routed off push is configuration, not a
+    transient failure: the window goes out as "each" would, at once, instead
+    of being retried for a day and dropped."""
+    from stapel_notifications.routing import NOTIFICATION_ROUTING
+
+    types = {**TYPES, "notifications.digest": {**NOTIFICATION_ROUTING["notifications.digest"],
+                                               "channels": ["email"]}}
     settings = {**SUMMARY, "TYPES": types}
     with conf(**settings), _at(NIGHT):
         send(uid)
         send(uid, "t.news")
     with conf(**settings), _at(MORNING):
         counts = deferred.release_due()
-    assert counts["digests"] == 0 and counts["failed"] == 2
-    assert DeferredDelivery.objects.filter(user_id=uid).count() == 2
-    assert not NotificationLog.objects.filter(user_id=uid, reason=outcomes.DIGESTED).exists()
+        body = page(authed_client)
+    assert sorted(types_pushed(outbox)) == ["t.news", "t.outage"]
+    assert counts["digests"] == 0 and counts["failed"] == 0
+    assert DeferredDelivery.objects.filter(user_id=uid).count() == 0
+    assert [i["delivery_state"] for i in body["items"]] == ["delivered", "delivered"]
+
+
+def test_w016_names_a_summary_whose_digest_is_not_pushed():
+    from stapel_notifications.checks import check_summary_digest_is_pushed
+    from stapel_notifications.routing import NOTIFICATION_ROUTING
+
+    off_push = {**TYPES, "notifications.digest": {**NOTIFICATION_ROUTING["notifications.digest"],
+                                                  "channels": ["email"]}}
+    with conf(**SUMMARY, TYPES=off_push):
+        (warning,) = check_summary_digest_is_pushed(None)
+    assert warning.id == "stapel_notifications.W016" and isinstance(warning, checks.Warning)
+    with conf(**SUMMARY):
+        assert check_summary_digest_is_pushed(None) == []
+    with conf(QUIET_HOURS_RELEASE="each", TYPES=off_push):
+        assert check_summary_digest_is_pushed(None) == []
 
 
 def test_settling_in_place_keeps_a_concurrent_read(uid):
@@ -826,3 +861,103 @@ def test_muted_and_held_items_send_no_alert_frame(uid, device, night):
         with conf(**ON), _at(MORNING):
             send(uid, "t.news")
         assert frame.call_count == 1, "a delivered push still announces itself"
+
+
+# ── review round 2 ───────────────────────────────────────────────────────
+
+TWO_TYPES = {**TYPES, "t.alert": {"channels": ["push"], "group": "system",
+                                  "category": "news", "inbox": False}}
+TWO_TEXT = {**BASE["TEXT"], "notification.t.alert.push_title": "Alert",
+            "notification.t.alert.push_body": "Check {street}"}
+
+
+def two(**extra):
+    return conf(TYPES=TWO_TYPES, TEXT=TWO_TEXT, **extra)
+
+
+def _items(client):
+    return sorted((i["notification_type"], i["title"], i["delivery_state"])
+                  for i in page(client)["items"])
+
+
+def test_two_types_sharing_an_event_id_stay_two_items(authed_client, uid, device, outbox):
+    """R2-1: the delivery claim keys on the type, so one business event may
+    notify several types. A delivered t.alert must not take over the muted
+    t.outage item of the same event id, in either order."""
+    mute(uid, "outages")
+    with two(**ON):
+        send(uid, "t.outage", event_id="order:1")   # muted: a feed item
+        send(uid, "t.alert", event_id="order:1")    # delivered
+        assert _items(authed_client) == [
+            ("t.alert", "Alert", "delivered"), ("t.outage", "Outage", "muted"),
+        ]
+        send(uid, "t.alert", event_id="order:2")    # delivered first
+        send(uid, "t.outage", event_id="order:2")   # then muted: still listed
+        assert _items(authed_client) == [
+            ("t.alert", "Alert", "delivered"), ("t.alert", "Alert", "delivered"),
+            ("t.outage", "Outage", "muted"), ("t.outage", "Outage", "muted"),
+        ]
+
+
+def test_reading_a_summary_does_not_read_an_earlier_windows_items(authed_client, uid, device, night, outbox):
+    """R2-2: today's summary reads the items it covered; last week's unread
+    summarized items stay unread."""
+    week = dt.timedelta(days=7)
+    with conf(**SUMMARY), _at(NIGHT - week):
+        send(uid)
+        send(uid, "t.news")
+    with conf(**SUMMARY), _at(MORNING - week):
+        deferred.release_due()
+    with conf(**SUMMARY), _at(NIGHT):
+        send(uid, street="New")
+        send(uid, "t.news", headline="New")
+    with conf(**SUMMARY), _at(MORNING):
+        deferred.release_due()
+        today = outbox[-1]["message"]["data"]["notification_id"]
+        answer = authed_client.post("/feed/read/", {"ids": [today]}, format="json").json()
+        body = page(authed_client)
+    assert types_pushed(outbox) == ["notifications.digest"] * 2
+    assert answer == {"marked": 2, "unread_count": 2}
+    unread = sorted(i["body"] for i in body["items"] if i["read_at"] is None)
+    assert unread == ["Hello", "Water is off on Pine"]
+
+
+LIMITED_TYPES = {**TYPES, "t.limited": {"channels": ["push"], "group": "system",
+                                        "category": "outages", "inbox": False,
+                                        "destination_limits": [[1, 3600]]}}
+
+
+@pytest.mark.parametrize("feed_switch", [False, True])
+def test_the_send_budget_counts_by_send_time_with_the_feed_switch_on_or_off(uid, device, night, outbox, feed_switch):
+    """R2-3: a type limited to 1 push an hour, two pushes held overnight,
+    released "each": one goes out and the second is rate-limited, as in
+    0.35 — also when the first is a held feed item sent in place (its
+    created_at is the night; it was SENT at 08:01)."""
+    settings = {"TYPES": LIMITED_TYPES, "QUIET_HOURS_RELEASE": "each",
+                "FEED_INCLUDE_UNDELIVERED": feed_switch}
+    with conf(**settings), _at(NIGHT):
+        send(uid, "t.limited")
+        send(uid, "t.limited")
+    with conf(**settings), _at(MORNING):
+        deferred.release_due()
+    assert len(outbox) == 1
+    assert ("skipped", "rate_limited") in _rows(uid)
+    with conf(**settings), _at(MORNING + dt.timedelta(minutes=61)):
+        send(uid, "t.limited")
+    assert len(outbox) == 2, "the hour since the SEND has passed"
+
+
+def test_a_muted_item_sent_in_place_by_a_redelivery_spends_the_budget(uid, device, outbox):
+    """R2-3: a week-old muted item that a redelivery now sends counts at its
+    send time."""
+    settings = {**ON, "TYPES": LIMITED_TYPES}
+    mute(uid)
+    with conf(**settings), _at(NIGHT - dt.timedelta(days=7)):
+        send(uid, "t.limited", event_id="evt-old")
+    CategoryPreference.objects.filter(user_id=uid).delete()
+    with conf(**settings), _at(MORNING):
+        send(uid, "t.limited", event_id="evt-old")
+    with conf(**settings), _at(MORNING + dt.timedelta(minutes=5)):
+        send(uid, "t.limited")
+    assert len(outbox) == 1
+    assert ("skipped", "rate_limited") in _rows(uid)

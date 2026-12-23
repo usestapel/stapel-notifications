@@ -34,10 +34,12 @@ journal-only. A type opts out with ``"feed_when_undelivered": False``
 (security-class types and the digest never are feed items while undelivered).
 
 One item per notification per recipient, whatever the redelivery order
-(``services``): no muted or held item for an event already delivered on push
-(the delivery claim says so) or that already has one, and a send of an event
-that has a muted, held or summarized item turns that item into the sent row
-in place (same id, ``created_at``, ``read_at``). Every release outcome settles
+(``services``), keyed on the event AND the type as the delivery claim is: no
+muted or held item for an event already delivered on push (the delivery
+claim says so) or that already has one, and a send of an event that has a
+muted, held or summarized item turns that item into the sent row in place
+(same id, ``created_at``, ``read_at``: the feed is ordered by when the
+notification happened; the send moment is ``data.sent_at_epoch``). Every release outcome settles
 a held item (``deferred._replay``). Muted and held items send no
 ``notification.new`` frame: they are not alerts.
 
@@ -207,7 +209,9 @@ def read_queryset(user_id, ids):
 
     A summary push names its own journal row (``data.notification_id``),
     which is no feed item while the switch is on. Reading it reads what it
-    summarised: the caller's unread ``summarized`` items up to it.
+    summarised: the caller's unread ``summarized`` items that this digest
+    covered (``data.digest_event_id``, written when its window was
+    released), not an earlier window's.
     """
     from .deferred import DIGEST_TYPE
     from .models import NotificationLog
@@ -215,14 +219,15 @@ def read_queryset(user_id, ids):
     unread = feed_queryset(user_id).filter(read_at__isnull=True)
     picked = Q(id__in=ids)
     if include_undelivered():
-        last = (
-            NotificationLog.objects.filter(
+        digests = [
+            event_id for event_id in NotificationLog.objects.filter(
                 id__in=ids, user_id=user_id, channel="push",
                 notification_type=DIGEST_TYPE, status="sent",
-            ).order_by("-created_at").values_list("created_at", flat=True).first()
-        )
-        if last is not None:
-            picked |= _states((SUMMARIZED,)) & Q(created_at__lte=last)
+            ).values_list("data__event_id", flat=True)
+            if event_id
+        ]
+        if digests:
+            picked |= _states((SUMMARIZED,)) & Q(data__digest_event_id__in=digests)
     return unread.filter(picked)
 
 

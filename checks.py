@@ -1167,3 +1167,26 @@ def check_summary_has_a_centre(app_configs, **kwargs):
         hint="Turn FEED_INCLUDE_UNDELIVERED on (or the inbox).",
         id="stapel_notifications.W015",
     )]
+
+
+@checks.register(checks.Tags.compatibility)
+def check_summary_digest_is_pushed(app_configs, **kwargs):
+    """W016 — a quiet-hours summary whose digest type is not routed to push.
+
+    ``QUIET_HOURS_RELEASE = "summary"`` sends one ``notifications.digest``
+    push per window; a host ``TYPES`` entry that routes the digest off push
+    leaves no summary to send, so held pushes are released one by one, as
+    ``"each"`` would.
+    """
+    from .capabilities import release_mode
+    from .deferred import DIGEST_TYPE, digest_routed_to_push
+
+    if release_mode() != "summary" or digest_routed_to_push():
+        return []
+    return [checks.Warning(
+        "STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']='summary' but "
+        f"{DIGEST_TYPE!r} is not routed to push: held pushes are released "
+        "one by one, as 'each'.",
+        hint=f"Route {DIGEST_TYPE!r} to push, or set QUIET_HOURS_RELEASE to 'each'.",
+        id="stapel_notifications.W016",
+    )]

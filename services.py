@@ -729,7 +729,7 @@ def process_notification(
             feed_row is None and channel == "push" and user_id and event_id
             and feed_rows.include_undelivered()
         ):
-            feed_row = _existing_feed_row(user_id, event_id)
+            feed_row = _existing_feed_row(user_id, event_id, notification_type)
         msg = ChannelMessage(
             channel=channel,
             notification_type=notification_type,
@@ -762,8 +762,8 @@ def process_notification(
                 channel == "push" and user_id and feed_rows.include_undelivered()
                 and feed_rows.feed_when_undelivered(routing)
                 and not feed_row
-                and not _push_delivered(event_id, recipient)
-                and _first_feed_record(event_id, channel, recipient)
+                and not _push_delivered(event_id, recipient, _template_version(msg))
+                and _first_feed_record(event_id, channel, recipient, notification_type)
             )
             entry = NotificationLog.objects.create(
                 user_id=user_id,
@@ -797,7 +797,7 @@ def process_notification(
                     channel == "push" and feed_rows.include_undelivered()
                     and feed_rows.feed_when_undelivered(routing)
                     and not feed_row
-                    and not _push_delivered(event_id, recipient)
+                    and not _push_delivered(event_id, recipient, _template_version(msg))
                 )
                 feed_row_id = uuid.uuid4() if as_new_item else (
                     uuid.UUID(str(feed_row)) if feed_row and channel == "push" else None
@@ -1070,17 +1070,20 @@ def _feed_copy(notification_type, all_vars, variables, routing, choice, event_id
     }
 
 
-#: The delivery-claim slot a muted feed row takes, so a redelivered request
-#: does not write a second feed item (``template_version`` of the claim).
-FEED_RECORD_CLAIM = "feed-record"
+#: Prefix of the delivery-claim slot a muted feed row takes, so a
+#: redelivered request does not write a second feed item
+#: (``template_version`` of the claim: ``feed-record:<type>``). Per type, as
+#: a delivery claim is: one event may notify several types.
+FEED_RECORD_CLAIM = "feed-record:"
 
 
-def _first_feed_record(event_id, channel, recipient) -> bool:
-    """Is this the first muted feed row for this event? Claimed in the
-    same table, and by the same unique constraint, as a delivery."""
-    if not claim_delivery(event_id, channel, recipient, FEED_RECORD_CLAIM):
+def _first_feed_record(event_id, channel, recipient, notification_type) -> bool:
+    """Is this the first muted feed row of this type for this event? Claimed
+    in the same table, and by the same unique constraint, as a delivery."""
+    slot = FEED_RECORD_CLAIM + notification_type
+    if not claim_delivery(event_id, channel, recipient, slot):
         return False
-    confirm_delivery(event_id, channel, recipient, FEED_RECORD_CLAIM)
+    confirm_delivery(event_id, channel, recipient, slot)
     return True
 
 
@@ -1093,10 +1096,19 @@ def _settle_feed_row(row_id, user_id, fields: dict, library_facts: dict):
     the other. Only the delivery's columns are written (``update_fields``):
     a ``POST feed/read/`` landing meanwhile keeps its ``read_at``. ``save()``
     still runs, so the journal's own filter applies.
+
+    The row keeps ``created_at`` (when the notification happened: its place
+    in the feed) and records the send moment in ``data.sent_at_epoch``, the
+    clock the per-destination send budget reads (``rate_limits``).
     """
+    from django.utils import timezone
+
+    from .rate_limits import SENT_AT_KEY
+
     row = NotificationLog.objects.filter(id=row_id, channel="push").first()
     if row is None:
         return None
+    fields = {**fields, "data": {**fields.get("data", {}), SENT_AT_KEY: timezone.now().timestamp()}}
     row.user_id = user_id
     for name, value in fields.items():
         setattr(row, name, value)
@@ -1105,8 +1117,9 @@ def _settle_feed_row(row_id, user_id, fields: dict, library_facts: dict):
     return row
 
 
-def _existing_feed_row(user_id, event_id):
-    """The id of this person's undelivered feed item for ``event_id``."""
+def _existing_feed_row(user_id, event_id, notification_type):
+    """The id of this person's undelivered feed item of this type for
+    ``event_id`` (one event may notify several types, as its claims do)."""
     from .feed import FEED_MARKER, UNDELIVERED_STATES
 
     from django.db.models import Q
@@ -1117,14 +1130,15 @@ def _existing_feed_row(user_id, event_id):
     return (
         NotificationLog.objects.filter(
             states, user_id=user_id, channel="push", data__has_key=FEED_MARKER,
-            data__event_id=event_id,
+            notification_type=notification_type, data__event_id=event_id,
         ).order_by("created_at").values_list("id", flat=True).first()
     )
 
 
-def _push_delivered(event_id, recipient) -> bool:
-    """Was this event already delivered on push to this recipient? Read
-    from the delivery claim itself, the same row that makes the send
+def _push_delivered(event_id, recipient, template_version) -> bool:
+    """Was this event already delivered on push to this recipient, as this
+    type (``template_version``: the claim's own key, ``_template_version``)?
+    Read from the delivery claim itself, the same row that makes the send
     exactly-once."""
     if not event_id:
         return False
@@ -1132,8 +1146,8 @@ def _push_delivered(event_id, recipient) -> bool:
 
     return NotificationDelivery.objects.filter(
         event_id=event_id, channel="push", recipient=recipient,
-        state=NotificationDelivery.DELIVERED,
-    ).exclude(template_version=FEED_RECORD_CLAIM).exists()
+        template_version=template_version, state=NotificationDelivery.DELIVERED,
+    ).exists()
 
 
 def _push_devices_all_denied(user_id) -> bool:

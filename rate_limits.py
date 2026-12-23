@@ -9,7 +9,11 @@ may receive it::
     }
 
 Counted from the journal: ``sent`` rows of this type on this channel to this
-recipient inside each window. A spent budget skips the channel with reason
+recipient SENT inside each window. A row is sent when it is written
+(``created_at``), except a feed item settled in place
+(``FEED_INCLUDE_UNDELIVERED``: a held or muted item a later send turns into
+the sent row keeps ``created_at``, when the notification happened), which
+records its send moment as ``data.sent_at_epoch``. A spent budget skips the channel with reason
 ``rate_limited`` — it is not a failure to retry. Types without the key are
 not limited here (0.31 behaviour); a producer's own cooldown remains its
 first line. Under true concurrency two sends may both see the last free
@@ -22,6 +26,10 @@ import datetime as dt
 import logging
 
 logger = logging.getLogger(__name__)
+
+#: ``NotificationLog.data`` key of a row settled in place: when it was sent
+#: (Unix seconds).
+SENT_AT_KEY = "sent_at_epoch"
 
 
 def limits_of(routing: dict | None) -> list[tuple[int, int]]:
@@ -41,6 +49,7 @@ def budget_spent(notification_type: str, routing: dict | None, channel: str,
                  recipient: str, now: dt.datetime | None = None) -> bool:
     """True when ``recipient`` already received this type its allowed number
     of times in any declared window."""
+    from django.db.models import Q
     from django.utils import timezone
 
     from .models import NotificationLog
@@ -56,7 +65,9 @@ def budget_spent(notification_type: str, routing: dict | None, channel: str,
         status="sent",
     )
     for count, seconds in limits:
-        if rows.filter(created_at__gte=now - dt.timedelta(seconds=seconds)).count() >= count:
+        since = now - dt.timedelta(seconds=seconds)
+        sent_in_window = Q(created_at__gte=since) | Q(**{f"data__{SENT_AT_KEY}__gte": since.timestamp()})
+        if rows.filter(sent_in_window).count() >= count:
             return True
     return False
 

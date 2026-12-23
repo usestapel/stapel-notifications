@@ -57,6 +57,13 @@ JOURNAL_KEYS = frozenset({
     # "sent on the first try", and the whole point of the repair is that
     # somebody can audit which letters were late.
     "resent_from_skipped",
+    # FEED_INCLUDE_UNDELIVERED: when a feed item settled in place was sent
+    # (its created_at stays when the notification happened); the send
+    # budget counts it by this (rate_limits).
+    "sent_at_epoch",
+    # The event id of the quiet-hours digest that covered this summarized
+    # item: reading that digest reads exactly the items it stood for (feed).
+    "digest_event_id",
 })
 
 #: Facts only the library writes: a code delivery's mode and the provider's

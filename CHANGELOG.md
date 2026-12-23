@@ -23,14 +23,20 @@ with "digest", "each" and an unknown mode, each transcript recorded on
 - Muted items are listed and do not count: `unread_count` (page envelope,
   `POST feed/read/`) and the push `data.badge` exclude them. `POST feed/read/`
   with `all: true` marks them read too.
-- One item per notification per person, whatever the redelivery order. No
-  muted or held item is written for an event the push delivery claim shows
+- One item per notification per person, whatever the redelivery order —
+  per event and type, as the delivery claim is (one event may notify
+  several types). No muted or held item is written for an event the push delivery claim shows
   delivered, or that already has an item (a muted event redelivered at
   night is the same item, now held). A send of an event with a muted, held
   or summarized item turns that item into the sent row in place (same `id`,
   `created_at`, `read_at`; only the delivery's columns are written, so a
   concurrent mark-read is kept); its push names that id in
   `data.notification_id`, and no second `notification.new` frame is sent.
+  The feed is ordered by when the notification happened: an item settled in
+  place keeps its place. Its send moment is `data.sent_at_epoch`, and
+  `destination_limits` counts it then, so a budget holds with the switch on
+  as off. A redelivery of an event already summarized turns its item back
+  to held, or sends it, as 0.35's digest mode re-sends.
 - Every release outcome settles a held item: sent → in place; a duplicate
   of a delivery made elsewhere, a spent budget, nothing routed → the journal
   outcome, out of the feed; a switch moved while held → `muted`; a failure
@@ -64,8 +70,12 @@ with "digest", "each" and an unknown mode, each transcript recorded on
 - The summary's badge is the feed's `unread_count` while
   `FEED_INCLUDE_UNDELIVERED` is on, inbox or not. Its `data.notification_id`
   is its own journal row, which is no feed item then; `POST feed/read/` with
-  that id marks the caller's unread `summarized` items up to it read.
-- A summary with no push outcome (the digest type routed off push) is no
+  that id marks read the caller's unread `summarized` items it covered (each
+  records the digest's event id, `data.digest_event_id`), not an earlier
+  window's.
+- With `notifications.digest` not routed to push (a host `TYPES` entry), no
+  summary can be pushed: the held pushes go out one by one, as `"each"`
+  (`checks.W016` warns). Any other summary with no push outcome is no
   delivery: the held rows are retried, not marked covered.
 - Exactly once per person and window end: the digest's event id is
   `quiet-digest:<user>:<release_at>` in the delivery-claim table. A re-run,
@@ -91,6 +101,8 @@ with "digest", "each" and an unknown mode, each transcript recorded on
   the inbox on (the summary would link to a centre that lists nothing it
   stands for). `checks.W011` no longer flags `INBOX_URL` with the inbox off
   when `"summary"` uses it.
+- New `checks.W016`: `"summary"` with `notifications.digest` not routed to
+  push.
 - `docs/push.json`: the `badge` and `notification_id` descriptions say what
   they are for the digest.
 
@@ -103,8 +115,9 @@ behaviour. Clients: do not alert on an item whose `delivery_state` is
 
 **Known limits.** A summary's count can include a held push found muted by
 a later partial run; a held push that keeps failing for 24 h leaves the
-feed; no socket frame announces an item's state change (the next page read
-shows it).
+feed; no socket frame announces an item's state change, a held or muted
+item sent in place included (`notification.new` means a row at the top of
+the feed; the next page read shows it).
 
 ## 0.35.2 - 2026-12-22
 
