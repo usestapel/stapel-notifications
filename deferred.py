@@ -10,6 +10,8 @@ a redelivered request defers once.
 ``manage.py release_deferred_notifications`` on a schedule (every minute is
 fine; it is a no-op with nothing due):
 
+* what expired while held (a type's ``expires``) is settled first, as
+  ``expired``: no digest or summary counts it;
 * a row is taken with a compare-and-set ``UPDATE … WHERE claimed_at IS
   NULL`` — two releasers never both take it — and deleted once delivered;
   a claim whose process died is taken over after ``DELIVERY_CLAIM_TTL``;
@@ -50,7 +52,8 @@ fine; it is a no-op with nothing due):
   stale (``DELIVERY_CLAIM_TTL``) rather than on every run, and is dropped
   24 hours past due;
 * the replay reuses the request's event id, so the per-channel delivery
-  claim (``NotificationDelivery``) is a second gate against a double send.
+  claim (``NotificationDelivery``) is a second gate against a double send;
+* a run ends by deleting outdated cancel records (``cancellation.sweep``).
 """
 from __future__ import annotations
 
@@ -61,6 +64,7 @@ import logging
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from .cancellation import sweep as sweep_cancel_records
 from .capabilities import inbox_on, release_mode
 from .conf import notifications_settings
 from .outcomes import (
@@ -331,22 +335,41 @@ def _release_window(user_id, release_at, rows, now, counts) -> list:
     return []
 
 
-def _decide_again(row, now):
-    """The quiet-hours decision for a held row whose recipient's window is open."""
+def _deadline_profile(row):
+    """The held request's profile, its deadline only."""
     from .cancellation import MAX_RING_LIFETIME, cancellable_types
     from .delivery_profile import EXPIRES, profile_of
-    from .quiet_hours import decide
     from .routing import get_routing
 
     routing = get_routing(row.notification_type) or {}
     request = row.request or {}
-    deadline = profile_of(
+    return profile_of(
         row.notification_type, {k: v for k, v in routing.items() if k == EXPIRES},
         request.get("variables"), request.get("requested_at"),
         max_lifetime=MAX_RING_LIFETIME if row.notification_type in cancellable_types() else None,
-    ).deadline
-    return decide(row.user_id, row.notification_type, routing, row.priority, row.channel,
-                  deadline=deadline, now=now)
+    )
+
+
+def _decide_again(row, now):
+    """The quiet-hours decision for a held row whose recipient's window is open."""
+    from .quiet_hours import decide
+    from .routing import get_routing
+
+    return decide(row.user_id, row.notification_type, get_routing(row.notification_type) or {},
+                  row.priority, row.channel, deadline=_deadline_profile(row).deadline, now=now)
+
+
+def _settle_expired(rows, now, counts) -> list:
+    """Release the rows past their deadline on their own (the send refuses and
+    journals them); the rest are returned."""
+    alive = []
+    for row in rows:
+        profile = _deadline_profile(row)
+        if profile.deadline_invalid or profile.expired():
+            _replay_or_retry(row, now, counts)
+        else:
+            alive.append(row)
+    return alive
 
 
 def _release_into_window(rows, again, now, counts) -> None:
@@ -415,7 +438,7 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
         if muted:
             _delete(muted)
             counts["muted"] += len(muted)
-        mine = [r for r in mine if r not in muted]
+        mine = _settle_expired([r for r in mine if r not in muted], now, counts)
         pushes = [r for r in mine if r.channel == "push"]
         others = [r for r in mine if r.channel != "push"]
         summary = release_mode() == "summary"
@@ -454,6 +477,7 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
             pushes = [r for r in pushes if r not in inboxed]
         for row in pushes + others:
             _replay_or_retry(row, now, counts)
+    sweep_cancel_records()
     return counts
 
 

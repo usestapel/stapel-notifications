@@ -1497,7 +1497,7 @@
           },
           "push_cancel": {
             "type": "boolean",
-            "description": "Whether the push provider can take a shown notification back from a device",
+            "description": "Whether the push provider can take a sent notification back from a device",
             "example": true
           }
         },

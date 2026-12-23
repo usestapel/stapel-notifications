@@ -48,11 +48,13 @@ DIGESTED = "digested"
 EXPIRED = "expired"
 #: The type declares a deadline and the request carried no readable one.
 EXPIRES_INVALID = "expires_invalid"
+#: The type declares a tag (``"collapse"``) and the request does not fill it.
+COLLAPSE_INVALID = "collapse_invalid"
 #: Cancelled or superseded before it could be sent (cancellation.py).
 CANCELLED = "cancelled"
 #: The declared ``push_data`` is over the size limit: refused, not truncated.
 PUSH_DATA_TOO_LARGE = "push_data_too_large"
-#: A cancel of something no device was shown: nothing to take back.
+#: A cancel of something that was sent to no device: nothing to take back.
 NOT_SHOWN = "not_shown"
 #: The push provider has no ``cancel()``.
 CANCEL_UNSUPPORTED = "cancel_unsupported"
@@ -70,6 +72,7 @@ REASONS = (
     DIGESTED,
     EXPIRED,
     EXPIRES_INVALID,
+    COLLAPSE_INVALID,
     CANCELLED,
     PUSH_DATA_TOO_LARGE,
     NOT_SHOWN,
@@ -110,6 +113,7 @@ __all__ = [
     "CANCELLED",
     "CANCEL_UNSUPPORTED",
     "CATEGORY_MUTED",
+    "COLLAPSE_INVALID",
     "ChannelOutcome",
     "DEFERRED",
     "DEVICES_DENIED",

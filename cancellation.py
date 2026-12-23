@@ -17,7 +17,11 @@ Either one ends the target for this person and tag:
 * a delivery still held is deleted; its feed and inbox items are marked read;
 * a cancel goes to exactly the devices the target's push was SENT to
   (``NotificationLog.device_outcomes``), each at most once. A target that was
-  held, muted, expired or never sent was shown nowhere, so nothing is sent;
+  held, muted, expired or never sent went nowhere, so nothing is sent;
+* a cancel lives no longer than the target could still be delivered. A push
+  service accepts a push for a device that is offline, so "sent" is not
+  "displayed": a cancel that outlived the target could be the only thing such
+  a device receives. Past the target's deadline no cancel is sent at all;
 * a target that arrives late (reordering, a redelivery, a send in flight) is
   stopped by a tombstone, ``TOMBSTONE_TTL`` = 86400 s. Rule: it outlives any
   target. A cancellable type must declare ``expires`` (``checks.E014``) and
@@ -26,24 +30,35 @@ Either one ends the target for this person and tag:
   own deadline.
 
 Tombstones and per-device cancel claims are rows of the delivery-claim table
-under this module's own ``cancel:`` / ``cancel-push:`` ids; rows older than
-the lifetime are deleted whenever a new tombstone is written.
+under this module's own ``cancel:`` / ``cancel-push:`` ids. A new tombstone
+deletes the outdated rows of its own occurrence; the quiet-hours release run
+deletes the rest, a batch at a time (``sweep``).
 """
 from __future__ import annotations
 
 import datetime as dt
 import logging
 
+from django.db.models import Q
 from django.utils import timezone
 
 from .delivery import claim, confirm, release
-from .delivery_profile import CANCELS, SUPERSEDES, profile_of, tag_ref
+from .delivery_profile import (
+    CANCELS,
+    SUPERSEDES,
+    DeliveryProfile,
+    now_epoch,
+    profile_of,
+    tag_ref,
+)
 from .models import DeferredDelivery, InboxItem, NotificationDelivery, NotificationLog
 from .outcomes import (
     CANCEL_UNSUPPORTED,
     CANCELLED,
     DUPLICATE,
+    EXPIRED,
     FAILED,
+    NO_ADDRESS,
     NOT_SHOWN,
     PROVIDER_FAILED,
     PROVIDER_UNCONFIGURED,
@@ -66,6 +81,27 @@ _DEVICE_CLAIM = "cancel-push:"
 #: Journal/inbox ``data`` key holding ``tag_ref`` of a cancellable row
 #: (``telemetry.INTERNAL_KEYS``: never a caller's, never shown to a client).
 TAG_REF_KEY = "push_tag_ref"
+#: Unix seconds after which the row's push can no longer be delivered; the
+#: second one for web, where ``PUSH_WEB_TTL`` may end it sooner.
+DEADLINE_KEY = "push_deadline"
+WEB_DEADLINE_KEY = "push_web_deadline"
+
+#: Outdated rows one ``sweep`` deletes.
+SWEEP_BATCH = 1000
+
+
+def facts(profile: DeliveryProfile) -> dict:
+    """What the row of a cancellable push keeps for its cancel. Asked before
+    the push is sent, so the web deadline is never later than the push's own."""
+    from .push_payload import configured_web_ttl
+
+    kept: dict = {TAG_REF_KEY: tag_ref(profile.tag)}
+    if profile.deadline is not None:
+        kept[DEADLINE_KEY] = profile.deadline
+        web_ttl = configured_web_ttl()
+        if web_ttl:
+            kept[WEB_DEADLINE_KEY] = min(profile.deadline, now_epoch() + web_ttl)
+    return kept
 
 
 def is_cancel(routing: dict | None) -> bool:
@@ -93,10 +129,11 @@ def is_over(user_id, notification_type: str, tag: str) -> bool:
 
 def close(user_id, target: str, tag: str) -> None:
     """End ``target`` for this person: tombstone, held rows, feed and inbox."""
+    # Outdated rows of this very occurrence would pass for new ones.
     NotificationDelivery.objects.filter(
-        event_id__startswith=_TOMBSTONE, created_at__lte=_cutoff()).delete()
-    NotificationDelivery.objects.filter(
-        event_id__startswith=_DEVICE_CLAIM, created_at__lte=_cutoff()).delete()
+        event_id__in=[f"{prefix}{target}:{tag_ref(tag)}" for prefix in (_TOMBSTONE, _DEVICE_CLAIM)],
+        channel="push", recipient=str(user_id), created_at__lte=_cutoff(),
+    ).delete()
     NotificationDelivery.objects.get_or_create(
         event_id=f"{_TOMBSTONE}{target}:{tag_ref(tag)}", channel="push",
         recipient=str(user_id), template_version="",
@@ -104,6 +141,18 @@ def close(user_id, target: str, tag: str) -> None:
     )
     _drop_held(user_id, target, tag)
     _mark_read(user_id, target, tag)
+
+
+def sweep() -> int:
+    """Delete up to ``SWEEP_BATCH`` outdated rows of this module; how many."""
+    ours = Q(event_id__startswith=_TOMBSTONE) | Q(event_id__startswith=_DEVICE_CLAIM)
+    outdated = list(
+        NotificationDelivery.objects.filter(ours, created_at__lte=_cutoff())
+        .order_by().values_list("pk", flat=True)[:SWEEP_BATCH]
+    )
+    if outdated:
+        NotificationDelivery.objects.filter(pk__in=outdated).delete()
+    return len(outdated)
 
 
 def _cutoff() -> dt.datetime:
@@ -143,15 +192,20 @@ def _mark_read(user_id, target: str, tag: str) -> None:
         broadcast_feed_read(user_id, rows, False, unread_count(user_id))
 
 
-def _shown(user_id, target: str, tag: str) -> dict:
-    """``{device pk: journal row id}`` of the devices the target reached."""
+def _sent_to(user_id, target: str, tag: str) -> dict:
+    """``{device pk: (journal row id, last whole second the push can arrive)}``
+    of the devices the target was sent to, by its latest push to each. A row
+    without a deadline (``checks.E014`` refuses the declaration) counts as past."""
     rows = NotificationLog.objects.filter(
         user_id=user_id, channel="push", notification_type=target, status=SENT,
         **{f"data__{TAG_REF_KEY}": tag_ref(tag)},
-    ).order_by("created_at").values_list("id", "device_outcomes")
+    ).order_by("created_at").values_list("id", "data", "device_outcomes")
     return {
-        entry["device"]: row_id
-        for row_id, outcomes in rows
+        entry["device"]: (row_id, int(
+            (entry.get("platform") == "web" and data.get(WEB_DEADLINE_KEY))
+            or data.get(DEADLINE_KEY) or 0
+        ))
+        for row_id, data, outcomes in rows
         for entry in outcomes or ()
         if entry.get("outcome") == SENT and entry.get("device") is not None
     }
@@ -176,8 +230,8 @@ def replaced_on(user_id, target: str, tag: str, device_outcomes) -> None:
 
 def withdraw(user_id, target: str, tag: str, *, variables: dict,
              language: str | None = None, late: bool = False) -> ChannelOutcome:
-    """Send the bare cancel to every device that shows the target and has
-    neither been told nor had it replaced.
+    """Send the bare cancel to every device the target was sent to and can
+    still arrive at, unless it was told already or had the target replaced.
 
     ``late``: the target's push was in flight while it was ended, so it
     arrived after whatever was sent then. That is claimed apart."""
@@ -186,9 +240,14 @@ def withdraw(user_id, target: str, tag: str, *, variables: dict,
     from .channels.push import cancel_push
     from .routing import get_routing
 
-    shown = _shown(user_id, target, tag)
-    if not shown:
+    sent_to = _sent_to(user_id, target, tag)
+    if not sent_to:
         return ChannelOutcome(SKIPPED, NOT_SHOWN)
+    # A time-to-live is a whole second at least.
+    earliest = now_epoch() + 1
+    sent_to = {pk: row for pk, row in sent_to.items() if row[1] >= earliest}
+    if not sent_to:
+        return ChannelOutcome(SKIPPED, EXPIRED)
     cancel_type = _cancel_type_of(target)
     routing = get_routing(cancel_type) or {}
     profile = profile_of(cancel_type, {
@@ -198,14 +257,13 @@ def withdraw(user_id, target: str, tag: str, *, variables: dict,
         return ChannelOutcome(SKIPPED, PUSH_DATA_TOO_LARGE)
 
     devices = [
-        pk for pk in shown if claim(*_device_claim(user_id, target, tag, pk, late))
+        pk for pk in sent_to if claim(*_device_claim(user_id, target, tag, pk, late))
     ]
     if not devices:
         return ChannelOutcome(SKIPPED, DUPLICATE)
     data = {
         **profile.push_data,
         **_contract_data(user_id, target, cancel_type, routing),
-        "notification_id": str(shown[devices[-1]]),
         "tag": tag,
         "cancel": "1",
     }
@@ -214,16 +272,25 @@ def withdraw(user_id, target: str, tag: str, *, variables: dict,
         title = _cancel_title(cancel_type, user_id, language)
         if title:
             data["cancel_title"] = title
-        report = cancel_push(str(user_id), data, devices)
-        if report is None:
-            logger.warning(
-                "notifications: %s not sent — the push provider has no cancel()", cancel_type)
-            return ChannelOutcome(SKIPPED, CANCEL_UNSUPPORTED)
-        failed = {o["device"] for o in report.outcomes if o.get("outcome") == FAILED}
-        done = set(devices) - failed
+        failed = False
+        for until in sorted({sent_to[pk][1] for pk in devices}):
+            group = [pk for pk in devices if sent_to[pk][1] == until]
+            report = cancel_push(str(user_id), {
+                **data, "notification_id": str(sent_to[group[-1]][0]), "deadline": str(until),
+            }, group)
+            if report is None:
+                logger.warning(
+                    "notifications: %s not sent — the push provider has no cancel()", cancel_type)
+                return ChannelOutcome(SKIPPED, CANCEL_UNSUPPORTED)
+            if report.outcomes:
+                done.update(o["device"] for o in report.outcomes if o.get("outcome") == SENT)
+            elif report.sent:
+                done.update(group)  # a provider that only counts
+            failed = failed or any(o.get("outcome") == FAILED for o in report.outcomes)
         if failed:
             return ChannelOutcome(FAILED, PROVIDER_FAILED)
-        return ChannelOutcome(SENT)
+        # None: the devices are gone, muted or somebody else's by now.
+        return ChannelOutcome(SENT) if done else ChannelOutcome(SKIPPED, NO_ADDRESS)
     except Exception as exc:  # noqa: BLE001 - reported as an outcome, like any send
         logger.error("notifications: cancel of %s for %s failed: %s", target, user_id, exc)
         return ChannelOutcome(
@@ -310,14 +377,18 @@ def process(notification_type: str, routing: dict, *, user_id, variables: dict,
 
 
 __all__ = [
+    "DEADLINE_KEY",
     "MAX_RING_LIFETIME",
     "TAG_REF_KEY",
     "TOMBSTONE_TTL",
+    "WEB_DEADLINE_KEY",
     "cancellable_types",
     "close",
+    "facts",
     "is_cancel",
     "is_over",
     "process",
     "replaced_on",
+    "sweep",
     "withdraw",
 ]

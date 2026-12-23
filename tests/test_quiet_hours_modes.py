@@ -406,7 +406,7 @@ def test_one_call_by_night(uid, outbox, choice, rang, release, inbox):
         assert shown(outbox) == rang
         assert not DeferredDelivery.objects.exists()
         late = device(uid, "late")
-        handle(uid, "call.missed", after(46, NIGHT), call_vars(now=NIGHT))
+        handle(uid, "call.missed", after(40, NIGHT), call_vars(now=NIGHT))
         # The held missed call replaces nothing yet: the ring goes at once,
         # from the devices that showed it.
         assert [e["device"] for e in cancels(outbox)] == [phone.pk] * len(rang)

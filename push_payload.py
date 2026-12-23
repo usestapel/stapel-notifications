@@ -213,7 +213,9 @@ PUSH_PAYLOAD_SCHEMA: dict = {
             "type": "object",
             "description": (
                 "Sent instead of a PushMessage to a device that was sent a "
-                "notification which is over: data only, nothing to display."
+                "notification which is over: data only, nothing to display. It "
+                "expires with that notification and replaces it if still queued, so "
+                "it may arrive for one the device never received."
             ),
             "required": ["data", "android", "apns"],
             "additionalProperties": False,
@@ -230,6 +232,11 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "additionalProperties": False,
                     "properties": {
                         "priority": {"type": "string", "const": "high"},
+                        "ttl": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "Seconds left before data.deadline.",
+                        },
                         "collapse_key": {"type": "string"},
                     },
                 },
@@ -239,6 +246,10 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "additionalProperties": False,
                     "properties": {
                         "content_available": {"type": "boolean", "const": True},
+                        "expiration": {
+                            "type": "integer",
+                            "description": "Header `apns-expiration`: data.deadline.",
+                        },
                         "collapse_id": {"type": "string", "maxLength": 64},
                     },
                 },
@@ -333,7 +344,8 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "pattern": "^[0-9]+$",
                     "description": (
                         "Unix seconds after which the notification is worthless; do not "
-                        "show it later. Absent for a type that declares no `expires`."
+                        "show it later. Absent for a type that declares no `expires`. "
+                        "With `cancel`: when the notification it ends could last arrive."
                     ),
                 },
                 "silent": {
@@ -354,7 +366,9 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "description": (
                         "With `cancel`, platform `web` only: text for a service worker "
                         "whose push engine requires a visible notification. Show it "
-                        "under `tag`, silent, and close it at once."
+                        "under `tag`, silent, and close it at once. Otherwise close by "
+                        "`tag` and show nothing: the person may never have seen the "
+                        "notification it ends."
                     ),
                 },
                 **{
@@ -426,16 +440,22 @@ def web_link(url: str | None) -> str | None:
     return url if origin in allowed else None
 
 
+def configured_web_ttl() -> int:
+    """``PUSH_WEB_TTL`` in seconds; 0: the provider default."""
+    from .conf import notifications_settings
+
+    try:
+        return max(int(notifications_settings.PUSH_WEB_TTL or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _webpush(data: dict, priority: str | None, ttl: int | None = None,
              tag: str | None = None, silent: bool = False) -> dict:
     from .conf import notifications_settings
 
     headers = {"Urgency": "high" if priority in ("important", "critical") else "normal"}
-    try:
-        configured = int(notifications_settings.PUSH_WEB_TTL or 0)
-    except (TypeError, ValueError):
-        configured = 0
-    limits = [n for n in (configured, ttl or 0) if n > 0]
+    limits = [n for n in (configured_web_ttl(), ttl or 0) if n > 0]
     if limits:
         headers["TTL"] = str(min(limits))
     if tag:
@@ -486,7 +506,7 @@ def compose(*, title: str, body: str, data: dict, platform: str | None = None) -
     tag = data.get("tag")
     ttl = remaining_seconds(float(data["deadline"])) if data.get("deadline") else None
     if data.get("cancel"):
-        return _cancel_message(data, tag, platform)
+        return _cancel_message(data, tag, platform, ttl)
     if ttl:
         android["ttl"] = ttl
         apns["expiration"] = int(float(data["deadline"]))
@@ -507,10 +527,13 @@ def compose(*, title: str, body: str, data: dict, platform: str | None = None) -
     return message
 
 
-def _cancel_message(data: dict, tag, platform) -> dict:
+def _cancel_message(data: dict, tag, platform, ttl: int | None) -> dict:
     """Remove the notification shown under ``tag``: data only, no title, body,
     sound or badge anywhere. ``cancel_title`` is for a web service worker, which
-    some engines oblige to show something; no other platform receives it."""
+    some engines oblige to show something; no other platform receives it.
+
+    ``data.deadline`` is the last moment the ring itself could be delivered:
+    a device that comes online after it must not receive the cancel either."""
     web = platform == "web"
     message = {
         "data": {k: str(v) for k, v in data.items() if web or k != "cancel_title"},
@@ -520,8 +543,13 @@ def _cancel_message(data: dict, tag, platform) -> dict:
     if tag:
         message["android"]["collapse_key"] = tag
         message["apns"]["collapse_id"] = tag
+    if ttl:
+        message["android"]["ttl"] = ttl
+        message["apns"]["expiration"] = int(float(data["deadline"]))
     if web:
         message["webpush"] = {"headers": {
-            "Urgency": "high", **({"Topic": tag_ref(tag)} if tag else {}),
+            "Urgency": "high",
+            **({"TTL": str(ttl)} if ttl else {}),
+            **({"Topic": tag_ref(tag)} if tag else {}),
         }}
     return message

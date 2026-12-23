@@ -986,8 +986,8 @@ before. `checks.E014` refuses a malformed declaration at startup.
 
 | Key | Value | Effect |
 |---|---|---|
-| `expires` | variable name, or seconds | Past the deadline: `skipped`/`expired`, asked at intake, at a quiet-hours release and right before the provider. Seconds count from the original bus event, whatever redelivery or release this is. A request with no readable deadline (missing, no offset, milliseconds) is `skipped`/`expires_invalid`, with a warning and the counter `notifications_expires_invalid_total{type}`. The inbox item is written either way |
-| `collapse` | `"call:{call_id}"` | `data.tag`: a later push with the tag replaces this one. It names one occurrence |
+| `expires` | variable name, or seconds | Past the deadline: `skipped`/`expired`, asked at intake, at a quiet-hours release (before any digest or summary is counted) and right before the provider. Seconds count from the original bus event, whatever redelivery or release this is. A request with no readable deadline (missing, no offset, milliseconds) is `skipped`/`expires_invalid`, with a warning and the counter `notifications_expires_invalid_total{type}`. The inbox item is written either way |
+| `collapse` | `"call:{call_id}"` | `data.tag`: a later push with the tag replaces this one. It names one occurrence. A placeholder is `{name}` in ASCII, without a conversion or format spec (`E014`). A request that leaves one unfilled is `skipped`/`collapse_invalid`, with a warning; a cancel that does is ignored |
 | `push_data` | list of variables | Added to the push `data` as strings. None is added without it. Contract keys (`docs/push.json`) and FCM/APNs names are refused. Over 2048 bytes the push is refused: `skipped`/`push_data_too_large` |
 | `cancels` | a type | Remove that type's notification without a replacement |
 | `supersedes` | a type | Replace that type's notification under the same tag |
@@ -1013,8 +1013,14 @@ later. The target must be another registered type, declare `collapse` and
 
 - A cancel goes to exactly the devices the target was sent to
   (`NotificationLog.device_outcomes`), each at most once. A target that was
-  held, muted, expired or never sent gets none (`not_shown`). It has no journal
+  held, muted, expired or never sent gets none (`not_shown`); one whose devices
+  are gone or belong to someone else by now, `no_address`. It has no journal
   row, feed or inbox item, and passes mutes, quiet hours and budgets.
+- A cancel lives no longer than the ring could still be delivered: its `ttl`,
+  `apns-expiration` and web `TTL` end at the ring's deadline (on web also at the
+  ring's own `PUSH_WEB_TTL`), under the same collapse key and `Topic`, so it
+  replaces a ring still queued. Past that no cancel is sent (`expired`); the
+  feed and inbox items are closed all the same.
 - A cancel type cannot carry visible content past a mute: natively the push is
   data only. Only platform `web`, and only a device that was sent the ring,
   gets `data.cancel_title`, the type's `push_title` (`TEXT` overrides it). It
@@ -1025,7 +1031,8 @@ later. The target must be another registered type, declare `collapse` and
 - A late target is stopped by a tombstone for 86400 s. The rule: longer than
   any target lives, so a target's deadline is capped at 82800 s after its
   original event. One that arrives after the tombstone is gone is past its own
-  deadline. Expired tombstones are deleted whenever a new one is written.
+  deadline. `release_deferred_notifications` deletes old tombstones, up to 1000
+  a run.
 - A custom push provider takes part by adding
   `cancel(user_id, data, devices) -> PushReport` and reporting per-device
   outcomes from `deliver`. Without `cancel` nothing is sent
@@ -1034,7 +1041,9 @@ later. The target must be another registered type, declare `collapse` and
 **Client contract** (not verified on devices here). `data.cancel == "1"`:
 remove the notification shown under `data.tag` and display nothing. On web the
 service worker shows `cancel_title` under the same tag, silent, and closes it
-at once. A client that draws its own ring drops it after `data.deadline`.
+at once. A cancel may arrive for a ring the person never saw: close by tag, and
+show nothing new unless the push engine requires it. Drop a ring after
+`data.deadline`: no cancel follows it then.
 
 ### Call types — `call_types.CALL_TYPES`
 
@@ -1053,7 +1062,10 @@ own ring screen.
 A ring request must carry `expires_at` (ISO 8601 with an offset, or Unix
 seconds): without it the ring is `skipped`/`expires_invalid`, not sent.
 
-The requester ends a ring (answered elsewhere, declined, given up) with:
+stapel-video requests `call.incoming` and `call.missed` only. The host (or a
+later stapel-video) must request `call.cancelled` to end a ring that was answered
+elsewhere, declined or given up; until it does, the ring is replaced by
+`call.missed` or expires:
 
 ```python
 request_notification(
@@ -1073,7 +1085,10 @@ request_notification(
 - Nothing here was verified on a real device or through a real FCM/APNs send;
   replacing and removing a shown notification follows the providers' documentation.
 - The web cancel text exists only for push engines that require a visible
-  notification, and is shown only where the ring was shown.
+  notification, and goes only where the ring was sent. Whether a device
+  displayed the ring is not known here.
+- A `call.missed` that is held and requested after the ring's deadline takes
+  nothing off the devices: the client drops the ring by `data.deadline`.
 - An SMS cannot be silent: it is held, and one that expires while held is not sent.
 - With the inbox and `FEED_INCLUDE_UNDELIVERED` both off, a missed call in quiet
   hours is listed only once it is released. `CALL_TYPES` declares `inbox: True`,
@@ -1304,7 +1319,7 @@ are behaviour a client renders by, not routes:
 `quiet_hours_release` the effective `QUIET_HOURS_RELEASE`,
 `quiet_hours_choice` the types whose quiet-hours mode the person may choose
 (empty while preferences are not mounted), `push_cancel` whether the push
-provider can take a shown notification back. Built by
+provider can take a sent notification back. Built by
 `capabilities.NotificationCapabilitiesService`, which reads the same flag
 tuples the URLconf mounts with (`urls_v1.PUSH_DEVICES_FLAGS`, `FEED_FLAGS`,
 `INBOX_FLAGS`, `PREFERENCES_FLAGS`). The routes are fixed when the URLconf is

@@ -1,4 +1,9 @@
-"""Ready-made declarations of the call notifications stapel-video requests.
+"""Ready-made declarations of three call notifications.
+
+stapel-video requests two of them, ``call.incoming`` and ``call.missed``.
+``call.cancelled`` is requested by the host, or by a later stapel-video: until
+somebody does, a ring that was answered or declined elsewhere is not taken off
+the other devices. It is replaced when ``call.missed`` supersedes it, or expires.
 
 Not built in: a deployment that declares no call types keeps dropping them.
 Turn them on in settings, whole or piece by piece::

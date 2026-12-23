@@ -1268,7 +1268,7 @@ def check_delivery_profiles(app_configs, **kwargs):
     from .cancellation import MAX_RING_LIFETIME
     from .delivery_profile import (
         CANCELS, COLLAPSE, EXPIRES, PUSH_DATA, SUPERSEDES,
-        is_reserved_data_key, is_seconds,
+        is_reserved_data_key, is_seconds, tag_variables,
     )
 
     types = {name: routing or {} for name, routing in _effective_types().items()}
@@ -1286,9 +1286,10 @@ def check_delivery_profiles(app_configs, **kwargs):
             value = routing[EXPIRES]
             if not (is_seconds(value) or (isinstance(value, str) and value.isidentifier())):
                 refuse(name, EXPIRES, "is neither a variable name nor a positive number of seconds.")
-        if COLLAPSE in routing and not _valid_tag_template(routing[COLLAPSE]):
-            refuse(name, COLLAPSE, "is not a template naming at least one variable.",
-                   hint="For example 'call:{call_id}': a tag names one occurrence.")
+        if COLLAPSE in routing and not tag_variables(routing[COLLAPSE]):
+            refuse(name, COLLAPSE, "is not a template naming at least one variable as {name}.",
+                   hint="For example 'call:{call_id}': a tag names one occurrence. ASCII names "
+                        "only, without a conversion, a format spec or other braces.")
         if PUSH_DATA in routing:
             names = routing[PUSH_DATA]
             if not isinstance(names, (list, tuple)) or not all(
@@ -1335,15 +1336,3 @@ def check_delivery_profiles(app_configs, **kwargs):
                 seen.add(current)
                 queue.extend(target for _key, target in ends.get(current, ()))
     return errors
-
-
-def _valid_tag_template(value) -> bool:
-    import string
-
-    if not isinstance(value, str):
-        return False
-    try:
-        fields = [f for _t, f, _s, _c in string.Formatter().parse(value) if f is not None]
-    except ValueError:
-        return False
-    return bool(fields) and all(f.isidentifier() for f in fields)

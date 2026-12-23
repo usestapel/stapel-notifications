@@ -201,7 +201,7 @@
   "$defs": {
     "CancelMessage": {
       "type": "object",
-      "description": "Sent instead of a PushMessage to a device that was sent a notification which is over: data only, nothing to display.",
+      "description": "Sent instead of a PushMessage to a device that was sent a notification which is over: data only, nothing to display. It expires with that notification and replaces it if still queued, so it may arrive for one the device never received.",
       "required": [
         "data",
         "android",
@@ -235,6 +235,11 @@
               "type": "string",
               "const": "high"
             },
+            "ttl": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Seconds left before data.deadline."
+            },
             "collapse_key": {
               "type": "string"
             }
@@ -251,6 +256,10 @@
             "content_available": {
               "type": "boolean",
               "const": true
+            },
+            "expiration": {
+              "type": "integer",
+              "description": "Header `apns-expiration`: data.deadline."
             },
             "collapse_id": {
               "type": "string",
@@ -349,7 +358,7 @@
         "deadline": {
           "type": "string",
           "pattern": "^[0-9]+$",
-          "description": "Unix seconds after which the notification is worthless; do not show it later. Absent for a type that declares no `expires`."
+          "description": "Unix seconds after which the notification is worthless; do not show it later. Absent for a type that declares no `expires`. With `cancel`: when the notification it ends could last arrive."
         },
         "silent": {
           "type": "string",
@@ -363,7 +372,7 @@
         },
         "cancel_title": {
           "type": "string",
-          "description": "With `cancel`, platform `web` only: text for a service worker whose push engine requires a visible notification. Show it under `tag`, silent, and close it at once."
+          "description": "With `cancel`, platform `web` only: text for a service worker whose push engine requires a visible notification. Show it under `tag`, silent, and close it at once. Otherwise close by `tag` and show nothing: the person may never have seen the notification it ends."
         },
         "chat_url": {
           "type": "string",

@@ -16,7 +16,10 @@ spelled here and nowhere else; ``checks.E014`` refuses a malformed one.
 ``"collapse"``
     A template over the request's variables (``"call:{call_id}"``): the tag
     under which a later push replaces this one on the device. It must name
-    ONE occurrence, not a stream of them.
+    ONE occurrence, not a stream of them. A placeholder is ``{name}`` in ASCII
+    and nothing more (``tag_variables``). A request that leaves one unfilled is
+    not sent (``skipped`` / ``collapse_invalid``): one tag shared by several
+    occurrences would let the end of one stop another.
 ``"push_data"``
     Names of variables added to the push ``data``. No variable is added
     without it. Everything listed goes to the device and to the push provider.
@@ -89,6 +92,8 @@ class DeliveryProfile:
     deadline_invalid: bool = False
     #: The replace tag a device sees; "" when the type declares none.
     tag: str = ""
+    #: The type declares a tag and this request gives none.
+    tag_invalid: bool = False
     #: The declared variables, as they go into the push ``data``.
     push_data: dict = field(default_factory=dict)
     #: The declared variables exceed ``PUSH_DATA_MAX_BYTES``.
@@ -116,11 +121,13 @@ def profile_of(notification_type: str, routing: dict | None, variables: dict | N
     if deadline is not None and max_lifetime:
         deadline = min(deadline, (requested_at or now_epoch()) + max_lifetime)
     push_data = _push_data(routing, variables)
+    tag = tag_of(notification_type, routing, variables)
     size = sum(len(k.encode()) + len(v.encode("utf-8", "replace")) for k, v in push_data.items())
     return DeliveryProfile(
         deadline=deadline,
         deadline_invalid=invalid,
-        tag=tag_of(notification_type, routing, variables),
+        tag=tag,
+        tag_invalid=COLLAPSE in routing and not tag,
         push_data=push_data,
         push_data_too_large=size > PUSH_DATA_MAX_BYTES,
     )
@@ -184,13 +191,33 @@ def parse_deadline(value) -> float | None:
     return None
 
 
+def tag_variables(template) -> tuple[str, ...]:
+    """The variables a ``collapse`` template names; none when it is no template.
+
+    The one definition of a placeholder: ``tag_of`` fills exactly these and
+    ``checks.E014`` refuses a template without any. A brace left over is a
+    conversion, a format spec, an escape or a non-ASCII name."""
+    if not isinstance(template, str):
+        return ()
+    rest = _PLACEHOLDER.sub("", template)
+    return () if "{" in rest or "}" in rest else tuple(_PLACEHOLDER.findall(template))
+
+
 def tag_of(notification_type: str, routing: dict | None, variables: dict | None) -> str:
     """The rendered ``collapse`` template, or "" when there is none to give."""
-    template = (routing or {}).get(COLLAPSE)
-    if not template or not isinstance(template, str):
+    routing = routing or {}
+    if COLLAPSE not in routing:
+        return ""
+    template = routing[COLLAPSE]
+    names = tag_variables(template)
+    if not names:
+        logger.warning(
+            "notifications: %s declares %s=%r, which names no variable as {name} — no tag",
+            notification_type, COLLAPSE, template,
+        )
         return ""
     variables = variables or {}
-    missing = [n for n in _PLACEHOLDER.findall(template) if variables.get(n) in (None, "")]
+    missing = [n for n in names if variables.get(n) in (None, "")]
     if missing:
         logger.warning(
             "notifications: %s declares %s but the request has no %s — no tag",
@@ -254,4 +281,5 @@ __all__ = [
     "remaining_seconds",
     "tag_of",
     "tag_ref",
+    "tag_variables",
 ]

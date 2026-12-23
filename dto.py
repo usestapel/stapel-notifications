@@ -360,7 +360,7 @@ class NotificationCapabilities:
         feed_undelivered: feed/ also lists muted, held and summarized pushes, each item with delivery_state (FEED_INCLUDE_UNDELIVERED). Example: false
         quiet_hours_release: How pushes held by quiet hours go out when the window ends (QUIET_HOURS_RELEASE) — digest (one push for the held inbox items, the rest one by one), summary (one push for all of them; each feed item reads summarized), each (one by one). Example: digest
         quiet_hours_choice: Notification types whose quiet-hours mode the caller may choose in preferences/; empty when there is none, or preferences/ is not mounted. Example: ["call.incoming"]
-        push_cancel: Whether the push provider can take a shown notification back from a device. Example: true
+        push_cancel: Whether the push provider can take a sent notification back from a device. Example: true
     """
     push_devices: bool
     feed: bool

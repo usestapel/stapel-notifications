@@ -12,7 +12,7 @@
 - `call_types.CALL_TYPES`: a ready declaration of `call.incoming`,
   `call.missed` and `call.cancelled`, with copy in nine languages. Not built in.
 - Group `calls`, with its own switch per channel (`push_calls`).
-- Skip reasons `expired`, `expires_invalid`, `cancelled`,
+- Skip reasons `expired`, `expires_invalid`, `collapse_invalid`, `cancelled`,
   `push_data_too_large`, `not_shown`, `cancel_unsupported`; counter
   `notifications_expires_invalid_total`.
 - `checks.E014`: a delivery key that cannot mean what it says.
@@ -37,6 +37,8 @@
 
 - A held push whose `expires` deadline falls before the end of the window is
   delivered silently at once, not held until it is worthless.
+- One that expires while held, because the release ran late, is settled as
+  `expired` first: no digest or summary counts it.
 
 ### Fixed
 
@@ -62,8 +64,11 @@ A type that declares none of the new keys is delivered as before.
   silent type, and `calls` for `CALL_TYPES`.
 - `CALL_TYPES` sends `thread_key` to the device and the push provider. Built from
   account ids, it carries them there.
-- A ring that is expired, or has no readable `expires_at`, is not pushed and
-  still writes its inbox item.
+- A ring that is expired, or has no readable `expires_at` or no `call_id`, is
+  not pushed and still writes its inbox item.
+- `call.cancelled` has to be requested by the host: stapel-video sends only
+  `call.incoming` and `call.missed`. Until then a ring answered elsewhere stays
+  on the other devices until `call.missed` replaces it or it expires.
 - `docs/push.json`: `group` gains `calls`; `apns.sound` is no longer required;
   `channel_id`, `interruption_level`, `PushData` and the platform blocks gain
   values and optional keys. A cancel is a new message shape, `CancelMessage`,
@@ -79,7 +84,10 @@ A type that declares none of the new keys is delivered as before.
 
 - Not verified on a real device or through a real FCM or APNs send.
 - The web cancel text exists only for push engines that require a visible
-  notification, and is shown only where the ring was shown.
+  notification, and goes only where the ring was sent. Whether a device
+  displayed the ring is not known, so a cancel may arrive for one nobody saw.
+- A cancel expires with its ring and is not sent after the ring's deadline: a
+  ring already on a device is then the client's to drop, by `data.deadline`.
 - An SMS cannot be silent, so it is held; one that expires while held is not sent.
 - With the inbox and `FEED_INCLUDE_UNDELIVERED` both off, a missed call in quiet
   hours is listed only when released in the morning. `CALL_TYPES` declares

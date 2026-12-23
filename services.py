@@ -48,7 +48,6 @@ from .delivery_profile import (
     DeliveryProfile,
     now_epoch,
     profile_of,
-    tag_ref,
 )
 from .outcomes import (
     CANCELLED,
@@ -57,6 +56,7 @@ from .outcomes import (
     DEVICES_DENIED,
     DUPLICATE,
     EXPIRED,
+    COLLAPSE_INVALID,
     EXPIRES_INVALID,
     FAILED,
     NO_ADDRESS,
@@ -585,9 +585,7 @@ def process_notification(
         notification_type, routing, variables, requested_at,
         max_lifetime=cancellation.MAX_RING_LIFETIME if cancellable else None,
     )
-    tag_facts = (
-        {cancellation.TAG_REF_KEY: tag_ref(profile.tag)} if cancellable and profile.tag else {}
-    )
+    tag_facts = cancellation.facts(profile) if cancellable and profile.tag else {}
 
     group = routing.get("group", "")
     meta = request_meta(routing, variables)
@@ -1155,6 +1153,8 @@ def _profile_refusal(profile: DeliveryProfile, channel: str) -> str:
         return EXPIRES_INVALID
     if profile.expired():
         return EXPIRED
+    if profile.tag_invalid:
+        return COLLAPSE_INVALID
     if channel == "push" and profile.push_data_too_large:
         return PUSH_DATA_TOO_LARGE
     return ""

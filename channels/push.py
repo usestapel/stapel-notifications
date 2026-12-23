@@ -333,8 +333,10 @@ def _fcm_cancel_message(messaging, token: str, payload: dict):
         token=token,
         data=payload["data"],
         android=messaging.AndroidConfig(
-            priority=payload["android"]["priority"],
-            collapse_key=payload["android"].get("collapse_key"),
+            **{
+                key: payload["android"][key]
+                for key in ("priority", "ttl", "collapse_key") if key in payload["android"]
+            },
         ),
         apns=messaging.APNSConfig(
             headers={
