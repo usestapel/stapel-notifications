@@ -384,6 +384,8 @@ def test_release_is_exactly_once_and_digests_several_pushes(uid, device, outbox,
 def test_release_each_sends_every_held_push_in_order(uid, device, outbox, night):
     with conf(QUIET_HOURS_RELEASE="each"), _at(night):
         send(uid)
+    # A later instant: held rows go out by (release_at, created_at).
+    with conf(QUIET_HOURS_RELEASE="each"), _at(night + dt.timedelta(seconds=1)):
         send(uid, "t.news")
     with conf(QUIET_HOURS_RELEASE="each"), _at(at(2026, 6, 2, 8, 1)):
         deferred.release_due()
