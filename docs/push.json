@@ -38,9 +38,14 @@
             "billing",
             "calls",
             "messages",
-            "system"
+            "system",
+            "auth_silent",
+            "billing_silent",
+            "calls_silent",
+            "messages_silent",
+            "system_silent"
           ],
-          "description": "Android notification channel: equal to data.group."
+          "description": "Android notification channel: equal to data.group, or `<data.group>_silent` with data.silent. The app creates both; the silent one with importance LOW, no sound, no vibration."
         },
         "priority": {
           "type": "string",
@@ -68,7 +73,6 @@
       "type": "object",
       "required": [
         "badge",
-        "sound",
         "thread_id"
       ],
       "additionalProperties": false,
@@ -82,7 +86,8 @@
           "type": "string",
           "enum": [
             "default"
-          ]
+          ],
+          "description": "Absent with data.silent."
         },
         "thread_id": {
           "type": "string",
@@ -98,9 +103,10 @@
         "interruption_level": {
           "type": "string",
           "enum": [
+            "passive",
             "time-sensitive"
           ],
-          "description": "iOS interruption level (`aps.interruption-level`): `time-sensitive` for data.priority critical; absent otherwise."
+          "description": "iOS interruption level (`aps.interruption-level`): `passive` with data.silent; else `time-sensitive` for data.priority critical; absent otherwise."
         },
         "expiration": {
           "type": "integer",
@@ -151,7 +157,7 @@
         "notification": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Present when an icon or a badge is configured, or data.tag is set.",
+          "description": "Present when an icon or a badge is configured, or data.tag or data.silent is set.",
           "properties": {
             "icon": {
               "type": "string",
@@ -167,7 +173,11 @@
             },
             "renotify": {
               "type": "boolean",
-              "description": "True with a tag: the replacement alerts again."
+              "description": "True with a tag: the replacement alerts again. Absent with data.silent."
+            },
+            "silent": {
+              "type": "boolean",
+              "description": "True with data.silent: no sound, no vibration."
             }
           }
         },
@@ -340,6 +350,11 @@
           "type": "string",
           "pattern": "^[0-9]+$",
           "description": "Unix seconds after which the notification is worthless; do not show it later. Absent for a type that declares no `expires`."
+        },
+        "silent": {
+          "type": "string",
+          "const": "1",
+          "description": "Show it without sound or vibration: the recipient's quiet hours. Absent otherwise."
         },
         "cancel": {
           "type": "string",

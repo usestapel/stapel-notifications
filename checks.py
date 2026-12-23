@@ -856,6 +856,47 @@ def check_quiet_hours_settings(app_configs, **kwargs):
 
 
 @checks.register(checks.Tags.compatibility)
+def check_quiet_hours_modes(app_configs, **kwargs):
+    """E015 — a ``"quiet_hours"`` or ``"quiet_hours_choice"`` that means nothing;
+    W017 — a ``drop`` that would leave no trace, delivered silently instead.
+    """
+    from .quiet_hours import DROP, MODES, declared_mode, keeps_record, offers_choice
+
+    problems = []
+    for name, routing in sorted(_effective_types().items()):
+        routing = routing or {}
+        where = f"STAPEL_NOTIFICATIONS['TYPES'][{name!r}]"
+        mode = declared_mode(routing)
+        if mode is None:
+            problems.append(checks.Error(
+                f"{where}['quiet_hours']={routing['quiet_hours']!r} is neither True, "
+                f"False nor one of {list(MODES)}.",
+                id="stapel_notifications.E015",
+            ))
+        elif mode == DROP and not keeps_record(routing):
+            problems.append(checks.Warning(
+                f"{where}['quiet_hours']='drop', but neither the inbox nor the feed "
+                "would list what is dropped: it is delivered silently instead.",
+                hint="Give the type \"inbox\": True with NOTIFICATIONS_INBOX on, or turn "
+                     "FEED_INCLUDE_UNDELIVERED on; or declare 'silent'.",
+                id="stapel_notifications.W017",
+            ))
+        choice = routing.get("quiet_hours_choice")
+        if choice is not None and not isinstance(choice, bool):
+            problems.append(checks.Error(
+                f"{where}['quiet_hours_choice']={choice!r} is neither True nor False.",
+                id="stapel_notifications.E015",
+            ))
+        elif choice and not offers_choice(routing):
+            problems.append(checks.Error(
+                f"{where}['quiet_hours_choice'] is True on a security-class type: "
+                "quiet hours never apply to it, so a choice would be ignored.",
+                id="stapel_notifications.E015",
+            ))
+    return problems
+
+
+@checks.register(checks.Tags.compatibility)
 def check_inbox_axis(app_configs, **kwargs):
     """W011 — the configuration counts on an inbox the inbox axis turned off.
 
@@ -904,8 +945,8 @@ def check_inbox_axis(app_configs, **kwargs):
 
 @checks.register(checks.Tags.compatibility)
 def check_preferences_axis(app_configs, **kwargs):
-    """W012 — a category recipients cannot switch, because the preferences
-    screen is off.
+    """W012 — a category recipients cannot switch, or a quiet-hours choice they
+    cannot make, because the preferences screen is off.
 
     Stored switches and quiet hours still decide delivery; only the routes
     that change them are gone.
@@ -914,6 +955,7 @@ def check_preferences_axis(app_configs, **kwargs):
 
     from .categories import categories
     from .conf import notifications_settings
+    from .quiet_hours import choice_types
     from .urls_v1 import PREFERENCES_FLAGS
 
     if flags_on(notifications_settings, PREFERENCES_FLAGS):
@@ -922,9 +964,21 @@ def check_preferences_axis(app_configs, **kwargs):
         key for key, entry in categories().items()
         if isinstance(entry, dict) and not entry.get("mandatory")
     )
+    warnings = []
+    choices = choice_types()
+    if choices:
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['TYPES'] {choices} declare "
+            "\"quiet_hours_choice\", but "
+            "STAPEL_NOTIFICATIONS['NOTIFICATIONS_PREFERENCES'] is off: "
+            "recipients have no route to choose.",
+            hint="Set STAPEL_NOTIFICATIONS['NOTIFICATIONS_PREFERENCES'] = True, or "
+                 "drop the key: the declared mode applies.",
+            id="stapel_notifications.W012",
+        ))
     if not switchable:
-        return []
-    return [checks.Warning(
+        return warnings
+    return [*warnings, checks.Warning(
         f"STAPEL_NOTIFICATIONS['CATEGORIES'] declares {switchable} as "
         "switchable, but STAPEL_NOTIFICATIONS['NOTIFICATIONS_PREFERENCES'] is "
         "off: recipients have no route to switch them.",

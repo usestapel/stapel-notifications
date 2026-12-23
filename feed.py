@@ -19,6 +19,7 @@ sent, no device / all  nothing reached a handset       ``no_device``
 devices denied
 skipped/category_muted the person switched it off      ``muted``
 skipped/preference_off
+skipped/quiet_hours    dropped by the quiet-hours mode ``muted``
 deferred/quiet_hours   held by quiet hours             ``held``
 skipped/digested       covered by a quiet-hours digest ``summarized``
 =====================  ==============================  ==================
@@ -83,6 +84,7 @@ MUTE_REASONS = (CATEGORY_MUTED, PREFERENCE_OFF)
 UNDELIVERED_STATES = {
     (SKIPPED, CATEGORY_MUTED): MUTED,
     (SKIPPED, PREFERENCE_OFF): MUTED,
+    (SKIPPED, QUIET_HOURS): MUTED,
     (DEFERRED, QUIET_HOURS): HELD,
     (SKIPPED, DIGESTED): SUMMARIZED,
 }

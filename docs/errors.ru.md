@@ -1,6 +1,6 @@
 # Errors — Русский
 
-`56` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.ru.json`.
+`57` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.ru.json`.
 
 | Код | Статус | Параметры | Действие | Текст |
 |---|---|---|---|---|
@@ -25,6 +25,7 @@
 | `error.400.invalid_locale` | 400 | `locale` | `fix_input` | Не является языковым тегом BCP 47: {locale}. |
 | `error.400.invalid_platform` | 400 | — | `fix_input` | Платформа должна быть одной из: ios, android, web. |
 | `error.400.invalid_quiet_hours` | 400 | — | `fix_input` | Для тихих часов нужны время начала и окончания в формате ЧЧ:ММ. |
+| `error.400.invalid_quiet_hours_mode` | 400 | `type` | `fix_input` | Для {type} нельзя выбрать такой режим тихих часов. |
 | `error.400.invalid_timezone` | 400 | `timezone` | `fix_input` | Неизвестный часовой пояс: {timezone}. |
 | `error.400.notification_category_mandatory` | 400 | `category` | `fix_input` | Уведомления категории {category} нельзя отключить. |
 | `error.400.read_target_required` | 400 | — | `fix_input` | Укажите ровно одно: непустой список «ids» или «all»: true. |

@@ -26,6 +26,7 @@ from .outcomes import (
     FAILED,
     NO_ADDRESS,
     PREFERENCE_OFF,
+    QUIET_HOURS,
     SENT,
     SKIPPED,
     DispatchResult,
@@ -134,7 +135,9 @@ def _release(claim: tuple[str, str]) -> None:
 #: Skips that are the recipient's decision or another delivery's, or that the
 #: occurrence is over: repeating the request must not send it, so these keep
 #: the claim.
-_DECIDED_SKIPS = frozenset({PREFERENCE_OFF, CATEGORY_MUTED, DUPLICATE, EXPIRED, CANCELLED})
+_DECIDED_SKIPS = frozenset({
+    PREFERENCE_OFF, CATEGORY_MUTED, QUIET_HOURS, DUPLICATE, EXPIRED, CANCELLED,
+})
 
 
 def _claim_survives(result, notification_type: str, payload: dict) -> bool:

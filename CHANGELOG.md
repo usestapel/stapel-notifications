@@ -17,8 +17,40 @@
   `notifications_expires_invalid_total`.
 - `checks.E014`: a delivery key that cannot mean what it says.
 - A push provider may have `cancel(user_id, data, devices)`.
+- Quiet hours per type: `"quiet_hours"` also takes `"hold"`, `"deliver"`,
+  `"silent"` (sent at once without sound) and `"drop"` (the inbox or feed only).
+  `True`, `False` and no key mean what they meant.
+- `"quiet_hours_choice": True` lets each person choose `notify`, `silent` or
+  `off` for a type: `quiet_hours_modes` in `GET`/`PATCH preferences/`, stored in
+  the new column `QuietHours.modes`. `call.incoming` is `silent` and offers it.
+- `GET capabilities/`: `quiet_hours_choice` (the types offering the choice) and
+  `push_cancel` (the push provider can take a notification back).
+- `checks.E015`: a `quiet_hours` or `quiet_hours_choice` value that means
+  nothing. `checks.W017`: a `drop` nothing would list. `checks.W012` also names
+  a choice while the preferences screen is off.
+- Error `error.400.invalid_quiet_hours_mode`.
+
+### Changed
+
+- A held push whose `expires` deadline falls before the end of the window is
+  delivered silently at once, not held until it is worthless.
+
+### Fixed
+
+- `"quiet_hours"` in a type was compared with the literal `False` only, so every
+  other value read as "hold": a string such as `"deliver"` or `"False"`, `""`,
+  `0`. The four mode words now mean what they say, and any value that is neither
+  one of them nor `True`, `False` or `None` refuses startup (`checks.E015`).
 
 ### Upgrade
+
+- One migration, `0018`: adds the column `QuietHours.modes` with a database
+  default. No row is rewritten; 0.36 processes keep running beside it.
+- `GET capabilities/`. Before: six keys; now: eight, on every host.
+- A type with an undocumented `"quiet_hours"` value (see Fixed). Before: held;
+  now: startup refuses it. Write `True` or `False`.
+- `docs/push.json`: `apns.sound` is no longer required, and `channel_id`,
+  `interruption_level` and `PushData` gain values, all only for a silent push.
 
 - No type that declares none of the new keys is delivered differently.
 - `docs/push.json`: `group` gains the value `calls`, and `PushData` and the

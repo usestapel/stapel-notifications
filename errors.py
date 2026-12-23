@@ -32,6 +32,7 @@ ERR_400_UNKNOWN_CATEGORY = 'error.400.unknown_notification_category'
 ERR_400_CATEGORY_MANDATORY = 'error.400.notification_category_mandatory'
 ERR_400_UNKNOWN_CATEGORY_CHANNEL = 'error.400.unknown_category_channel'
 ERR_400_INVALID_QUIET_HOURS = 'error.400.invalid_quiet_hours'
+ERR_400_INVALID_QUIET_HOURS_MODE = 'error.400.invalid_quiet_hours_mode'
 ERR_400_INVALID_TIMEZONE = 'error.400.invalid_timezone'
 # The device's language tag is a fallback for the recipient's language, so a
 # value that is not one is refused rather than stored and guessed at later.
@@ -48,6 +49,7 @@ SERVICE_ERRORS = {
     ERR_400_CATEGORY_MANDATORY: 'Notifications of the category {category} cannot be switched off.',
     ERR_400_UNKNOWN_CATEGORY_CHANNEL: 'The category {category} is not delivered on the channel {channel}.',
     ERR_400_INVALID_QUIET_HOURS: 'Quiet hours need a start and an end time in HH:MM format.',
+    ERR_400_INVALID_QUIET_HOURS_MODE: 'Not a quiet-hours choice for {type}.',
     ERR_400_INVALID_TIMEZONE: 'Unknown time zone: {timezone}.',
     ERR_400_INVALID_LOCALE: 'Not a BCP 47 language tag: {locale}.',
 }
@@ -78,6 +80,7 @@ SERVICE_REMEDIATION = {
     ERR_400_CATEGORY_MANDATORY: 'fix_input',
     ERR_400_UNKNOWN_CATEGORY_CHANNEL: 'fix_input',
     ERR_400_INVALID_QUIET_HOURS: 'fix_input',
+    ERR_400_INVALID_QUIET_HOURS_MODE: 'fix_input',
     ERR_400_INVALID_TIMEZONE: 'fix_input',
     ERR_400_INVALID_LOCALE: 'fix_input',
 }

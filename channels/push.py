@@ -302,7 +302,7 @@ def _fcm_message(messaging, token: str, payload: dict):
             payload=messaging.APNSPayload(
                 aps=messaging.Aps(
                     badge=payload["apns"]["badge"],
-                    sound=payload["apns"]["sound"],
+                    sound=payload["apns"].get("sound"),
                     thread_id=payload["apns"]["thread_id"],
                     **(
                         {"custom_data": {
@@ -636,6 +636,8 @@ def _deliver_push(msg) -> bool:
         data["tag"] = msg.profile.tag
     if msg.profile.deadline is not None:
         data["deadline"] = str(int(msg.profile.deadline))
+    if msg.silent:
+        data["silent"] = "1"
     data = {**msg.profile.push_data, **data}
 
     report = deliver_push(msg.user_id, title, body, data)

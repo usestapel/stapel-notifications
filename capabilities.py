@@ -3,10 +3,13 @@
 The answer and the URLconf read the same flag tuples (``urls_v1.*_FLAGS``).
 The routes are fixed when the URLconf is imported; the answer is read per
 request. A block forced on with ``get_*_urls(enabled=True)`` is mounted but
-reported by its axis. Every key is always present. Two keys report
+reported by its axis. Every key is always present. Four keys report
 behaviour a client renders by rather than a route: ``feed_undelivered``
-(``FEED_INCLUDE_UNDELIVERED``, while the feed is mounted) and
-``quiet_hours_release`` (the effective ``QUIET_HOURS_RELEASE`` mode).
+(``FEED_INCLUDE_UNDELIVERED``, while the feed is mounted),
+``quiet_hours_release`` (the effective ``QUIET_HOURS_RELEASE`` mode),
+``quiet_hours_choice`` (the types whose quiet-hours mode the person may choose,
+while preferences are mounted) and ``push_cancel`` (the push provider can take
+a notification back).
 """
 from __future__ import annotations
 
@@ -21,15 +24,19 @@ class NotificationCapabilitiesService:
         from . import urls_v1 as gates
         from .conf import notifications_settings as s
         from .dto import NotificationCapabilities
+        from .quiet_hours import choice_types
 
+        preferences = flags_on(s, gates.PREFERENCES_FLAGS)
         return NotificationCapabilities(
             push_devices=flags_on(s, gates.PUSH_DEVICES_FLAGS),
             feed=flags_on(s, gates.FEED_FLAGS),
             inbox=flags_on(s, gates.INBOX_FLAGS),
-            preferences=flags_on(s, gates.PREFERENCES_FLAGS),
+            preferences=preferences,
             # Behaviour switches, not route axes: no route depends on them.
             feed_undelivered=bool(s.FEED_INCLUDE_UNDELIVERED) and flags_on(s, gates.FEED_FLAGS),
             quiet_hours_release=release_mode(),
+            quiet_hours_choice=choice_types() if preferences else [],
+            push_cancel=push_cancel(),
         )
 
 
@@ -47,6 +54,23 @@ def release_mode() -> str:
     if mode in RELEASE_MODES:
         return mode
     return "each" if mode else "digest"
+
+
+def push_cancel() -> bool:
+    """Does the configured push provider class have a ``cancel``?"""
+    from django.core.exceptions import ImproperlyConfigured
+
+    from .channels.push import _PROVIDERS, _UnconfiguredPushProvider
+    from .channels.sms import _resolve_provider_class
+    from .conf import notifications_settings
+
+    try:
+        provider = _resolve_provider_class(
+            notifications_settings.PUSH_PROVIDER, _PROVIDERS, "push", "PUSH_PROVIDER")
+    except ImproperlyConfigured:
+        return False
+    return provider is not _UnconfiguredPushProvider and callable(
+        getattr(provider, "cancel", None))
 
 
 def _on(name: str) -> bool:
@@ -79,6 +103,7 @@ __all__ = [
     "NotificationCapabilitiesService",
     "feed_on",
     "inbox_on",
+    "push_cancel",
     "release_mode",
     "socket_on",
 ]

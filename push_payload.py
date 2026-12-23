@@ -26,6 +26,9 @@ LEGACY_LINK_KEYS = ("chat_url", "listing_url", "notifications_chat_url")
 
 _GROUPS = sorted(VALID_GROUPS)
 
+#: The Android channel of a silent push is its group's name with this suffix.
+SILENT_SUFFIX = "_silent"
+
 PUSH_PAYLOAD_SCHEMA: dict = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "stapel-notifications/push.json",
@@ -52,8 +55,12 @@ PUSH_PAYLOAD_SCHEMA: dict = {
             "properties": {
                 "channel_id": {
                     "type": "string",
-                    "enum": _GROUPS,
-                    "description": "Android notification channel: equal to data.group.",
+                    "enum": [*_GROUPS, *(g + SILENT_SUFFIX for g in _GROUPS)],
+                    "description": (
+                        "Android notification channel: equal to data.group, or "
+                        "`<data.group>_silent` with data.silent. The app creates both; "
+                        "the silent one with importance LOW, no sound, no vibration."
+                    ),
                 },
                 "priority": {
                     "type": "string",
@@ -80,7 +87,7 @@ PUSH_PAYLOAD_SCHEMA: dict = {
         },
         "apns": {
             "type": "object",
-            "required": ["badge", "sound", "thread_id"],
+            "required": ["badge", "thread_id"],
             "additionalProperties": False,
             "properties": {
                 "badge": {
@@ -88,7 +95,11 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "minimum": 0,
                     "description": "Unread rows in the recipient's feed, this one included.",
                 },
-                "sound": {"type": "string", "enum": ["default"]},
+                "sound": {
+                    "type": "string",
+                    "enum": ["default"],
+                    "description": "Absent with data.silent.",
+                },
                 "thread_id": {
                     "type": "string",
                     "enum": _GROUPS,
@@ -96,10 +107,10 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                 },
                 "interruption_level": {
                     "type": "string",
-                    "enum": ["time-sensitive"],
+                    "enum": ["passive", "time-sensitive"],
                     "description": (
                         "iOS interruption level (`aps.interruption-level`): "
-                        "`time-sensitive` for data.priority critical; absent otherwise."
+                        "`passive` with data.silent; else `time-sensitive` for data.priority critical; absent otherwise."
                     ),
                 },
                 "expiration": {
@@ -155,7 +166,7 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                 "notification": {
                     "type": "object",
                     "additionalProperties": False,
-                    "description": "Present when an icon or a badge is configured, or data.tag is set.",
+                    "description": "Present when an icon or a badge is configured, or data.tag or data.silent is set.",
                     "properties": {
                         "icon": {"type": "string", "description": "Notification icon URL (PUSH_WEB_ICON)."},
                         "badge": {
@@ -168,7 +179,11 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                         },
                         "renotify": {
                             "type": "boolean",
-                            "description": "True with a tag: the replacement alerts again.",
+                            "description": "True with a tag: the replacement alerts again. Absent with data.silent.",
+                        },
+                        "silent": {
+                            "type": "boolean",
+                            "description": "True with data.silent: no sound, no vibration.",
                         },
                     },
                 },
@@ -321,6 +336,14 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                         "show it later. Absent for a type that declares no `expires`."
                     ),
                 },
+                "silent": {
+                    "type": "string",
+                    "const": "1",
+                    "description": (
+                        "Show it without sound or vibration: the recipient's quiet "
+                        "hours. Absent otherwise."
+                    ),
+                },
                 "cancel": {
                     "type": "string",
                     "const": "1",
@@ -404,7 +427,7 @@ def web_link(url: str | None) -> str | None:
 
 
 def _webpush(data: dict, priority: str | None, ttl: int | None = None,
-             tag: str | None = None) -> dict:
+             tag: str | None = None, silent: bool = False) -> dict:
     from .conf import notifications_settings
 
     headers = {"Urgency": "high" if priority in ("important", "critical") else "normal"}
@@ -426,7 +449,9 @@ def _webpush(data: dict, priority: str | None, ttl: int | None = None,
     }
     if tag:
         # Without `renotify` a replacement arrives in silence.
-        notification.update(tag=tag, renotify=True)
+        notification.update(tag=tag, **({} if silent else {"renotify": True}))
+    if silent:
+        notification["silent"] = True
     if notification:
         webpush["notification"] = notification
     link = web_link(data.get("url"))
@@ -452,6 +477,12 @@ def compose(*, title: str, body: str, data: dict, platform: str | None = None) -
         android["priority"] = "high"
     if priority == "critical":
         apns["interruption_level"] = "time-sensitive"
+    silent = bool(data.get("silent"))
+    if silent:
+        # The FCM priority stays: silent is not late.
+        android["channel_id"] = group + SILENT_SUFFIX
+        del apns["sound"]
+        apns["interruption_level"] = "passive"
     tag = data.get("tag")
     ttl = remaining_seconds(float(data["deadline"])) if data.get("deadline") else None
     if data.get("cancel"):
@@ -472,7 +503,7 @@ def compose(*, title: str, body: str, data: dict, platform: str | None = None) -
         "apns": apns,
     }
     if platform == "web":
-        message["webpush"] = _webpush(message["data"], priority, ttl=ttl, tag=tag)
+        message["webpush"] = _webpush(message["data"], priority, ttl=ttl, tag=tag, silent=silent)
     return message
 
 

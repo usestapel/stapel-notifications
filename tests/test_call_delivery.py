@@ -160,10 +160,11 @@ def test_a_held_ring_is_not_sent_late(uid, outbox):
     quiet(uid)
     held = {"t.ring": {"channels": ["push"], "group": "system", "expires": "until"}}
     with conf(held):
-        until = NIGHT + dt.timedelta(hours=8)
+        # Still good when the window ends; the releaser runs an hour later.
+        until = NIGHT + dt.timedelta(hours=9, minutes=5)
         assert request(uid, "t.ring", NIGHT, variables={"until": until.isoformat()}).reason(
             "push") == outcomes.QUIET_HOURS
-        with at(NIGHT + dt.timedelta(hours=9, minutes=1)):
+        with at(NIGHT + dt.timedelta(hours=10)):
             deferred.release_due()
     assert outbox == []
     assert DeferredDelivery.objects.count() == 0
@@ -374,7 +375,10 @@ def test_a_ring_shown_nowhere_gets_no_cancel(uid, outbox, why):
             user_id=uid, channel_preferences={"push_calls": False})
     if why == "held":
         quiet(uid)
+        types = {"call.incoming": {**CALL_TYPES["call.incoming"], "quiet_hours": "hold"}}
     variables = call_vars(now=moment)
+    if why == "held":
+        variables["expires_at"] = after(11 * 3600, moment).isoformat()
     if why == "expired":
         variables["expires_at"] = after(-1).isoformat()
     if why == "refused":

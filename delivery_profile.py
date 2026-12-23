@@ -47,7 +47,7 @@ CONTRACT_DATA_KEYS = frozenset({
     "v", "notification_id", "notification_type", "group", "badge", "url",
     "inbox_id", "category", "priority",
     "chat_url", "listing_url", "notifications_chat_url",
-    "tag", "deadline", "cancel", "cancel_title",
+    "tag", "deadline", "cancel", "cancel_title", "silent",
 })
 
 #: Names FCM or APNs refuse, or read themselves, in a data map.

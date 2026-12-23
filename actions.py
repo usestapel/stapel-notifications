@@ -202,11 +202,16 @@ def handle_user_merged(event):
                         user_id=into_user_id
                     )
             CategoryPreference.objects.filter(user_id=from_user_id).delete()
-            if not QuietHours.objects.filter(user_id=into_user_id).exists():
+            settled = QuietHours.objects.select_for_update().filter(user_id=into_user_id).first()
+            if settled is None:
                 QuietHours.objects.filter(user_id=from_user_id).update(
                     user_id=into_user_id
                 )
             else:
+                carried = QuietHours.objects.filter(user_id=from_user_id).first()
+                if carried is not None and carried.modes:
+                    settled.modes = {**carried.modes, **(settled.modes or {})}
+                    settled.save(update_fields=["modes"])
                 QuietHours.objects.filter(user_id=from_user_id).delete()
     except (TypeError, ValueError, ValidationError):
         # A UUIDField raises ValidationError — NOT a ValueError — for an id

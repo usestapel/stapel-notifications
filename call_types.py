@@ -22,8 +22,10 @@ caller's name is in the visible text only; a client that draws its own ring
 screen reads the call by ``call_id``, or the host adds the name as above.
 
 All three are in the ``calls`` group: switching message pushes off does not
-silence calls, nor the reverse. The Android app must create the ``calls``
-notification channel.
+silence calls, nor the reverse. The Android app must create the notification
+channels ``calls`` and ``calls_silent``: in the recipient's quiet hours a ring
+arrives without sound, unless they chose "notify" or "off". A missed call is
+held like any message, and is in the inbox or the feed at once.
 """
 from .delivery_profile import CANCELS, COLLAPSE, EXPIRES, PUSH_DATA, SUPERSEDES
 
@@ -41,6 +43,9 @@ CALL_TYPES = {
         "priority": "important",
         "inbox": True,
         "summarize": False,
+        # Held, it would expire before the window ends.
+        "quiet_hours": "silent",
+        "quiet_hours_choice": True,
         EXPIRES: "expires_at",
         COLLAPSE: _TAG,
         PUSH_DATA: ["call_id", "thread_key", "media", "expires_at"],

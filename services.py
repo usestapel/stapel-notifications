@@ -4,6 +4,7 @@ Notification service orchestrator.
 Resolves language, contact info, translations, and dispatches to channels.
 """
 
+import dataclasses
 import functools
 import gettext as gettext_module
 import logging
@@ -70,8 +71,7 @@ from .outcomes import (
     DispatchResult,
 )
 from .push_payload import link_of
-from .quiet_hours import applies as quiet_hours_apply
-from .quiet_hours import release_time as quiet_release_time
+from . import quiet_hours
 from .rate_limits import budget_spent
 
 logger = logging.getLogger(__name__)
@@ -501,6 +501,7 @@ def process_notification(
     inbox_item_id: str | None = None,
     feed_item_id: str | None = None,
     requested_at: float | None = None,
+    silent: bool = False,
 ) -> DispatchResult:
     """
     Process a notification request: resolve language, contacts, translations,
@@ -529,7 +530,8 @@ def process_notification(
     ``NOTIFICATIONS_INBOX`` is off) the inbox row is written first, once per
     ``dedup_key``/event, whatever happens to the channels after it. Each
     channel then passes, in order: the group preference, the recipient's
-    category switch, quiet hours (held, not dropped — ``deferred.py``), the
+    category switch, quiet hours (``quiet_hours.decide``: held, silent or
+    dropped as the type's mode or the recipient says), the
     destination's send budget (``rate_limits.py``) and the delivery claim.
 
     Returns a :class:`~stapel_notifications.outcomes.DispatchResult`: one
@@ -541,6 +543,8 @@ def process_notification(
     ``created_at`` and ``read_at`` — instead of a second feed item.
     ``requested_at`` is the Unix time of the original request, for a type that
     declares ``expires`` (``delivery_profile``); a replay passes the same one.
+    ``silent`` is the releaser's: a push replayed inside a window that opened
+    again goes out without sound.
     """
     variables = dict(variables or {})
     result = DispatchResult(notification_type=notification_type)
@@ -808,9 +812,19 @@ def process_notification(
         skip_reason = "" if release else _preference_skip(
             group, channel, settings_obj, user_id, meta
         )
+        decision = quiet_hours.Decision(quiet_hours.SILENT if silent else quiet_hours.DELIVER)
+        if not release and not skip_reason:
+            decision = quiet_hours.decide(
+                user_id, notification_type, routing, meta.priority, channel,
+                deadline=profile.deadline,
+            )
+            if decision.mode == quiet_hours.DROP:
+                skip_reason = QUIET_HOURS
+        if channel == "push" and decision.mode == quiet_hours.SILENT:
+            msg = dataclasses.replace(msg, silent=True)
         if skip_reason:
-            # With FEED_INCLUDE_UNDELIVERED a muted push is still a feed item:
-            # the switch mutes the push, not the record. One item per event:
+            # With FEED_INCLUDE_UNDELIVERED a muted or dropped push is still a
+            # feed item: the switch mutes the push, not the record. One item per event:
             # not when the event already has one, or was delivered on push.
             as_feed_item = (
                 channel == "push" and user_id and feed_rows.include_undelivered()
@@ -836,80 +850,78 @@ def process_notification(
             continue
 
         if (
-            not release and user_id and quiet_hours_apply(routing, meta.priority, channel)
+            decision.mode == quiet_hours.HOLD
             # A push no device can show is not held: it would wake nobody, and
             # sending it now records the denied devices in the journal.
             and not (channel == "push" and _push_devices_all_denied(user_id))
         ):
-            release_at = quiet_release_time(user_id)
-            if release_at is not None:
-                # With FEED_INCLUDE_UNDELIVERED the held push is a feed item
-                # now; the release turns this very row into the sent one. An
-                # event already delivered on push is no new item (its release
-                # will be a duplicate), and an event that already has an item
-                # keeps it, now held.
-                as_new_item = (
-                    channel == "push" and feed_rows.include_undelivered()
-                    and feed_rows.feed_when_undelivered(routing)
-                    and not feed_row
-                    and not _push_delivered(event_id, recipient, msg)
+            # With FEED_INCLUDE_UNDELIVERED the held push is a feed item
+            # now; the release turns this very row into the sent one. An
+            # event already delivered on push is no new item (its release
+            # will be a duplicate), and an event that already has an item
+            # keeps it, now held.
+            as_new_item = (
+                channel == "push" and feed_rows.include_undelivered()
+                and feed_rows.feed_when_undelivered(routing)
+                and not feed_row
+                and not _push_delivered(event_id, recipient, msg)
+            )
+            feed_row_id = uuid.uuid4() if as_new_item else (
+                uuid.UUID(str(feed_row)) if feed_row and channel == "push" else None
+            )
+            # "summary" journals each push it covers as `digested`; the
+            # releaser needs the held journal row's id for that.
+            journal_id = (
+                uuid.uuid4() if channel == "push" and not as_new_item
+                and release_mode() == "summary" else None
+            )
+            held = defer_delivery(
+                user_id=user_id,
+                notification_type=notification_type,
+                channel=channel,
+                key=key,
+                priority=meta.priority,
+                inbox_item_id=result.inbox_item_id,
+                request={
+                    "variables": variables,
+                    "inbox_item_id": result.inbox_item_id,
+                    "email": email,
+                    "phone": phone,
+                    "telegram_chat_id": telegram_chat_id,
+                    "language": language,
+                    "event_id": event_id,
+                    "content_html": content_html,
+                    "content_text": content_text,
+                    "dedup_key": dedup_key,
+                    **({"requested_at": requested_at} if EXPIRES in routing else {}),
+                    **({"feed_item_id": str(feed_row_id)} if feed_row_id else {}),
+                    **({"journal_log_id": str(journal_id)} if journal_id else {}),
+                },
+                release_at=decision.release_at,
+            )
+            as_feed_item = bool(as_new_item and held)
+            if held and feed_row_id and not as_new_item:
+                NotificationLog.objects.filter(id=feed_row_id).update(
+                    status=DEFERRED, reason=QUIET_HOURS,
                 )
-                feed_row_id = uuid.uuid4() if as_new_item else (
-                    uuid.UUID(str(feed_row)) if feed_row and channel == "push" else None
-                )
-                # "summary" journals each push it covers as `digested`; the
-                # releaser needs the held journal row's id for that.
-                journal_id = (
-                    uuid.uuid4() if channel == "push" and not as_new_item
-                    and release_mode() == "summary" else None
-                )
-                held = defer_delivery(
-                    user_id=user_id,
-                    notification_type=notification_type,
-                    channel=channel,
-                    key=key,
-                    priority=meta.priority,
-                    inbox_item_id=result.inbox_item_id,
-                    request={
-                        "variables": variables,
-                        "inbox_item_id": result.inbox_item_id,
-                        "email": email,
-                        "phone": phone,
-                        "telegram_chat_id": telegram_chat_id,
-                        "language": language,
-                        "event_id": event_id,
-                        "content_html": content_html,
-                        "content_text": content_text,
-                        "dedup_key": dedup_key,
-                        **({"requested_at": requested_at} if EXPIRES in routing else {}),
-                        **({"feed_item_id": str(feed_row_id)} if feed_row_id else {}),
-                        **({"journal_log_id": str(journal_id)} if journal_id else {}),
-                    },
-                    release_at=release_at,
-                )
-                as_feed_item = bool(as_new_item and held)
-                if held and feed_row_id and not as_new_item:
-                    NotificationLog.objects.filter(id=feed_row_id).update(
-                        status=DEFERRED, reason=QUIET_HOURS,
-                    )
-                entry_id = feed_row_id if as_feed_item else (journal_id if held else None)
-                NotificationLog.objects.create(
-                    **({"id": entry_id} if entry_id else {}),
-                    user_id=user_id,
-                    notification_type=notification_type,
-                    channel=channel,
-                    status=DEFERRED,
-                    reason=QUIET_HOURS,
-                    language=lang,
-                    recipient=recipient,
-                    **(_feed_copy(notification_type, all_vars, variables, routing, choice, event_id,
-                                  tag_facts)
-                       if as_feed_item else {}),
-                )
-                # No `notification.new` frame: quiet hours are not the time
-                # for an alert. The item is on the next page read.
-                result.channels[channel] = ChannelOutcome(DEFERRED, QUIET_HOURS)
-                continue
+            entry_id = feed_row_id if as_feed_item else (journal_id if held else None)
+            NotificationLog.objects.create(
+                **({"id": entry_id} if entry_id else {}),
+                user_id=user_id,
+                notification_type=notification_type,
+                channel=channel,
+                status=DEFERRED,
+                reason=QUIET_HOURS,
+                language=lang,
+                recipient=recipient,
+                **(_feed_copy(notification_type, all_vars, variables, routing, choice, event_id,
+                              tag_facts)
+                   if as_feed_item else {}),
+            )
+            # No `notification.new` frame: quiet hours are not the time
+            # for an alert. The item is on the next page read.
+            result.channels[channel] = ChannelOutcome(DEFERRED, QUIET_HOURS)
+            continue
 
         if budget_spent(notification_type, routing, channel, recipient):
             logger.warning(
@@ -1058,7 +1070,9 @@ def process_notification(
             result.channels[channel] = ChannelOutcome(
                 SENT, DEVICES_DENIED if devices_denied else "",
             )
-            if channel == "push" and announce:
+            # No `notification.new` frame for a silent push: a frame is an alert
+            # to an open screen. The item is on the next page read.
+            if channel == "push" and announce and not msg.silent:
                 broadcast_feed_item(entry)
             if channel == "push" and supersedes:
                 cancellation.replaced_on(

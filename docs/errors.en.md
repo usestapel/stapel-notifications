@@ -1,6 +1,6 @@
 # Errors — English
 
-`56` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.en.json`.
+`57` error keys. Canonical texts live in the code (`register_service_errors`); localized texts in `translations/errors.en.json`.
 
 | Code | Status | Params | Remediation | Text |
 |---|---|---|---|---|
@@ -25,6 +25,7 @@
 | `error.400.invalid_locale` | 400 | `locale` | `fix_input` | Not a BCP 47 language tag: {locale}. |
 | `error.400.invalid_platform` | 400 | — | `fix_input` | Platform must be one of: ios, android, web. |
 | `error.400.invalid_quiet_hours` | 400 | — | `fix_input` | Quiet hours need a start and an end time in HH:MM format. |
+| `error.400.invalid_quiet_hours_mode` | 400 | `type` | `fix_input` | Not a quiet-hours choice for {type}. |
 | `error.400.invalid_timezone` | 400 | `timezone` | `fix_input` | Unknown time zone: {timezone}. |
 | `error.400.notification_category_mandatory` | 400 | `category` | `fix_input` | Notifications of the category {category} cannot be switched off. |
 | `error.400.read_target_required` | 400 | — | `fix_input` | Send exactly one of: a non-empty "ids" list, or "all": true. |

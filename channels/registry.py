@@ -101,6 +101,9 @@ class ChannelMessage:
     #: deadline, the replace tag, the variables a push carries in ``data``.
     #: Empty for a type that declares nothing.
     profile: DeliveryProfile = field(default_factory=DeliveryProfile)
+    #: Quiet hours: deliver without sound or vibration. Only ever set for push,
+    #: whose providers read it as ``data["silent"]``.
+    silent: bool = False
 
     @property
     def body(self) -> str:

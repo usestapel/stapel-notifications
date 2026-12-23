@@ -24,7 +24,8 @@ DEFERRED = "deferred"
 PREFERENCE_OFF = "preference_off"
 #: The recipient switched the category off on this channel.
 CATEGORY_MUTED = "category_muted"
-#: Held back by the recipient's quiet hours; released later (deferred.py).
+#: ``deferred``: held back by the recipient's quiet hours, released later
+#: (deferred.py). ``skipped``: dropped by the quiet-hours mode ``drop``.
 QUIET_HOURS = "quiet_hours"
 #: No address on this channel for this recipient.
 NO_ADDRESS = "no_address"

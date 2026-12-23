@@ -19,12 +19,18 @@ place the host already keeps the person's zone, if it keeps one), the zone
 saved with the window, the zone the person's most recently seen device
 reported (``POST devices/`` ``timezone``), ``QUIET_HOURS_DEFAULT_TIMEZONE``,
 ``settings.TIME_ZONE``.
+
+What the window does to one notification is a mode, declared per type under
+``"quiet_hours"`` (:func:`mode_of`) and, where the type also declares
+``"quiet_hours_choice": True``, chosen by the person (``QuietHours.modes``).
+:func:`decide` combines the two with the window; it is the one place that does.
 """
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
 import logging
+from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .conf import notifications_settings
@@ -32,6 +38,24 @@ from .conf import notifications_settings
 logger = logging.getLogger(__name__)
 
 UTC = dt.timezone.utc
+
+#: Keep it and send it when the window ends (``deferred.py``).
+HOLD = "hold"
+#: Send it as if there were no window.
+DELIVER = "deliver"
+#: Send it now, without sound or vibration.
+SILENT = "silent"
+#: Do not send it; the inbox and the feed keep it.
+DROP = "drop"
+
+MODES = (HOLD, DELIVER, SILENT, DROP)
+
+#: The words a person chooses between, as the API and ``QuietHours.modes``
+#: spell them.
+USER_MODES = {"notify": DELIVER, "silent": SILENT, "off": DROP}
+
+#: The window shown to a person who never set one.
+DEFAULT_START, DEFAULT_END = dt.time(22), dt.time(8)
 
 
 def valid_timezone(name: str) -> bool:
@@ -134,17 +158,21 @@ def spread_offset(user_id) -> dt.timedelta:
     return dt.timedelta(seconds=int.from_bytes(digest[:4], "big") % spread)
 
 
-def window_for(user_id):
-    """``(start, end, zone)`` when the recipient has an enabled, non-empty
-    window, else None."""
+def _enabled_row(user_id):
+    """The recipient's ``QuietHours`` row when its window is on and not empty."""
     from .models import QuietHours
 
     if not user_id:
         return None
     row = QuietHours.objects.filter(user_id=user_id, enabled=True).first()
-    if row is None or row.start == row.end:
-        return None
-    return row.start, row.end, zone_for(user_id, row.timezone)
+    return None if row is None or row.start == row.end else row
+
+
+def window_for(user_id):
+    """``(start, end, zone)`` when the recipient has an enabled, non-empty
+    window, else None."""
+    row = _enabled_row(user_id)
+    return row and (row.start, row.end, zone_for(user_id, row.timezone))
 
 
 def release_time(user_id, now: dt.datetime | None = None) -> dt.datetime | None:
@@ -152,34 +180,154 @@ def release_time(user_id, now: dt.datetime | None = None) -> dt.datetime | None:
 
     None when the recipient has no enabled window or ``now`` is outside it.
     """
+    return _release_time(_enabled_row(user_id), user_id, now)
+
+
+def _release_time(row, user_id, now) -> dt.datetime | None:
     from django.utils import timezone
 
+    if row is None:
+        return None
     now = now or timezone.now()
-    window = window_for(user_id)
-    if window is None:
+    zone = zone_for(user_id, row.timezone)
+    if not in_window(now, row.start, row.end, zone):
         return None
-    start, end, zone = window
-    if not in_window(now, start, end, zone):
+    return window_end(now, row.end, zone) + spread_offset(user_id)
+
+
+def declared_mode(routing: dict | None) -> str | None:
+    """The mode the type's ``"quiet_hours"`` spells, or None for a value that
+    spells none. ``True`` and no key are ``hold``, ``False`` is ``deliver``."""
+    value = (routing or {}).get("quiet_hours")
+    if value is None or value is True:
+        return HOLD
+    if value is False:
+        return DELIVER
+    return value if isinstance(value, str) and value in MODES else None
+
+
+def mode_of(routing: dict | None) -> str:
+    """The mode a type declares. Every reader of the key comes here.
+
+    A value that spells no mode refuses startup (``checks.E015``). ``hold`` for
+    it here is only a defence, for a process that did not run the checks: the
+    notification is late rather than lost or loud.
+    """
+    return declared_mode(routing) or HOLD
+
+
+def offers_choice(routing: dict | None) -> bool:
+    """May the person choose the mode of this type? Never for a security-class
+    type: quiet hours do not apply to it."""
+    routing = routing or {}
+    return routing.get("quiet_hours_choice") is True and not _security_class(routing)
+
+
+def choice_types() -> list[str]:
+    """The registered types whose mode the person may choose."""
+    from .routing import _effective_types
+
+    held = set(notifications_settings.QUIET_HOURS_CHANNELS or [])
+    return sorted(
+        name for name, routing in _effective_types().items()
+        if offers_choice(routing) and held & set(routing.get("channels") or ())
+    )
+
+
+def chosen_mode(modes, notification_type: str, routing: dict | None) -> str | None:
+    """The person's own mode for this type, or None: no choice, none offered,
+    or a stored value that is not one of ``USER_MODES``."""
+    if not offers_choice(routing) or not isinstance(modes, dict):
         return None
-    return window_end(now, end, zone) + spread_offset(user_id)
+    word = modes.get(notification_type)
+    return USER_MODES.get(word) if isinstance(word, str) else None
+
+
+def user_word(mode: str) -> str:
+    """A mode as the API spells it; ``hold`` has no word a person can choose."""
+    return next((word for word, value in USER_MODES.items() if value == mode), mode)
+
+
+def keeps_record(routing: dict | None) -> bool:
+    """Would a push of this type that is not sent still be listed somewhere the
+    person can read: the inbox, or the feed with undelivered pushes?"""
+    from .capabilities import feed_on
+    from .categories import inbox_enabled
+    from .feed import feed_when_undelivered, include_undelivered
+
+    routing = routing or {}
+    return inbox_enabled(routing) or (
+        feed_on() and include_undelivered() and feed_when_undelivered(routing)
+        and "push" in (routing.get("channels") or ())
+    )
+
+
+@dataclass(frozen=True)
+class Decision:
+    """What quiet hours do to one delivery. ``deliver`` outside the window."""
+
+    mode: str = DELIVER
+    #: When a held delivery goes out.
+    release_at: dt.datetime | None = None
+
+
+def decide(user_id, notification_type: str, routing: dict | None, priority: str, channel: str,
+           *, deadline: float | None = None, now: dt.datetime | None = None) -> Decision:
+    """The mode of one delivery, now. The person's choice, else the type's mode;
+    then, never to the recipient's loss:
+
+    * a declared ``drop`` that no inbox and no feed would list is ``silent``.
+      The person's own "off" is honoured without one;
+    * a push that would expire (``deadline``, Unix seconds) before its release
+      is ``silent``;
+    * a channel with no silent form (any but push) holds instead.
+    """
+    if not _governed(routing, priority, channel):
+        return Decision()
+    mode = mode_of(routing)
+    if mode == DELIVER and not offers_choice(routing):
+        return Decision()
+    row = _enabled_row(user_id)
+    release_at = _release_time(row, user_id, now)
+    if release_at is None:
+        return Decision()
+    chosen = chosen_mode(row.modes, notification_type, routing)
+    mode = chosen or mode
+    if mode == DROP and chosen is None and not keeps_record(routing):
+        mode = SILENT
+    if (
+        mode == HOLD and channel == "push"
+        and deadline is not None and deadline <= release_at.timestamp()
+    ):
+        mode = SILENT
+    if mode == SILENT and channel != "push":
+        mode = HOLD
+    return Decision(mode, release_at)
+
+
+def _security_class(routing: dict) -> bool:
+    from .routing import SECURITY_GROUPS
+
+    return routing.get("group") in SECURITY_GROUPS or bool(routing.get("security"))
 
 
 def applies(routing: dict | None, priority: str, channel: str) -> bool:
-    """May quiet hours hold this delivery back at all?
+    """Does the type's own declaration let quiet hours touch this delivery?
 
     Not for a channel outside ``QUIET_HOURS_CHANNELS``; not for
     security-class mail (a passcode is awaited, not unsolicited); not for a
-    type that declares ``"quiet_hours": False``; not for critical priority
-    while ``CRITICAL_BYPASSES_QUIET_HOURS`` holds.
+    type that declares ``deliver`` (or ``False``); not for critical priority
+    while ``CRITICAL_BYPASSES_QUIET_HOURS`` holds. The person's choice is not
+    asked here: see :func:`decide`.
     """
-    from .routing import SECURITY_GROUPS
+    return _governed(routing, priority, channel) and mode_of(routing) != DELIVER
 
-    routing = routing or {}
+
+def _governed(routing: dict | None, priority: str, channel: str) -> bool:
+    """The part of the answer no mode changes."""
     if channel not in (notifications_settings.QUIET_HOURS_CHANNELS or []):
         return False
-    if routing.get("group") in SECURITY_GROUPS or routing.get("security"):
-        return False
-    if routing.get("quiet_hours") is False:
+    if _security_class(routing or {}):
         return False
     if priority == "critical" and notifications_settings.CRITICAL_BYPASSES_QUIET_HOURS:
         return False
@@ -187,11 +335,26 @@ def applies(routing: dict | None, priority: str, channel: str) -> bool:
 
 
 __all__ = [
+    "DELIVER",
+    "DROP",
+    "HOLD",
+    "MODES",
+    "SILENT",
+    "USER_MODES",
+    "Decision",
     "applies",
+    "choice_types",
+    "chosen_mode",
+    "decide",
+    "declared_mode",
     "device_zone",
     "in_window",
+    "keeps_record",
+    "mode_of",
+    "offers_choice",
     "release_time",
     "spread_offset",
+    "user_word",
     "valid_timezone",
     "window_end",
     "window_for",

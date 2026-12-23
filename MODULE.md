@@ -1025,7 +1025,10 @@ at once. A client that draws its own ring drops it after `data.deadline`.
 built in: without it these types stay unregistered. Their group is `calls`, so
 its switch (`push_calls`, synced from `profile.changed`) is separate from
 `push_messages`; a `CATEGORIES` entry is the other way to offer one. The
-Android app must create the `calls` notification channel. `caller_name` is in
+Android app must create the `calls` and `calls_silent` notification channels.
+In quiet hours a ring is `silent` by default and the person may choose `notify`,
+`silent` or `off`; `call.missed` is held, and is in the inbox (or the feed, with
+`FEED_INCLUDE_UNDELIVERED`) at once whatever they chose. `caller_name` is in
 the visible text and not in `push_data`; add it there if a client draws its
 own ring screen.
 
@@ -1156,7 +1159,7 @@ mutes the push, not the record. One definition (`feed.py`) feeds the page,
 |---|---|---|
 | `delivered` | `sent`, a device was reached | yes |
 | `no_device` | `sent` with `device_count=0` or `devices_denied` | yes |
-| `muted` | `skipped` / `category_muted` or `preference_off` | **no** |
+| `muted` | `skipped` / `category_muted`, `preference_off` or `quiet_hours` | **no** |
 | `held` | `deferred` / `quiet_hours` | yes |
 | `summarized` | `skipped` / `digested` (a `summary` digest stood for it) | yes |
 
@@ -1256,13 +1259,17 @@ Public (`AllowAny`, no authentication classes), always mounted, at
 
 ```json
 {"push_devices": true, "feed": true, "inbox": false, "preferences": false,
- "feed_undelivered": false, "quiet_hours_release": "digest"}
+ "feed_undelivered": false, "quiet_hours_release": "digest",
+ "quiet_hours_choice": [], "push_cancel": true}
 ```
 
-Every key is always present; `false` means the axis is off. The last two
-(0.36.0) are behaviour a client renders by, not routes:
+Every key is always present; `false` means the axis is off. The last four
+are behaviour a client renders by, not routes:
 `feed_undelivered` is `FEED_INCLUDE_UNDELIVERED` while the feed is mounted,
-`quiet_hours_release` the effective `QUIET_HOURS_RELEASE`. Built by
+`quiet_hours_release` the effective `QUIET_HOURS_RELEASE`,
+`quiet_hours_choice` the types whose quiet-hours mode the person may choose
+(empty while preferences are not mounted), `push_cancel` whether the push
+provider can take a shown notification back. Built by
 `capabilities.NotificationCapabilitiesService`, which reads the same flag
 tuples the URLconf mounts with (`urls_v1.PUSH_DEVICES_FLAGS`, `FEED_FLAGS`,
 `INBOX_FLAGS`, `PREFERENCES_FLAGS`). The routes are fixed when the URLconf is
@@ -1287,7 +1294,7 @@ byte-identical to 0.31.
 "category": "news", "priority": "normal", "max_priority": "important"}}`.
 Type keys: `category`, `priority` (default `normal`), `max_priority` (the
 ceiling a request may raise to; default = `priority`), `inbox` (default: true
-when the type has a category), `quiet_hours: False` (never held),
+when the type has a category), `quiet_hours` and `quiet_hours_choice` (below),
 `destination_limits: [[count, seconds], ...]` (budget per recipient address).
 The category is resolved from the type at request time, so moving a type
 between categories needs no data migration.
@@ -1308,7 +1315,7 @@ only for a call without an event id). Security-class types (`auth` group or
 | inbox row (inbox-enabled type, known user) | — (written first, once per key) | written |
 | group preference (`UserNotificationSettings`; not asked for a mandatory category) | `skipped` / `preference_off` | kept |
 | category switch: scope row → general row → `default_channels`; mandatory always on; `critical` overrides a mute only with `critical_overrides_mute` | `skipped` / `category_muted` | kept |
-| quiet hours (`QUIET_HOURS_CHANNELS`; never auth/security types; `critical` bypasses unless `CRITICAL_BYPASSES_QUIET_HOURS=False`) | `deferred` / `quiet_hours` | kept |
+| quiet hours (`QUIET_HOURS_CHANNELS`; never auth/security types; `critical` bypasses unless `CRITICAL_BYPASSES_QUIET_HOURS=False`) | `deferred` / `quiet_hours`, or `skipped` / `quiet_hours` for mode `drop` | kept |
 | `destination_limits` | `skipped` / `rate_limited` | kept |
 | delivery claim | `skipped` / `duplicate` | kept |
 | no address | `skipped` / `no_address` | kept |
@@ -1358,16 +1365,46 @@ that finds the window's digest delivered marks its rows covered, one that
 finds it in flight hands its rows back for the next run. Critical pushes are
 never held, so never summarised. Other channels are released one by one.
 
-**How quiet hours decide per type today.** `quiet_hours.applies(routing,
-priority, channel)` is the one gate: held unless the channel is outside
-`QUIET_HOURS_CHANNELS`, the type is security-class, the type declares
-`"quiet_hours": False`, or the request is `critical` while
-`CRITICAL_BYPASSES_QUIET_HOURS` holds. A per-type mode with more than two
-values (hold / deliver / silent / drop) plugs in there and at the defer
-branch of `services.process_notification`; `"summary"` only ever reads the
-rows that were held, `"summarize": False` already keeps a type out of it,
-and `delivery_state` is read from one table (`feed.UNDELIVERED_STATES`) a
-new mode's reason has to be added to. An unknown `QUIET_HOURS_RELEASE` is
+**Quiet hours per type — `"quiet_hours"`.** What the window does to a type's
+delivery on a `QUIET_HOURS_CHANNELS` channel. Security-class types are never
+affected; a `critical` request is not while `CRITICAL_BYPASSES_QUIET_HOURS`
+holds.
+
+| Value | In the window |
+|---|---|
+| `"hold"`, `True`, no key | Held, sent when the window ends |
+| `"deliver"`, `False` | Sent as if there were no window |
+| `"silent"` | Sent now, without sound or vibration |
+| `"drop"` | Not sent: `skipped`/`quiet_hours`; the inbox or the feed (`delivery_state: muted`) keeps it |
+
+Any other value refuses startup (`checks.E015`). The code that treats one as
+`hold` is only a defence, for a process that did not run the checks; it is not a
+supported spelling.
+
+- A held push whose `expires` deadline falls before its release would never be
+  sent, so it goes out `silent` instead.
+- `drop` on a type that neither the inbox nor the feed would list is delivered
+  `silent` (`checks.W017`): nothing disappears without a trace.
+- Only push can be silent. On SMS `silent` holds, and an SMS that expires while
+  held is not sent.
+- `"quiet_hours_choice": True` lets the person choose: `notify` (deliver),
+  `silent` or `off` (drop), stored in `QuietHours.modes` and set through `PATCH
+  preferences/` `quiet_hours_modes`. It wins over the declared mode, inside the
+  window only. `off` is honoured even where nothing keeps a record: the person
+  asked for it. A stored value that is none of the three is no choice. `GET
+  preferences/` lists `quiet_hours_modes` only when a type offers the choice.
+
+`data.silent = "1"` is the fact on the wire, and what a custom push provider
+reads. The built-in ones send: APNs without `sound`, `interruption-level:
+passive`; web `silent: true`, no `renotify`; Android channel `<group>_silent`.
+**The app must create that channel** (importance LOW, no sound, no vibration):
+for an unknown channel FCM falls back to the app's default one, which may sound.
+A silent push sends no `notification.new` frame, like a held one.
+
+`quiet_hours.mode_of` reads the key and `quiet_hours.decide` is the one decision
+(type, person, window, deadline); the release asks it again when the window was
+moved over a held push. `"summary"` only ever reads rows that were held.
+An unknown `QUIET_HOURS_RELEASE` is
 released one by one, as in 0.35 (`W008`); `W015` names a `"summary"` with
 no centre to list its items.
 
@@ -1382,7 +1419,7 @@ Priority reaches the platforms: `important`/`critical` → Android
 
 **Merge, export, erasure.** `user.merged` re-parents inbox and held rows
 (survivor wins on a duplicate key) and keeps the survivor's switches and
-window; GDPR export carries `inbox`, `category_preferences`, `quiet_hours`,
+window, filling in quiet-hours modes the survivor never chose; GDPR export carries `inbox`, `category_preferences`, `quiet_hours`,
 `deferred`; erasure deletes all four.
 
 ## The code facade — SMS and flash call (0.33.0)

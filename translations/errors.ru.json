@@ -4,6 +4,7 @@
   "error.400.invalid_locale": "Не является языковым тегом BCP 47: {locale}.",
   "error.400.invalid_platform": "Платформа должна быть одной из: ios, android, web.",
   "error.400.invalid_quiet_hours": "Для тихих часов нужны время начала и окончания в формате ЧЧ:ММ.",
+  "error.400.invalid_quiet_hours_mode": "Для {type} нельзя выбрать такой режим тихих часов.",
   "error.400.invalid_timezone": "Неизвестный часовой пояс: {timezone}.",
   "error.400.notification_category_mandatory": "Уведомления категории {category} нельзя отключить.",
   "error.400.read_target_required": "Укажите ровно одно: непустой список «ids» или «all»: true.",

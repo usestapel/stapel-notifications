@@ -196,6 +196,16 @@
     "owner": "stapel_notifications"
   },
   {
+    "code": "error.400.invalid_quiet_hours_mode",
+    "status": 400,
+    "params": [
+      "type"
+    ],
+    "remediation": "fix_input",
+    "en": "Not a quiet-hours choice for {type}.",
+    "owner": "stapel_notifications"
+  },
+  {
     "code": "error.400.invalid_timezone",
     "status": 400,
     "params": [

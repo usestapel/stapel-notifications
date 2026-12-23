@@ -21,8 +21,11 @@ REPORTED = {
 }
 KEYS = {"push_devices", "feed", "inbox", "preferences",
         # Behaviour a client renders by (0.36.0), not route axes.
-        "feed_undelivered", "quiet_hours_release"}
-BEHAVIOUR_DEFAULTS = {"feed_undelivered": False, "quiet_hours_release": "digest"}
+        "feed_undelivered", "quiet_hours_release",
+        # 0.37.0, tests/test_quiet_hours_modes.py.
+        "quiet_hours_choice", "push_cancel"}
+BEHAVIOUR_DEFAULTS = {"feed_undelivered": False, "quiet_hours_release": "digest",
+                      "quiet_hours_choice": [], "push_cancel": True}
 
 
 def _answer(client, config):

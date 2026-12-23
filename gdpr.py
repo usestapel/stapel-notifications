@@ -88,6 +88,7 @@ class NotificationsGDPRProvider(GDPRProvider):
                 'start': q.start.strftime('%H:%M'),
                 'end': q.end.strftime('%H:%M'),
                 'timezone': q.timezone,
+                **({'modes': q.modes} if q.modes else {}),
             }
         deferred = list(DeferredDelivery.objects.filter(user_id=user_id).values(
             'notification_type', 'channel', 'release_at', 'created_at',

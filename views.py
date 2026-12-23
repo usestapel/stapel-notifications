@@ -60,6 +60,7 @@ from .device_binding import normalize_locale, resolve_session, valid_device_id
 from .errors import (
     ERR_400_CATEGORY_MANDATORY,
     ERR_400_INVALID_QUIET_HOURS,
+    ERR_400_INVALID_QUIET_HOURS_MODE,
     ERR_400_INVALID_TIMEZONE,
     ERR_400_UNKNOWN_CATEGORY,
     ERR_400_UNKNOWN_CATEGORY_CHANNEL,
@@ -73,7 +74,13 @@ from .errors import (
     ERR_404_TOKEN_NOT_FOUND,
 )
 from .models import DevicePushToken
-from .quiet_hours import valid_timezone
+from .quiet_hours import (
+    DEFAULT_END,
+    DEFAULT_START,
+    USER_MODES,
+    choice_types,
+    valid_timezone,
+)
 from . import feed as feed_rows
 from .realtime import broadcast_feed_read
 from .telemetry import client_data
@@ -1018,7 +1025,8 @@ class PreferencesView(SerializerSeamMixin, APIView):
         description=(
             "Every declared category with one switch per channel its "
             "notifications use (`enabled` is the caller's effective answer, "
-            "`default` the server's), and the quiet-hours window. With "
+            "`default` the server's), the quiet-hours window and, for each "
+            "type that offers the choice, what the window does to it. With "
             "`scope_key` the switches are the ones that apply inside that scope."
         ),
         parameters=[OpenApiParameter("scope_key", str, description="Read the switches for this scope.")],
@@ -1028,7 +1036,7 @@ class PreferencesView(SerializerSeamMixin, APIView):
         dto = get_preferences_presenter()().present(
             request.user.id, _query_text(request, "scope_key"),
         )
-        return StapelResponse(self.get_response_serializer_class()(dto))
+        return self._answer(dto)
 
     @extend_schema(
         operation_id="update_notification_preferences",
@@ -1036,7 +1044,8 @@ class PreferencesView(SerializerSeamMixin, APIView):
         description=(
             "Set switches (`enabled: null` returns a switch to its default — "
             "or, with `scope_key`, to the caller's general answer) and/or the "
-            "quiet-hours window. All-or-nothing: one invalid switch changes "
+            "quiet-hours window and/or modes; what is omitted stays. "
+            "All-or-nothing: one invalid value changes "
             "nothing. A mandatory category cannot be switched. Answers the "
             "preferences as they now are."
         ),
@@ -1052,6 +1061,7 @@ class PreferencesView(SerializerSeamMixin, APIView):
         ERR_400_CATEGORY_MANDATORY,
         ERR_400_UNKNOWN_CATEGORY_CHANNEL,
         ERR_400_INVALID_QUIET_HOURS,
+        ERR_400_INVALID_QUIET_HOURS_MODE,
         ERR_400_INVALID_TIMEZONE,
     )
     def patch(self, request):  # noqa: R007
@@ -1089,6 +1099,17 @@ class PreferencesView(SerializerSeamMixin, APIView):
                     400, ERR_400_INVALID_TIMEZONE, params={"timezone": quiet.timezone},
                 )
 
+        choices = data.quiet_hours_modes or []
+        offered = choice_types() if choices else ()
+        for choice in choices:
+            if choice.notification_type not in offered or (
+                choice.mode is not None and choice.mode not in USER_MODES
+            ):
+                return StapelErrorResponse(
+                    400, ERR_400_INVALID_QUIET_HOURS_MODE,
+                    params={"type": choice.notification_type},
+                )
+
         with transaction.atomic():
             for switch in data.switches or []:
                 where = dict(
@@ -1111,8 +1132,28 @@ class PreferencesView(SerializerSeamMixin, APIView):
                         "timezone": quiet.timezone or "",
                     },
                 )
+            if choices:
+                QuietHours.objects.get_or_create(user_id=me, defaults={
+                    "enabled": False, "start": DEFAULT_START, "end": DEFAULT_END,
+                })
+                row = QuietHours.objects.select_for_update().get(user_id=me)
+                modes = dict(row.modes or {})
+                for choice in choices:
+                    modes.pop(choice.notification_type, None)
+                    if choice.mode is not None:
+                        modes[choice.notification_type] = choice.mode
+                row.modes = modes
+                row.save(update_fields=["modes", "updated_at"])
         dto = get_preferences_presenter()().present(me, scope_key or None)
-        return StapelResponse(self.get_response_serializer_class()(dto))
+        return self._answer(dto)
+
+    def _answer(self, dto):
+        """``quiet_hours_modes`` only where a type offers the choice: any other
+        host reads the answer it always had."""
+        body = dict(self.get_response_serializer_class()(dto).data)
+        if body.get("quiet_hours_modes") is None:
+            body.pop("quiet_hours_modes", None)
+        return StapelResponse(body)
 
 
 @extend_schema(tags=["Capabilities"])
@@ -1130,8 +1171,9 @@ class NotificationCapabilitiesView(SerializerSeamMixin, APIView):
             "One boolean per route block — push devices, feed, inbox, "
             "preferences. Every key is always present; false means the "
             "block's routes are not mounted on this deployment (404, absent "
-            "from the schema). Read it before rendering a bell, an inbox or "
-            "a settings screen."
+            "from the schema). Plus what a client renders by, such as the "
+            "types with a quiet-hours choice. Read it before rendering a bell, "
+            "an inbox or a settings screen."
         ),
         responses={200: NotificationCapabilitiesSerializer},
     )

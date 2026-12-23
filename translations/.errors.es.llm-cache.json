@@ -15,6 +15,10 @@
     "hash": "5594b351582d0e5f",
     "text": "Las horas de silencio necesitan una hora de inicio y de fin en formato HH:MM."
   },
+  "error.400.invalid_quiet_hours_mode": {
+    "hash": "580af15a0deafbb9",
+    "text": "Esa opción de horas de silencio no está disponible para {type}."
+  },
   "error.400.invalid_timezone": {
     "hash": "6079c506152747f8",
     "text": "Zona horaria desconocida: {timezone}."
