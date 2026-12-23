@@ -75,8 +75,15 @@ def defer(*, user_id, notification_type: str, channel: str, key: str, priority: 
           inbox_item_id, request: dict, release_at: dt.datetime) -> bool:
     """Hold one channel delivery until ``release_at``. Returns True when a row
     was written, False when this request was already held."""
+    from .inbox import untyped_event_key
     from .models import DeferredDelivery
 
+    event_id = request.get("event_id")
+    if event_id and DeferredDelivery.objects.filter(
+        user_id=user_id, channel=channel, key=untyped_event_key(event_id),
+        notification_type=notification_type,
+    ).exists():
+        return False  # held before the key named the type
     try:
         with transaction.atomic():
             DeferredDelivery.objects.create(

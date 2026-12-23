@@ -384,6 +384,8 @@ def test_release_is_exactly_once_and_digests_several_pushes(uid, device, outbox,
 def test_release_each_sends_every_held_push_in_order(uid, device, outbox, night):
     with conf(QUIET_HOURS_RELEASE="each"), _at(night):
         send(uid)
+    # A later instant: held rows go out by (release_at, created_at).
+    with conf(QUIET_HOURS_RELEASE="each"), _at(night + dt.timedelta(seconds=1)):
         send(uid, "t.news")
     with conf(QUIET_HOURS_RELEASE="each"), _at(at(2026, 6, 2, 8, 1)):
         deferred.release_due()
@@ -474,7 +476,7 @@ def test_merge_carries_inbox_and_keeps_the_survivors_choices(uid, night):
     with conf(), _at(night):
         send(uid, event_id="same")
     InboxItem.objects.create(user_id=survivor, notification_type="t.outage",
-                             idempotency_key="event:same")
+                             idempotency_key="event:same", event_id="same")
     CategoryPreference.objects.create(user_id=uid, category="news", channel="push", enabled=False)
     CategoryPreference.objects.create(user_id=survivor, category="news", channel="push", enabled=True)
     handle_user_merged(SimpleNamespace(event_id="m1", payload={

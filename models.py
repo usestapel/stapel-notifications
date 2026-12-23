@@ -328,8 +328,9 @@ class NotificationDelivery(models.Model):
 
     A claim is per ``(event_id, channel, recipient, template_version)`` and
     the uniqueness is the database's, not a Python ``if``. ``template_version``
-    is this library's version of a letter — the effective template path, or
-    ``"raw"`` for the raw-content escape hatch — so re-pointing a type at a
+    names the notification type and, where it differs, the rendering
+    (``<type>|<template path>``, ``<type>|raw``) — so two types of one event
+    are two deliveries, and re-pointing a type at a
     new template does not have its delivery suppressed by a claim taken for
     the old one.
 

@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+One event id can notify one person with several types. Three keys did not name
+the type, so the second type was lost. This closes the quiet-hours hold limit
+listed under 0.36.0.
+
+- Quiet hours held only the first type; the second was never sent.
+- The inbox wrote one item; the second type got none.
+- Two types sharing an e-mail template (or both raw content) sent one mail
+  to the same address.
+
+Quiet-hours holds and inbox items are now keyed
+`event+<type length>:<type>:<event_id>`, and a delivery claim names the type.
+Rows written by 0.36.0 are still recognised: held deliveries are released as
+before, a redelivery writes no second held row or inbox item, and an account
+merge handles both formats. An e-mail or raw-content claim written by 0.36.0
+suppresses a redelivery when the journal shows that type sent to that address.
+
+### Upgrade
+
+- No migration.
+- Unread counts can rise: a second type on one event now has its own inbox
+  item.
+- Rolling deploy: for an event redelivered to the other version, the inbox
+  item, a templated e-mail and raw content on any channel can repeat once.
+  Ordinary push and SMS do not.
+- An e-mail whose journal rows were deleted (`scrub_notification_logs
+  --delete-older-than-days`) is sent again on redelivery.
+- A 0.36.0 claim still in flight during the rollout does not block a send.
+
 ## [0.36.0] - 2026-12-23
 
 Two additive behaviours for a host app with categories and quiet hours, both
