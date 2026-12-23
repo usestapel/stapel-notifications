@@ -384,6 +384,10 @@ def registered_types() -> list[str]:
     return sorted({**NOTIFICATION_ROUTING, **(notifications_settings.TYPES or {})})
 
 
+#: What a ``channels`` declaration may be.
+_CHANNEL_CONTAINERS = (list, tuple, set, frozenset)
+
+
 def _channel_list(routing: dict | None) -> list[str]:
     """The channels of a routing entry, always as a list.
 
@@ -391,7 +395,7 @@ def _channel_list(routing: dict | None) -> list[str]:
     to send: every reader gets ``[]``.
     """
     channels = (routing or {}).get("channels")
-    return list(channels) if isinstance(channels, (list, tuple)) else []
+    return list(channels) if isinstance(channels, _CHANNEL_CONTAINERS) else []
 
 
 def get_channels(notification_type: str) -> list[str]:

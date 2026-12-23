@@ -19,6 +19,7 @@ from stapel_core.kafka.topics import TOPIC_NOTIFICATION_REQUESTED
 
 from .outcomes import (
     CANCELLED,
+    COLLAPSE_INVALID,
     CATEGORY_MUTED,
     DEFERRED,
     DUPLICATE,
@@ -132,11 +133,12 @@ def _release(claim: tuple[str, str]) -> None:
         cache.delete(key)
 
 
-#: Skips that are the recipient's decision or another delivery's, or that the
-#: occurrence is over: repeating the request must not send it, so these keep
-#: the claim.
+#: Skips that are the recipient's decision or another delivery's, that the
+#: occurrence is over, or that left a feed item (an unfilled tag): repeating the
+#: request must not send it or list it again, so these keep the claim.
 _DECIDED_SKIPS = frozenset({
     PREFERENCE_OFF, CATEGORY_MUTED, QUIET_HOURS, DUPLICATE, EXPIRED, CANCELLED,
+    COLLAPSE_INVALID,
 })
 
 

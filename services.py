@@ -780,9 +780,9 @@ def process_notification(
         if only_channels is not None and channel not in only_channels:
             continue
         refusal = _profile_refusal(profile, channel)
-        # An unfilled tag stops the push alone, so it goes on to the skip
-        # branch below, which lists the notification in the feed.
-        if refusal and refusal != COLLAPSE_INVALID:
+        # A refusal of the push alone (its tag, its data) goes on to the skip
+        # branch below, where the recipient's own switch and ``drop`` come first.
+        if refusal and refusal not in (COLLAPSE_INVALID, PUSH_DATA_TOO_LARGE):
             if refusal == PUSH_DATA_TOO_LARGE:
                 logger.error(
                     "notifications: %s not pushed — its push_data is over %d bytes",
@@ -832,7 +832,7 @@ def process_notification(
             )
             if decision.mode == quiet_hours.DROP:
                 skip_reason = QUIET_HOURS
-        # The recipient's own switch, and a quiet-hours drop, outrank the tag.
+        # The recipient's own switch, and a quiet-hours drop, outrank the refusal.
         skip_reason = skip_reason or refusal
         if channel == "push" and decision.mode == quiet_hours.SILENT:
             msg = dataclasses.replace(msg, silent=True)
@@ -843,6 +843,8 @@ def process_notification(
             as_feed_item = (
                 channel == "push" and user_id and feed_rows.include_undelivered()
                 and feed_rows.feed_when_undelivered(routing)
+                # A reason the feed does not list claims no item.
+                and (SKIPPED, skip_reason) in feed_rows.UNDELIVERED_STATES
                 and not feed_row
                 and not _push_delivered(event_id, recipient, msg)
                 and _first_feed_record(event_id, channel, recipient, notification_type)
@@ -1125,9 +1127,10 @@ def process_notification(
             result.channels[channel] = ChannelOutcome(FAILED, reason, error=e)
             any_reachability_gap = True
 
-    if supersedes:
+    if supersedes and result.reason("push") != DUPLICATE:
         # Where the replacement did not arrive (held, muted, refused), the
-        # banner it was to replace still goes.
+        # banner it was to replace still goes. A duplicate is a replacement
+        # that may be on screen already: a cancel would remove it.
         cancellation.withdraw(
             user_id, supersedes, profile.tag, variables=variables, language=language,
         )

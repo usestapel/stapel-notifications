@@ -28,6 +28,7 @@ from .routing import (
     SWITCHABLE_GROUPS,
     UNSUBSCRIBABLE_GROUPS,
     VALID_GROUPS,
+    _CHANNEL_CONTAINERS,
     _channel_list,
     unsubscribe_allowed,
 )
@@ -316,7 +317,7 @@ def check_notification_channels_are_a_list(app_configs, **kwargs):
     """
     errors = []
     for notification_type, routing in sorted(_effective_types().items()):
-        if not routing or isinstance(routing.get("channels"), (list, tuple)):
+        if not routing or isinstance(routing.get("channels"), _CHANNEL_CONTAINERS):
             continue
         errors.append(checks.Error(
             f"STAPEL_NOTIFICATIONS['TYPES'][{notification_type!r}] has "

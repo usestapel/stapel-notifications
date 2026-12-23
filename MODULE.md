@@ -145,8 +145,8 @@ STAPEL_NOTIFICATIONS = {
   is a host-side one since the channel registry below: register `webhook` and
   it gains both. `services.valid_pref_fields()` is the readable form of the
   answer.
-- `notifications.E016`: a type whose `channels` is missing or no list (a list or
-  tuple is one). At send time such a type goes to no channel and raises
+- `notifications.E016`: a type whose `channels` is missing or no list (a list,
+  tuple or set is one; a string or a dict is not). At send time such a type goes to no channel and raises
   nothing: an error is logged, and the inbox row of an inbox-enabled type is
   still written. `"channels": []` is accepted: a type sent nowhere on purpose.
   `get_channels(type)` returns a list for every type.

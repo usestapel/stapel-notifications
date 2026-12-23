@@ -59,8 +59,8 @@ def test_startup_refuses_a_type_whose_channels_is_no_list(channels):
     assert "'t.bare'" in error.msg
 
 
-@pytest.mark.parametrize("channels", [[], ["push"], ("push",)])
-def test_an_empty_list_is_a_declaration(channels):
+@pytest.mark.parametrize("channels", [[], ["push"], ("push",), {"push"}, frozenset({"push"})])
+def test_a_list_or_a_set_of_names_is_a_declaration(channels):
     with conf(channels):
         assert checks.check_notification_channels_are_a_list(None) == []
 
@@ -79,3 +79,9 @@ def test_a_digest_type_without_channels_is_not_routed_to_push():
         "TYPES": {"notifications.digest": {"group": "system"}},
     }):
         assert digest_routed_to_push() is False
+
+
+@pytest.mark.parametrize("kind", [tuple, set, frozenset])
+def test_a_tuple_or_a_set_is_sent_like_a_list(kind):
+    with conf(kind(["push"])):
+        assert get_channels("t.bare") == ["push"]

@@ -912,3 +912,110 @@ def test_undeclared_call_types_are_still_dropped(uid, outbox):
     with override_settings(STAPEL_NOTIFICATIONS={"PUSH_PROVIDER": "mock"}):
         assert request(uid, "call.incoming").channels == {}
     assert outbox == []
+
+
+# ── Repeats, neighbours and ordering ────────────────────────────
+
+
+class Killed(BaseException):
+    """The process dies: no handler below the caller catches this."""
+
+
+def test_a_redelivered_missed_call_does_not_take_its_own_banner_down(uid, outbox):
+    """It died after the provider accepted the push and before the claim was confirmed."""
+    device(uid)
+    with conf():
+        request(uid, "call.incoming")
+        with mock.patch("stapel_notifications.services.confirm_delivery", side_effect=Killed):
+            with pytest.raises(Killed):
+                request(uid, "call.missed", after(46), event_id="m")
+        again = request(uid, "call.missed", after(47), event_id="m")
+    assert again.reason("push") == outcomes.DUPLICATE
+    assert cancels(outbox) == [] and len(visible(outbox)) == 2
+
+
+def test_new_event_ids_under_one_dedup_key_add_one_feed_item(uid, outbox):
+    device(uid)
+    payload = {"notification_type": "call.missed", "user_id": uid,
+               "variables": {"caller_name": "Ann"}, "dedup_key": "missed-1"}
+    with conf(**FEED):
+        for n in range(3):
+            handle_notification_requested(Event(
+                event_type=EventType.NOTIFICATION_REQUESTED, service="video",
+                payload=payload, event_id=f"retry-{n}"))
+        assert feed_of(uid) == [("no_device", outcomes.COLLAPSE_INVALID)]
+        assert unread_count(uid) == 1
+
+
+@pytest.mark.parametrize("reason", [outcomes.PREFERENCE_OFF, outcomes.QUIET_HOURS])
+def test_the_recipients_own_switch_outranks_oversized_push_data(uid, outbox, reason):
+    device(uid)
+    types = {"t.big": {"channels": ["push"], "group": "system", "push_data": ["blob"],
+                       "quiet_hours": "drop"}}
+    if reason == outcomes.PREFERENCE_OFF:
+        UserNotificationSettings.objects.create(user_id=uid, push_system=False)
+    else:
+        quiet(uid)
+    with conf(types, **FEED):
+        result = request(uid, "t.big", NIGHT, variables={"blob": "x" * PUSH_DATA_MAX_BYTES})
+        assert result.reason("push") == reason and outbox == []
+        assert feed_of(uid) == [("muted", reason)]
+
+
+def test_oversized_push_data_claims_no_feed_item(uid, outbox):
+    """A redelivery that is then muted still gets its item."""
+    device(uid)
+    types = {"t.big": {"channels": ["push"], "group": "system", "push_data": ["blob"]}}
+    with conf(types, **FEED):
+        variables = {"blob": "x" * PUSH_DATA_MAX_BYTES}
+        first = request(uid, "t.big", variables=variables, event_id="e1")
+        assert first.reason("push") == outcomes.PUSH_DATA_TOO_LARGE and feed_of(uid) == []
+        UserNotificationSettings.objects.create(user_id=uid, push_system=False)
+        request(uid, "t.big", variables=variables, event_id="e1")
+        assert feed_of(uid) == [("muted", outcomes.PREFERENCE_OFF)]
+
+
+def test_an_unfilled_tag_is_not_held(uid, outbox):
+    device(uid)
+    quiet(uid)
+    types = {"t.o": {"channels": ["push"], "group": "system", "collapse": "o:{oid}"}}
+    with conf(types, **FEED):
+        result = request(uid, "t.o", NIGHT, variables={})
+        assert result.reason("push") == outcomes.COLLAPSE_INVALID
+        assert not DeferredDelivery.objects.exists() and outbox == []
+        assert feed_of(uid) == [("no_device", outcomes.COLLAPSE_INVALID)]
+
+
+def test_one_persons_cancel_does_not_stop_the_ring_of_another(uid, outbox):
+    other = str(uuid.uuid4())
+    device(other)
+    with conf():
+        cancel(uid)
+        assert request(other, "call.incoming").delivered
+    assert len(visible(outbox)) == 1
+
+
+def test_a_cancel_looks_only_at_what_its_own_person_was_sent(uid, outbox):
+    other = str(uuid.uuid4())
+    device(other)
+    with conf():
+        request(other, "call.incoming")
+        assert cancel(uid).reason("push") == outcomes.NOT_SHOWN
+    assert cancels(outbox) == []
+
+
+def test_a_repeated_ring_in_flight_while_cancelled_is_taken_back_again(uid, outbox):
+    """The cancel sent for the first ring does not count for the one behind it."""
+    device(uid)
+    real = push_channel._MockPushProvider.deliver
+
+    def deliver(self, *args):
+        report = real(self, *args)
+        cancel(uid)
+        return report
+
+    with conf():
+        request(uid, "call.incoming")
+        with mock.patch.object(push_channel._MockPushProvider, "deliver", deliver):
+            request(uid, "call.incoming", after(5))
+    assert len(cancels(outbox)) == 2

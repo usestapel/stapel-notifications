@@ -53,7 +53,11 @@
   (`checks.E016`).
 - With `FEED_INCLUDE_UNDELIVERED` on, a push stopped as `collapse_invalid` is a
   feed item (`delivery_state` `no_device`, counted in the badge). The person's
-  own switch or a quiet-hours `drop` is now reported ahead of the tag.
+  own switch or a quiet-hours `drop` is now reported ahead of the tag, and
+  ahead of `push_data_too_large`.
+- Repeats of a tag-stopped request under one `dedup_key` add one feed item.
+- A redelivered superseding push (`call.missed`) no longer cancels the banner
+  it put up.
 
 ### Upgrade
 
@@ -61,15 +65,24 @@ A type that declares none of the new keys is delivered as before.
 
 - A `TYPES` entry without a `channels` list. Before: passed startup; now:
   `checks.E016` refuses it. Declare `"channels": []` for one sent nowhere.
+- `channels` as a dict. Before: its keys were used; now: `checks.E016` refuses
+  it. A list, tuple or set is accepted.
 - One migration, `0018`: adds the column `QuietHours.modes` with a database
-  default. No row is rewritten; 0.36 processes keep running beside it.
+  default. Migrate before the new code starts. No row is rewritten; 0.36
+  processes keep running beside it.
+- Replace every worker and releaser before any type declares `expires`. A
+  0.36.1 releaser fails on a held row of such a type (`TypeError`,
+  `requested_at`) and keeps it claimed for `DELIVERY_CLAIM_TTL` (900 s).
+- A request stopped as `collapse_invalid` now keeps its `dedup_key` claim: a
+  corrected request with the same key inside the dedup window is not sent.
 - `GET capabilities/`. Before: six keys; now: eight, on every host.
 - `"quiet_hours"` set to a string that is no mode. Before: held; now: startup
   refuses it. `None` is the same as no key; `0`, `""` and other non-strings are
   held as before, now with a warning (`W018`).
 - A custom push provider. Before: never asked to take a push back; now: it needs
   `cancel(user_id, data, devices)` and per-device outcomes, or no cancel is sent
-  (`cancel_unsupported`). It reads `data.silent` to deliver without sound.
+  (`cancel_unsupported`). `cancel()` returns a `PushReport`; `None` reads as
+  "not supported". It reads `data.silent` to deliver without sound.
 - An Android app must create a channel `<group>_silent` for every group with a
   silent type, and `calls` for `CALL_TYPES`.
 - `CALL_TYPES` sends `thread_key` to the device and the push provider. Built from
@@ -102,6 +115,8 @@ A type that declares none of the new keys is delivered as before.
 - Old cancel records are deleted only where `release_deferred_notifications` (or
   `deferred.release_due`) runs.
 - An SMS cannot be silent, so it is held; one that expires while held is not sent.
+- A `call.missed` that overtakes its ring while the ring is inside the provider
+  call: the late cancel takes the missed-call banner down.
 - With the inbox and `FEED_INCLUDE_UNDELIVERED` both off, a missed call in quiet
   hours is listed only when released in the morning. `CALL_TYPES` declares
   `inbox: True`, which avoids this while `NOTIFICATIONS_INBOX` is on.
