@@ -108,6 +108,13 @@ NOTIFICATION_ROUTING = {
     "auth_change_reminder":  {"channels": ["email", "sms", "push"], "group": "auth"},
     "auth_change_urgent":    {"channels": ["email", "sms", "push"], "group": "auth"},
     "auth_change_completed": {"channels": ["email", "sms", "push"], "group": "auth"},
+    # A pending phone/e-mail change was rejected, or an unconfirmed contact
+    # was removed because another account confirmed it. No destination
+    # override: the producer names the recipient, never the released contact.
+    "auth_change_rejected":  {"channels": ["email", "sms", "push"], "group": "auth",
+                              "summarize": False},
+    "auth_contact_released": {"channels": ["email", "sms", "push"], "group": "auth",
+                              "summarize": False},
     "magic_link_login":      {"channels": ["email"],                 "group": "auth"},
     "new_device_login":      {"channels": ["email"],                 "group": "auth"},
     "suspicious_login":      {"channels": ["email"],                 "group": "auth"},
@@ -301,6 +308,8 @@ DEFAULT_EMAIL_TEMPLATES = {
     "auth_change_reminder": "notifications/email/auth_change.html",
     "auth_change_urgent": "notifications/email/auth_change.html",
     "auth_change_completed": "notifications/email/auth_change.html",
+    "auth_change_rejected": "notifications/email/auth_contact_notice.html",
+    "auth_contact_released": "notifications/email/auth_contact_notice.html",
     "new_message": "notifications/email/new_message.html",
     "billing.payment_succeeded": "notifications/email/billing_payment_succeeded.html",
     "billing.payment_failed": "notifications/email/billing_payment_failed.html",

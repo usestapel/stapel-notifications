@@ -264,6 +264,73 @@
       "transactional": false
     },
     {
+      "key": "auth_change_rejected",
+      "template": "notifications/email/auth_contact_notice.html",
+      "chain": [
+        "notifications/email/auth_contact_notice.html",
+        "notifications/email/_base.html",
+        "notifications/email/_footer_unsubscribe.html"
+      ],
+      "context": {
+        "branding": [
+          "brand_bg",
+          "brand_primary",
+          "brand_primary_dark",
+          "brand_text",
+          "company_address",
+          "company_host",
+          "company_name",
+          "company_url",
+          "company_year",
+          "logo_url"
+        ],
+        "caller": [
+          "warning"
+        ],
+        "translation": [
+          "body",
+          "footer_address",
+          "footer_consent",
+          "footer_legal",
+          "footer_manage",
+          "footer_unsubscribe",
+          "heading",
+          "push_body",
+          "push_title",
+          "sms",
+          "subject"
+        ]
+      },
+      "consumed": {
+        "body": "required",
+        "brand_bg": "optional",
+        "brand_primary": "optional",
+        "brand_primary_dark": "optional",
+        "brand_text": "optional",
+        "company_host": "optional",
+        "company_name": "required",
+        "company_url": "required",
+        "footer_address": "required",
+        "footer_consent": "optional",
+        "footer_legal": "required",
+        "footer_manage": "optional",
+        "footer_unsubscribe": "optional",
+        "heading": "required",
+        "logo_url": "required",
+        "manage_notifications_url": "optional",
+        "subject": "required",
+        "unsubscribe_url": "optional",
+        "warning": "required"
+      },
+      "channels": [
+        "email",
+        "sms",
+        "push"
+      ],
+      "group": "auth",
+      "transactional": false
+    },
+    {
       "key": "auth_change_reminder",
       "template": "notifications/email/auth_change.html",
       "chain": [
@@ -441,6 +508,73 @@
           "sms",
           "subject",
           "warning"
+        ]
+      },
+      "consumed": {
+        "body": "required",
+        "brand_bg": "optional",
+        "brand_primary": "optional",
+        "brand_primary_dark": "optional",
+        "brand_text": "optional",
+        "company_host": "optional",
+        "company_name": "required",
+        "company_url": "required",
+        "footer_address": "required",
+        "footer_consent": "optional",
+        "footer_legal": "required",
+        "footer_manage": "optional",
+        "footer_unsubscribe": "optional",
+        "heading": "required",
+        "logo_url": "required",
+        "manage_notifications_url": "optional",
+        "subject": "required",
+        "unsubscribe_url": "optional",
+        "warning": "required"
+      },
+      "channels": [
+        "email",
+        "sms",
+        "push"
+      ],
+      "group": "auth",
+      "transactional": false
+    },
+    {
+      "key": "auth_contact_released",
+      "template": "notifications/email/auth_contact_notice.html",
+      "chain": [
+        "notifications/email/auth_contact_notice.html",
+        "notifications/email/_base.html",
+        "notifications/email/_footer_unsubscribe.html"
+      ],
+      "context": {
+        "branding": [
+          "brand_bg",
+          "brand_primary",
+          "brand_primary_dark",
+          "brand_text",
+          "company_address",
+          "company_host",
+          "company_name",
+          "company_url",
+          "company_year",
+          "logo_url"
+        ],
+        "caller": [
+          "warning"
+        ],
+        "translation": [
+          "body",
+          "footer_address",
+          "footer_consent",
+          "footer_legal",
+          "footer_manage",
+          "footer_unsubscribe",
+          "heading",
+          "push_body",
+          "push_title",
+          "sms",
+          "subject"
         ]
       },
       "consumed": {
@@ -3700,9 +3834,11 @@
         "@raw-content",
         "all_sessions_revoked",
         "auth_change_completed",
+        "auth_change_rejected",
         "auth_change_reminder",
         "auth_change_requested",
         "auth_change_urgent",
+        "auth_contact_released",
         "billing.duplicate_subscription",
         "billing.payment_failed",
         "billing.payment_succeeded",
@@ -3915,9 +4051,11 @@
         "@raw-content",
         "all_sessions_revoked",
         "auth_change_completed",
+        "auth_change_rejected",
         "auth_change_reminder",
         "auth_change_requested",
         "auth_change_urgent",
+        "auth_contact_released",
         "billing.duplicate_subscription",
         "billing.payment_failed",
         "billing.payment_succeeded",
@@ -4240,6 +4378,50 @@
         "push_body",
         "push_title",
         "scheduled_date",
+        "sms",
+        "subject",
+        "warning"
+      ],
+      "unknown_tags": []
+    },
+    {
+      "path": "notifications/email/auth_contact_notice.html",
+      "role": "letter",
+      "used_by": [
+        "auth_change_rejected",
+        "auth_contact_released"
+      ],
+      "extends": "notifications/email/_base.html",
+      "includes": [],
+      "blocks": [
+        "content"
+      ],
+      "consumed": {
+        "body": "required",
+        "brand_text": "optional",
+        "heading": "required",
+        "warning": "required"
+      },
+      "declared": [
+        "body",
+        "brand_bg",
+        "brand_primary",
+        "brand_primary_dark",
+        "brand_text",
+        "company_address",
+        "company_host",
+        "company_name",
+        "company_url",
+        "company_year",
+        "footer_address",
+        "footer_consent",
+        "footer_legal",
+        "footer_manage",
+        "footer_unsubscribe",
+        "heading",
+        "logo_url",
+        "push_body",
+        "push_title",
         "sms",
         "subject",
         "warning"

@@ -1101,3 +1101,33 @@ msgstr "Je hebt nieuwe meldingen"
 #: notification.notifications.digest.push_body
 msgid "New notifications: {count}"
 msgstr "Nieuwe meldingen: {count}"
+
+#: notification.auth_change_rejected.subject
+#: notification.auth_change_rejected.heading
+#: notification.auth_change_rejected.push_title
+msgid "Contact change not applied"
+msgstr "Contactwijziging niet doorgevoerd"
+
+#: notification.auth_change_rejected.body
+#: notification.auth_change_rejected.push_body
+msgid "Your request to change your phone number or email address was not applied. You can start again from settings."
+msgstr "Je verzoek om je telefoonnummer of e-mailadres te wijzigen is niet doorgevoerd. Je kunt opnieuw beginnen via de instellingen."
+
+#: notification.auth_change_rejected.sms
+msgid "{company_name}: Your request to change your phone number or email address was not applied."
+msgstr "{company_name}: Je verzoek om je telefoonnummer of e-mailadres te wijzigen is niet doorgevoerd."
+
+#: notification.auth_contact_released.subject
+#: notification.auth_contact_released.heading
+#: notification.auth_contact_released.push_title
+msgid "Contact removed from your account"
+msgstr "Contactgegeven verwijderd uit je account"
+
+#: notification.auth_contact_released.body
+#: notification.auth_contact_released.push_body
+msgid "Your phone number or email address was removed from this account. Add it again to confirm it."
+msgstr "Je telefoonnummer of e-mailadres is uit dit account verwijderd. Voeg het opnieuw toe om het te bevestigen."
+
+#: notification.auth_contact_released.sms
+msgid "{company_name}: Your phone number or email address was removed from this account. Add it again to confirm it."
+msgstr "{company_name}: Je telefoonnummer of e-mailadres is uit dit account verwijderd. Voeg het opnieuw toe om het te bevestigen."

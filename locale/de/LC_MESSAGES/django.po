@@ -1101,3 +1101,33 @@ msgstr "Sie haben neue Benachrichtigungen"
 #: notification.notifications.digest.push_body
 msgid "New notifications: {count}"
 msgstr "Neue Benachrichtigungen: {count}"
+
+#: notification.auth_change_rejected.subject
+#: notification.auth_change_rejected.heading
+#: notification.auth_change_rejected.push_title
+msgid "Contact change not applied"
+msgstr "Kontaktänderung nicht übernommen"
+
+#: notification.auth_change_rejected.body
+#: notification.auth_change_rejected.push_body
+msgid "Your request to change your phone number or email address was not applied. You can start again from settings."
+msgstr "Ihre Anfrage, Ihre Telefonnummer oder E-Mail-Adresse zu ändern, wurde nicht übernommen. Sie können in den Einstellungen neu beginnen."
+
+#: notification.auth_change_rejected.sms
+msgid "{company_name}: Your request to change your phone number or email address was not applied."
+msgstr "{company_name}: Ihre Anfrage, Ihre Telefonnummer oder E-Mail-Adresse zu ändern, wurde nicht übernommen."
+
+#: notification.auth_contact_released.subject
+#: notification.auth_contact_released.heading
+#: notification.auth_contact_released.push_title
+msgid "Contact removed from your account"
+msgstr "Kontakt aus Ihrem Konto entfernt"
+
+#: notification.auth_contact_released.body
+#: notification.auth_contact_released.push_body
+msgid "Your phone number or email address was removed from this account. Add it again to confirm it."
+msgstr "Ihre Telefonnummer oder E-Mail-Adresse wurde aus diesem Konto entfernt. Fügen Sie sie erneut hinzu, um sie zu bestätigen."
+
+#: notification.auth_contact_released.sms
+msgid "{company_name}: Your phone number or email address was removed from this account. Add it again to confirm it."
+msgstr "{company_name}: Ihre Telefonnummer oder E-Mail-Adresse wurde aus diesem Konto entfernt. Fügen Sie sie erneut hinzu, um sie zu bestätigen."

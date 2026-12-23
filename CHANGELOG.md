@@ -89,6 +89,11 @@ with "digest", "each" and an unknown mode, each transcript recorded on
   them, one that finds it in flight hands its rows back for the next run.
   `release_due()` returns the same count keys as before.
 
+### Added — contact notices
+
+- `auth_change_rejected`: a pending phone/e-mail change was not applied (`auth` group, email/SMS/push; variable `kind`, never the value).
+- `auth_contact_released`: an unconfirmed phone/e-mail was removed because someone else confirmed it (same class and channels; the producer chooses the recipient, `MODULE.md` §2).
+
 ### Changed
 
 - `GET capabilities/` gains two always-present keys: `feed_undelivered`
@@ -109,6 +114,12 @@ with "digest", "each" and an unknown mode, each transcript recorded on
   push.
 - `docs/push.json`: the `badge` and `notification_id` descriptions say what
   they are for the digest.
+- The send budget (`destination_limits`) counts a push by the time it was
+  sent, not the time its row was written (they differ only for a feed item
+  settled in place).
+- `sent_at_epoch` and `digest_event_id` are now internal journal keys: a
+  producer's variable of either name is dropped, so a host that declared
+  such a name as telemetry stops seeing it.
 
 **Adopting.** Set `FEED_INCLUDE_UNDELIVERED = True` and render
 `delivery_state` (the feed is the notification centre); set
@@ -121,7 +132,12 @@ behaviour. Clients: do not alert on an item whose `delivery_state` is
 a later partial run; a held push that keeps failing for 24 h leaves the
 feed; no socket frame announces an item's state change, a held or muted
 item sent in place included (`notification.new` means a row at the top of
-the feed; the next page read shows it).
+the feed; the next page read shows it). `delivery_state` and
+`quiet_hours_release` are strings in the schema, not enums. The quiet-hours
+hold key is the event id without the type: when two holdable types with one
+event id reach the same person on the same channel during quiet hours, only
+the first is held and the second is not sent (a fix follows in a patch;
+security-class types are never held).
 
 ## 0.35.2 - 2026-12-22
 
