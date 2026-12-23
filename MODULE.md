@@ -446,6 +446,20 @@ STAPEL_NOTIFICATIONS = {
 Keys for a type YOU registered through `TYPES` work too — such a type has no
 entry in `NOTIFICATION_KEYS`, so `TEXT` is its only copy source.
 
+### 4b. Labels — `{sender_label}`, `{message_label}` (`labels.py`)
+
+Words for a variable that may be empty, usable in any type's text:
+
+| Placeholder | Is |
+|---|---|
+| `{sender_label}` | `sender_name`, else `caller_name`, else "Someone" |
+| `{message_label}` | `message_preview`, else `preview`, else by `attachment_kind` (`photo`, or anything else) and `attachment_count`: "Photo", "Photos: 3", "Attachment", "Attachments: 2"; else "New message" |
+
+Resolved only for a text that names one; a request variable of the same name
+wins, empty or not. Reword them through `TEXT` (`notification.label.someone`,
+`.message`, `.photo`, `.photos`, `.attachment`, `.attachments`); shipped in every
+packaged language. Placeholders of `TEXT` copy, not template variables.
+
 ### 6. i18n — integration with the translate module (no import)
 
 - Values are pulled through the comm Function **`translate.resolve`**
@@ -980,13 +994,17 @@ before. `checks.E014` refuses a malformed declaration at startup.
 
 Everything in `push_data` goes to the device **and to the push provider**: put
 no personal data there by default. An id is fine; a caller's name or phone is
-the host's decision.
+the host's decision. A `thread_key` built from account ids carries those ids to
+the push provider.
 
 What each path carries: Android `ttl`, `collapse_key` (a message still queued)
 and notification `tag` (the banner shown); APNs `apns-expiration` and
 `apns-collapse-id`; web `TTL`, `Topic` and notification `tag`. A custom
 provider gets `data.tag` and `data.deadline`; `push_payload.compose` turns them
 into the above.
+
+**`cancels` removes a notification and puts nothing in its place; `supersedes`
+replaces it with this one under the same tag.**
 
 **The end of a ring.** Both `cancels` and `supersedes` delete a held delivery
 of the target, mark its feed and inbox items read and stop one that arrives
@@ -1032,6 +1050,9 @@ In quiet hours a ring is `silent` by default and the person may choose `notify`,
 the visible text and not in `push_data`; add it there if a client draws its
 own ring screen.
 
+A ring request must carry `expires_at` (ISO 8601 with an offset, or Unix
+seconds): without it the ring is `skipped`/`expires_invalid`, not sent.
+
 The requester ends a ring (answered elsewhere, declined, given up) with:
 
 ```python
@@ -1046,6 +1067,20 @@ request_notification(
 ```
 
 `call.missed` needs no cancel of its own.
+
+### Known limits of call delivery
+
+- Nothing here was verified on a real device or through a real FCM/APNs send;
+  replacing and removing a shown notification follows the providers' documentation.
+- The web cancel text exists only for push engines that require a visible
+  notification, and is shown only where the ring was shown.
+- An SMS cannot be silent: it is held, and one that expires while held is not sent.
+- With the inbox and `FEED_INCLUDE_UNDELIVERED` both off, a missed call in quiet
+  hours is listed only once it is released. `CALL_TYPES` declares `inbox: True`,
+  so with `NOTIFICATIONS_INBOX` on it is listed at once.
+- A push suppressed because its reader was online is not asked about again later:
+  releases run about once a minute, too coarse for a chat, and a replay skips the
+  person's preferences.
 
 ## Live feed — the stream, and what to do without it
 
@@ -1377,9 +1412,10 @@ holds.
 | `"silent"` | Sent now, without sound or vibration |
 | `"drop"` | Not sent: `skipped`/`quiet_hours`; the inbox or the feed (`delivery_state: muted`) keeps it |
 
-Any other value refuses startup (`checks.E015`). The code that treats one as
-`hold` is only a defence, for a process that did not run the checks; it is not a
-supported spelling.
+Any other non-empty string refuses startup (`checks.E015`). The code that treats
+one as `hold` is only a defence, for a process that did not run the checks; it is
+not a supported spelling. `None` is the same as no key. A value that is no word at
+all (`0`, `""`) is held, as it always was, and named by `checks.W018`.
 
 - A held push whose `expires` deadline falls before its release would never be
   sent, so it goes out `silent` instead.

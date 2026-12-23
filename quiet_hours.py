@@ -197,7 +197,7 @@ def _release_time(row, user_id, now) -> dt.datetime | None:
 
 def declared_mode(routing: dict | None) -> str | None:
     """The mode the type's ``"quiet_hours"`` spells, or None for a value that
-    spells none. ``True`` and no key are ``hold``, ``False`` is ``deliver``."""
+    spells none (``checks.E015``, ``W018``). ``True`` and no key are ``hold``, ``False`` is ``deliver``."""
     value = (routing or {}).get("quiet_hours")
     if value is None or value is True:
         return HOLD
@@ -209,9 +209,10 @@ def declared_mode(routing: dict | None) -> str | None:
 def mode_of(routing: dict | None) -> str:
     """The mode a type declares. Every reader of the key comes here.
 
-    A value that spells no mode refuses startup (``checks.E015``). ``hold`` for
-    it here is only a defence, for a process that did not run the checks: the
-    notification is late rather than lost or loud.
+    An unknown word refuses startup (``checks.E015``). ``hold`` for it here is
+    only a defence, for a process that did not run the checks: the notification
+    is late rather than lost or loud. Any other value that spells no mode
+    (``0``, ``""``) has always meant ``hold`` and still does (``W018``).
     """
     return declared_mode(routing) or HOLD
 

@@ -857,8 +857,10 @@ def check_quiet_hours_settings(app_configs, **kwargs):
 
 @checks.register(checks.Tags.compatibility)
 def check_quiet_hours_modes(app_configs, **kwargs):
-    """E015 — a ``"quiet_hours"`` or ``"quiet_hours_choice"`` that means nothing;
-    W017 — a ``drop`` that would leave no trace, delivered silently instead.
+    """E015 — a ``"quiet_hours"`` word or a ``"quiet_hours_choice"`` that means
+    nothing; W017 — a ``drop`` that would leave no trace, delivered silently
+    instead; W018 — a ``"quiet_hours"`` that is no word at all (``0``, ``""``),
+    held as it always was.
     """
     from .quiet_hours import DROP, MODES, declared_mode, keeps_record, offers_choice
 
@@ -867,11 +869,19 @@ def check_quiet_hours_modes(app_configs, **kwargs):
         routing = routing or {}
         where = f"STAPEL_NOTIFICATIONS['TYPES'][{name!r}]"
         mode = declared_mode(routing)
-        if mode is None:
+        value = routing.get("quiet_hours")
+        if mode is None and isinstance(value, str) and value:
             problems.append(checks.Error(
-                f"{where}['quiet_hours']={routing['quiet_hours']!r} is neither True, "
+                f"{where}['quiet_hours']={value!r} is neither True, "
                 f"False nor one of {list(MODES)}.",
                 id="stapel_notifications.E015",
+            ))
+        elif mode is None:
+            problems.append(checks.Warning(
+                f"{where}['quiet_hours']={value!r} is neither True, False nor one "
+                f"of {list(MODES)}: quiet hours hold this type.",
+                hint="Write 'hold', or False ('deliver') if it was meant to ignore them.",
+                id="stapel_notifications.W018",
             ))
         elif mode == DROP and not keeps_record(routing):
             problems.append(checks.Warning(

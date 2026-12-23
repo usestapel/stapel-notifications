@@ -25,10 +25,13 @@
   the new column `QuietHours.modes`. `call.incoming` is `silent` and offers it.
 - `GET capabilities/`: `quiet_hours_choice` (the types offering the choice) and
   `push_cancel` (the push provider can take a notification back).
-- `checks.E015`: a `quiet_hours` or `quiet_hours_choice` value that means
+- `checks.E015`: a `quiet_hours` word or `quiet_hours_choice` value that means
   nothing. `checks.W017`: a `drop` nothing would list. `checks.W012` also names
   a choice while the preferences screen is off.
+- `checks.W018`: a `quiet_hours` value that is no word (`0`, `""`); still held.
 - Error `error.400.invalid_quiet_hours_mode`.
+- `{sender_label}` and `{message_label}` in a type's text: a name or "Someone";
+  the preview, "Photo", "Photos: 3" or "New message". Used by the call copy.
 
 ### Changed
 
@@ -38,27 +41,51 @@
 ### Fixed
 
 - `"quiet_hours"` in a type was compared with the literal `False` only, so every
-  other value read as "hold": a string such as `"deliver"` or `"False"`, `""`,
-  `0`. The four mode words now mean what they say, and any value that is neither
-  one of them nor `True`, `False` or `None` refuses startup (`checks.E015`).
+  string read as "hold", `"deliver"` and `"False"` included. The four mode words
+  now mean what they say, and any other non-empty string refuses startup
+  (`checks.E015`).
 
 ### Upgrade
+
+A type that declares none of the new keys is delivered as before.
 
 - One migration, `0018`: adds the column `QuietHours.modes` with a database
   default. No row is rewritten; 0.36 processes keep running beside it.
 - `GET capabilities/`. Before: six keys; now: eight, on every host.
-- A type with an undocumented `"quiet_hours"` value (see Fixed). Before: held;
-  now: startup refuses it. Write `True` or `False`.
-- `docs/push.json`: `apns.sound` is no longer required, and `channel_id`,
-  `interruption_level` and `PushData` gain values, all only for a silent push.
+- `"quiet_hours"` set to a string that is no mode. Before: held; now: startup
+  refuses it. `None` is the same as no key; `0`, `""` and other non-strings are
+  held as before, now with a warning (`W018`).
+- A custom push provider. Before: never asked to take a push back; now: it needs
+  `cancel(user_id, data, devices)` and per-device outcomes, or no cancel is sent
+  (`cancel_unsupported`). It reads `data.silent` to deliver without sound.
+- An Android app must create a channel `<group>_silent` for every group with a
+  silent type, and `calls` for `CALL_TYPES`.
+- `CALL_TYPES` sends `thread_key` to the device and the push provider. Built from
+  account ids, it carries them there.
+- A ring that is expired, or has no readable `expires_at`, is not pushed and
+  still writes its inbox item.
+- `docs/push.json`: `group` gains `calls`; `apns.sound` is no longer required;
+  `channel_id`, `interruption_level`, `PushData` and the platform blocks gain
+  values and optional keys. A cancel is a new message shape, `CancelMessage`,
+  sent only for a type that something `cancels` or `supersedes`.
+- `profile.changed` fields `<channel>_calls`. Before: ignored; now: stored as
+  switches.
+- A host that declares its own `call.incoming` / `call.missed` without copy.
+  Before: empty slots; now: the shipped text. `TEXT` overrides it.
+- `{sender_label}` / `{message_label}` in a host's own text without a variable of
+  that name. Before: shown as written; now: replaced.
 
-- No type that declares none of the new keys is delivered differently.
-- `docs/push.json`: `group` gains the value `calls`, and `PushData` and the
-  platform blocks gain optional keys. A cancel is a new message shape,
-  `CancelMessage`, sent only for a type that something `cancels` or `supersedes`.
-- `profile.changed` fields `<channel>_calls` are now stored as switches.
-- A host that already declares its own `call.incoming` / `call.missed` without
-  copy now gets the shipped text for the slots it left empty; `TEXT` overrides it.
+### Known limits
+
+- Not verified on a real device or through a real FCM or APNs send.
+- The web cancel text exists only for push engines that require a visible
+  notification, and is shown only where the ring was shown.
+- An SMS cannot be silent, so it is held; one that expires while held is not sent.
+- With the inbox and `FEED_INCLUDE_UNDELIVERED` both off, a missed call in quiet
+  hours is listed only when released in the morning. `CALL_TYPES` declares
+  `inbox: True`, which avoids this while `NOTIFICATIONS_INBOX` is on.
+- No delayed re-check of a direct-message push suppressed while its reader was
+  online: releases run about once a minute, and a replay skips preferences.
 
 ## [0.36.1] — 2026-12-23
 

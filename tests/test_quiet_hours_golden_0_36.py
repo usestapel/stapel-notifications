@@ -6,8 +6,8 @@ way and driven through one evening, one night and the release after it; the
 transcript (outcomes, pushes, journal, held rows, inbox, release counts) in
 ``tests/golden/quiet_hours_0_36.json`` was recorded once on ``v0.36.1``.
 
-What this cannot see: a value 0.36 did not document (a string, ``0``) - those
-changed, see ``tests/test_quiet_hours_modes.py``.
+What this cannot see: a non-empty string, the one kind of value that changed
+(``tests/test_quiet_hours_modes.py``).
 
 Recording: ``STAPEL_NOTIFICATIONS_GOLDEN_RECORD=1`` on 0.36.1 only.
 """
@@ -44,6 +44,10 @@ TYPES = {
     "t.absent": {**_BASE},
     "t.true": {**_BASE, "quiet_hours": True},
     "t.none": {**_BASE, "quiet_hours": None},
+    # Never documented, held all the same (``checks.W018`` names them).
+    "t.zero": {**_BASE, "quiet_hours": 0},
+    "t.empty": {**_BASE, "quiet_hours": ""},
+    "t.one": {**_BASE, "quiet_hours": 1},
     "t.false": {**_BASE, "quiet_hours": False},
     "t.true.inbox": {**_BASE, "quiet_hours": True, "inbox": True},
     "t.false.inbox": {**_BASE, "quiet_hours": False, "inbox": True},

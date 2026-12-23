@@ -1143,3 +1143,27 @@ msgstr "Verpasster Anruf"
 #: notification.call.cancelled.push_title
 msgid "Call ended"
 msgstr "Anruf beendet"
+
+#: notification.label.someone
+msgid "Someone"
+msgstr "Jemand"
+
+#: notification.label.message
+msgid "New message"
+msgstr "Neue Nachricht"
+
+#: notification.label.photo
+msgid "Photo"
+msgstr "Foto"
+
+#: notification.label.photos
+msgid "Photos: {count}"
+msgstr "Fotos: {count}"
+
+#: notification.label.attachment
+msgid "Attachment"
+msgstr "Anhang"
+
+#: notification.label.attachments
+msgid "Attachments: {count}"
+msgstr "Anhänge: {count}"

@@ -1143,3 +1143,27 @@ msgstr "Chiamata persa"
 #: notification.call.cancelled.push_title
 msgid "Call ended"
 msgstr "Chiamata terminata"
+
+#: notification.label.someone
+msgid "Someone"
+msgstr "Qualcuno"
+
+#: notification.label.message
+msgid "New message"
+msgstr "Nuovo messaggio"
+
+#: notification.label.photo
+msgid "Photo"
+msgstr "Foto"
+
+#: notification.label.photos
+msgid "Photos: {count}"
+msgstr "Foto: {count}"
+
+#: notification.label.attachment
+msgid "Attachment"
+msgstr "Allegato"
+
+#: notification.label.attachments
+msgid "Attachments: {count}"
+msgstr "Allegati: {count}"

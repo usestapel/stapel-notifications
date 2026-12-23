@@ -93,7 +93,7 @@ TRIAD = ("schema.json", "flows.json", "errors.json")
 # for the inbox and preferences operations of 0.32.0 (measured 7338);
 # 7500 -> 7800 for the four route axes and GET capabilities/ (measured 7717);
 # 7800 -> 8000 for the device-state report's invalid-locale error (measured 7805);
-# 8000 -> 8300 for the call-delivery keys (measured 7883).
+# 8000 -> 8300 for the call-delivery keys (measured 7898).
 # The budget stays enforced — matching the Makefile's contract targets.
 ARTIFACTS = TRIAD + ("schema.v2.json", "push.json", "capabilities.json", "templates.json", "llms.txt")
 LLMS_TXT_BUDGET = 8300

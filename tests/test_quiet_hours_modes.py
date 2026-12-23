@@ -40,7 +40,9 @@ pytestmark = pytest.mark.django_db
 
 MORNING = dt.datetime(2026, 6, 2, 8, 1, tzinfo=dt.timezone.utc)
 WORDS = ("hold", "deliver", "silent", "drop")
-UNKNOWN = ("", "Deliver", "False", "never", 0, 1, [], {"mode": "silent"})
+UNKNOWN = ("Deliver", "False", "never", " ")
+#: What 0.36 held without a word: still held, and named.
+LEGACY = ("", 0, 1, 0.0, [], {"mode": "silent"})
 
 
 @pytest.fixture
@@ -78,6 +80,18 @@ def push_type(**kw):
 ])
 def test_one_function_reads_the_key(routing, mode):
     assert mode_of(routing) == mode
+
+
+@pytest.mark.parametrize("value", LEGACY, ids=repr)
+def test_a_legacy_value_is_held_as_before_and_named(uid, outbox, value):
+    """An upgrade must not stop a host that worked the day before."""
+    (warning,) = quiet_problems(push_type(quiet_hours=value))
+    assert warning.id == "stapel_notifications.W018" and warning.level < 40
+    assert "'t.x'" in warning.msg and repr(value) in warning.msg
+    device(uid)
+    quiet(uid)
+    with conf(push_type(quiet_hours=value)):
+        assert request(uid, "t.x", NIGHT, variables={}).reason("push") == outcomes.QUIET_HOURS
 
 
 @pytest.mark.parametrize("value", UNKNOWN, ids=repr)

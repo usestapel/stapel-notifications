@@ -1143,3 +1143,27 @@ msgstr "Gemiste oproep"
 #: notification.call.cancelled.push_title
 msgid "Call ended"
 msgstr "Oproep beëindigd"
+
+#: notification.label.someone
+msgid "Someone"
+msgstr "Iemand"
+
+#: notification.label.message
+msgid "New message"
+msgstr "Nieuw bericht"
+
+#: notification.label.photo
+msgid "Photo"
+msgstr "Foto"
+
+#: notification.label.photos
+msgid "Photos: {count}"
+msgstr "Foto’s: {count}"
+
+#: notification.label.attachment
+msgid "Attachment"
+msgstr "Bijlage"
+
+#: notification.label.attachments
+msgid "Attachments: {count}"
+msgstr "Bijlagen: {count}"

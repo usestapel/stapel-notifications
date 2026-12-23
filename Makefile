@@ -37,7 +37,7 @@ PYTHON ?= python3
 # errors, measured at 7338; 7500 -> 7800 with the four route axes and the
 # capabilities operation, measured at 7717; 7800 -> 8000 with the
 # invalid-locale error of the device-state report, measured at 7805; 8000 -> 8300 with
-# the call-delivery keys, measured at 7883) — a trimmed-to-fit context file is
+# the call-delivery keys, measured at 7898) — a trimmed-to-fit context file is
 # indistinguishable from a complete one at the point of use, which is the
 # failure mode the hard-budget gate exists to prevent. contract-check below
 # enforces the same ceiling; it does not disable the check.

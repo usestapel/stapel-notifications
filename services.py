@@ -26,6 +26,7 @@ from .contact_gap import park_dispatch, report_missing_contact
 from .delivery import claim as claim_delivery
 from .delivery import confirm as confirm_delivery
 from .delivery import release as release_delivery
+from .labels import labels_for
 from .language import resolve as resolve_language
 from .raw_content import apply_policy as apply_raw_content_policy
 from .realtime import broadcast_feed_item
@@ -630,11 +631,16 @@ def process_notification(
             short_key = "footer_" + key.split(".")[-1]
             all_vars[short_key] = value
 
+    # Before the caller's variables join: only the type's own texts name a label.
+    labels = labels_for(
+        list(all_vars.values()), variables, lambda names: _resolve_translations(names, lang))
+
     # Only allow known variable names — prevent overwriting translation keys
     reserved_keys = set(all_vars.keys())
     for k, v in variables.items():
         if k not in reserved_keys:
             all_vars[k] = v
+    all_vars.update(labels)
 
     # Company branding — used in templates and formatted translation strings
     import datetime

@@ -1143,3 +1143,27 @@ msgstr "Appel manqué"
 #: notification.call.cancelled.push_title
 msgid "Call ended"
 msgstr "Appel terminé"
+
+#: notification.label.someone
+msgid "Someone"
+msgstr "Quelqu’un"
+
+#: notification.label.message
+msgid "New message"
+msgstr "Nouveau message"
+
+#: notification.label.photo
+msgid "Photo"
+msgstr "Photo"
+
+#: notification.label.photos
+msgid "Photos: {count}"
+msgstr "Photos : {count}"
+
+#: notification.label.attachment
+msgid "Attachment"
+msgstr "Pièce jointe"
+
+#: notification.label.attachments
+msgid "Attachments: {count}"
+msgstr "Pièces jointes : {count}"

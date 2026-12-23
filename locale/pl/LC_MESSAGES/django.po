@@ -1143,3 +1143,27 @@ msgstr "Nieodebrane połączenie"
 #: notification.call.cancelled.push_title
 msgid "Call ended"
 msgstr "Połączenie zakończone"
+
+#: notification.label.someone
+msgid "Someone"
+msgstr "Ktoś"
+
+#: notification.label.message
+msgid "New message"
+msgstr "Nowa wiadomość"
+
+#: notification.label.photo
+msgid "Photo"
+msgstr "Zdjęcie"
+
+#: notification.label.photos
+msgid "Photos: {count}"
+msgstr "Zdjęcia: {count}"
+
+#: notification.label.attachment
+msgid "Attachment"
+msgstr "Załącznik"
+
+#: notification.label.attachments
+msgid "Attachments: {count}"
+msgstr "Załączniki: {count}"

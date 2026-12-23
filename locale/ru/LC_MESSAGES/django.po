@@ -1143,3 +1143,27 @@ msgstr "Пропущенный звонок"
 #: notification.call.cancelled.push_title
 msgid "Call ended"
 msgstr "Звонок завершён"
+
+#: notification.label.someone
+msgid "Someone"
+msgstr "Кто-то"
+
+#: notification.label.message
+msgid "New message"
+msgstr "Новое сообщение"
+
+#: notification.label.photo
+msgid "Photo"
+msgstr "Фото"
+
+#: notification.label.photos
+msgid "Photos: {count}"
+msgstr "Фото: {count}"
+
+#: notification.label.attachment
+msgid "Attachment"
+msgstr "Вложение"
+
+#: notification.label.attachments
+msgid "Attachments: {count}"
+msgstr "Вложения: {count}"
