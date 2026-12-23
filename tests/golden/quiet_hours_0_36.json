@@ -1,0 +1,8052 @@
+{
+ "feed_sent_only": {
+  "new_message": {
+   "evening": {
+    "email": [
+     "skipped",
+     "no_address"
+    ],
+    "push": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "email",
+     "skipped",
+     "no_address",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {}
+    ],
+    [
+     "email",
+     "skipped",
+     "no_address",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "email",
+     "skipped",
+     "no_address",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "New message from Ann",
+     "Ann: {message_preview}",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "new_message",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "New message from Ann",
+     "Ann: {message_preview}",
+     3,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "new_message",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "email": [
+     "skipped",
+     "no_address"
+    ],
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "email": [
+     "skipped",
+     "no_address"
+    ],
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "1",
+       "group": "messages",
+       "notification_id": "<uuid-0>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann"
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "1",
+       "group": "messages",
+       "notification_id": "<uuid-0>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann"
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "1",
+       "group": "messages",
+       "notification_id": "<uuid-0>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "2",
+       "group": "messages",
+       "notification_id": "<uuid-1>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann"
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "2",
+       "group": "messages",
+       "notification_id": "<uuid-1>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann"
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "2",
+       "group": "messages",
+       "notification_id": "<uuid-1>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 1,
+    "rescheduled": 0
+   }
+  },
+  "notifications.digest": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "You have new notifications",
+     "New notifications: 2",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "notifications.digest",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "You have new notifications",
+     "New notifications: 2",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "notifications.digest",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications"
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications"
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications"
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications"
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.absent": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.absent",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.absent",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.absent",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.absent",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.critical": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.critical",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ],
+    "sms": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "high"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "high"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.empty": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.empty",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.empty",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.empty",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.empty",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.false": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ],
+    "sms": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.false.critical": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false.critical",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ],
+    "sms": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "high"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "high"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.false.inbox": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 2,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false.inbox",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ],
+    "sms": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.none": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.none",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.none",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.none",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.none",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.one": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.one",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.one",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.one",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.one",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.security": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.security",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.security",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.security",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.security",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ],
+    "sms": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.true": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.true",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.true",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.true",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.true",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.true.inbox": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 2,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.true.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.true.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.true.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.true.inbox",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.zero": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.zero",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.zero",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.zero",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.zero",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  }
+ },
+ "feed_undelivered": {
+  "new_message": {
+   "evening": {
+    "email": [
+     "skipped",
+     "no_address"
+    ],
+    "push": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "feed_item_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "email",
+     "skipped",
+     "no_address",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {}
+    ],
+    [
+     "email",
+     "skipped",
+     "no_address",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "email",
+     "skipped",
+     "no_address",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "New message from Ann",
+     "Ann: {message_preview}",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "new_message",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "New message from Ann",
+     "Ann: {message_preview}",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "new_message",
+      "recipient_language_unaskable": true,
+      "sent_at_epoch": 1780387200.0
+     }
+    ]
+   ],
+   "night": {
+    "email": [
+     "skipped",
+     "no_address"
+    ],
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "email": [
+     "skipped",
+     "no_address"
+    ],
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "1",
+       "group": "messages",
+       "notification_id": "<uuid-0>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann"
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "1",
+       "group": "messages",
+       "notification_id": "<uuid-0>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann"
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "1",
+       "group": "messages",
+       "notification_id": "<uuid-0>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "2",
+       "group": "messages",
+       "notification_id": "<uuid-1>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann"
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "2",
+       "group": "messages",
+       "notification_id": "<uuid-1>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann"
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "messages"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "messages"
+      },
+      "body": "Ann: {message_preview}",
+      "data": {
+       "badge": "2",
+       "group": "messages",
+       "notification_id": "<uuid-1>",
+       "notification_type": "new_message",
+       "v": "1"
+      },
+      "title": "New message from Ann",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 1,
+    "rescheduled": 0
+   }
+  },
+  "notifications.digest": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "You have new notifications",
+     "New notifications: 2",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "notifications.digest",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "You have new notifications",
+     "New notifications: 2",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "notifications.digest",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications"
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications"
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications"
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications"
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 0,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "New notifications: 2",
+      "data": {
+       "badge": "0",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "notifications.digest",
+       "v": "1"
+      },
+      "title": "You have new notifications",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.absent": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "feed_item_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.absent",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.absent",
+      "recipient_language_unaskable": true,
+      "sent_at_epoch": 1780387200.0
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.absent",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.absent",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.absent",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.critical": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.critical",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ],
+    "sms": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "high"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "high"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.empty": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "feed_item_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.empty",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.empty",
+      "recipient_language_unaskable": true,
+      "sent_at_epoch": 1780387200.0
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.empty",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.empty",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.empty",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.false": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ],
+    "sms": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.false.critical": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false.critical",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false.critical",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ],
+    "sms": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 1,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "high"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system",
+       "priority": "high"
+      },
+      "apns": {
+       "badge": 2,
+       "interruption_level": "time-sensitive",
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.false.critical",
+       "priority": "critical",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "high"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.false.inbox": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 2,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.false.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.false.inbox",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ],
+    "sms": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.false.inbox",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.none": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "feed_item_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.none",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.none",
+      "recipient_language_unaskable": true,
+      "sent_at_epoch": 1780387200.0
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.none",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.none",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.none",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.one": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "feed_item_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.one",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.one",
+      "recipient_language_unaskable": true,
+      "sent_at_epoch": 1780387200.0
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.one",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.one",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.one",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.security": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.security",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.security",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.security",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.security",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "night_again": {
+    "push": [
+     "skipped",
+     "duplicate"
+    ],
+    "sms": [
+     "skipped",
+     "duplicate"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.security",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 0,
+    "rescheduled": 0
+   }
+  },
+  "t.true": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "feed_item_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.true",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.true",
+      "recipient_language_unaskable": true,
+      "sent_at_epoch": 1780387200.0
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.true",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.true",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.true",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.true.inbox": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "feed_item_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 2,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.true.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.true.inbox",
+      "recipient_language_unaskable": true,
+      "sent_at_epoch": 1780387200.0
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.true.inbox",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.true.inbox",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "inbox_id": "<uuid-1>",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "inbox_id": "<uuid-3>",
+       "notification_id": "<uuid-2>",
+       "notification_type": "t.true.inbox",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  },
+  "t.zero": {
+   "evening": {
+    "push": [
+     "sent",
+     ""
+    ],
+    "sms": [
+     "sent",
+     ""
+    ]
+   },
+   "held": [
+    [
+     "push",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "feed_item_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ],
+    [
+     "sms",
+     "normal",
+     "2026-06-02T08:00:00+00:00",
+     [
+      "content_html",
+      "content_text",
+      "dedup_key",
+      "email",
+      "event_id",
+      "inbox_item_id",
+      "language",
+      "phone",
+      "telegram_chat_id",
+      "variables"
+     ]
+    ]
+   ],
+   "inbox": 0,
+   "journal": [
+    [
+     "push",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.zero",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "push",
+     "sent",
+     "",
+     "",
+     "",
+     3,
+     "2026-06-01T22:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.zero",
+      "recipient_language_unaskable": true,
+      "sent_at_epoch": 1780387200.0
+     }
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "deferred",
+     "quiet_hours",
+     "",
+     "",
+     null,
+     "2026-06-01T22:00:00+00:00",
+     {}
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-01T21:59:00+00:00",
+     {
+      "event_id": "e-day",
+      "language_source": "sender",
+      "notification_type": "t.zero",
+      "recipient_language_unaskable": true
+     }
+    ],
+    [
+     "sms",
+     "sent",
+     "",
+     "",
+     "",
+     null,
+     "2026-06-02T08:00:00+00:00",
+     {
+      "event_id": "e-night",
+      "language_source": "sender",
+      "notification_type": "t.zero",
+      "recipient_language_unaskable": true
+     }
+    ]
+   ],
+   "night": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "night_again": {
+    "push": [
+     "deferred",
+     "quiet_hours"
+    ],
+    "sms": [
+     "deferred",
+     "quiet_hours"
+    ]
+   },
+   "pushes": [
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 1,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "1",
+       "group": "system",
+       "notification_id": "<uuid-0>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ],
+    [
+     "android",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "ios",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": ""
+     }
+    ],
+    [
+     "web",
+     {
+      "android": {
+       "channel_id": "system"
+      },
+      "apns": {
+       "badge": 2,
+       "sound": "default",
+       "thread_id": "system"
+      },
+      "body": "",
+      "data": {
+       "badge": "2",
+       "group": "system",
+       "notification_id": "<uuid-1>",
+       "notification_type": "t.zero",
+       "v": "1"
+      },
+      "title": "",
+      "webpush": {
+       "headers": {
+        "Urgency": "normal"
+       }
+      }
+     }
+    ]
+   ],
+   "release": {
+    "digests": 0,
+    "expired": 0,
+    "failed": 0,
+    "muted": 0,
+    "raced": 0,
+    "released": 2,
+    "rescheduled": 0
+   }
+  }
+ }
+}

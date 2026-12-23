@@ -24,7 +24,8 @@ DEFERRED = "deferred"
 PREFERENCE_OFF = "preference_off"
 #: The recipient switched the category off on this channel.
 CATEGORY_MUTED = "category_muted"
-#: Held back by the recipient's quiet hours; released later (deferred.py).
+#: ``deferred``: held back by the recipient's quiet hours, released later
+#: (deferred.py). ``skipped``: dropped by the quiet-hours mode ``drop``.
 QUIET_HOURS = "quiet_hours"
 #: No address on this channel for this recipient.
 NO_ADDRESS = "no_address"
@@ -43,6 +44,21 @@ DEVICES_DENIED = "devices_denied"
 #: instead of on its own (``QUIET_HOURS_RELEASE = "summary"``, deferred.py).
 DIGESTED = "digested"
 
+#: Past the deadline its type declares (``"expires"``, delivery_profile.py).
+EXPIRED = "expired"
+#: The type declares a deadline and the request carried no readable one.
+EXPIRES_INVALID = "expires_invalid"
+#: The type declares a tag (``"collapse"``) and the request does not fill it: not pushed.
+COLLAPSE_INVALID = "collapse_invalid"
+#: Cancelled or superseded before it could be sent (cancellation.py).
+CANCELLED = "cancelled"
+#: The declared ``push_data`` is over the size limit: refused, not truncated.
+PUSH_DATA_TOO_LARGE = "push_data_too_large"
+#: A cancel of something that was sent to no device: nothing to take back.
+NOT_SHOWN = "not_shown"
+#: The push provider has no ``cancel()``.
+CANCEL_UNSUPPORTED = "cancel_unsupported"
+
 REASONS = (
     PREFERENCE_OFF,
     CATEGORY_MUTED,
@@ -54,6 +70,13 @@ REASONS = (
     DUPLICATE,
     DEVICES_DENIED,
     DIGESTED,
+    EXPIRED,
+    EXPIRES_INVALID,
+    COLLAPSE_INVALID,
+    CANCELLED,
+    PUSH_DATA_TOO_LARGE,
+    NOT_SHOWN,
+    CANCEL_UNSUPPORTED,
 )
 
 
@@ -87,18 +110,25 @@ class DispatchResult:
 
 
 __all__ = [
+    "CANCELLED",
+    "CANCEL_UNSUPPORTED",
     "CATEGORY_MUTED",
+    "COLLAPSE_INVALID",
     "ChannelOutcome",
     "DEFERRED",
     "DEVICES_DENIED",
     "DIGESTED",
     "DUPLICATE",
     "DispatchResult",
+    "EXPIRED",
+    "EXPIRES_INVALID",
     "FAILED",
+    "NOT_SHOWN",
     "NO_ADDRESS",
     "PREFERENCE_OFF",
     "PROVIDER_FAILED",
     "PROVIDER_UNCONFIGURED",
+    "PUSH_DATA_TOO_LARGE",
     "QUIET_HOURS",
     "RATE_LIMITED",
     "REASONS",

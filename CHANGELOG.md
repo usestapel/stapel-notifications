@@ -1,5 +1,128 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Per-type delivery keys, none declared by any built-in type (`MODULE.md`,
+  "Call delivery"): `expires` (a notification past its deadline is not sent),
+  `collapse` (a later push replaces the earlier banner), `push_data` (variables
+  added to the push `data`), `cancels` and `supersedes` (take a notification
+  back from the devices it was sent to).
+- `call_types.CALL_TYPES`: a ready declaration of `call.incoming`,
+  `call.missed` and `call.cancelled`, with copy in nine languages. Not built in.
+- Group `calls`, with its own switch per channel (`push_calls`).
+- Skip reasons `expired`, `expires_invalid`, `collapse_invalid`, `cancelled`,
+  `push_data_too_large`, `not_shown`, `cancel_unsupported`; counter
+  `notifications_expires_invalid_total`.
+- `checks.E014`: a delivery key that cannot mean what it says.
+- A push provider may have `cancel(user_id, data, devices)`.
+- Quiet hours per type: `"quiet_hours"` also takes `"hold"`, `"deliver"`,
+  `"silent"` (sent at once without sound) and `"drop"` (the inbox or feed only).
+  `True`, `False` and no key mean what they meant.
+- `"quiet_hours_choice": True` lets each person choose `notify`, `silent` or
+  `off` for a type: `quiet_hours_modes` in `GET`/`PATCH preferences/`, stored in
+  the new column `QuietHours.modes`. `call.incoming` is `silent` and offers it.
+- `GET capabilities/`: `quiet_hours_choice` (the types offering the choice) and
+  `push_cancel` (the push provider can take a notification back).
+- `checks.E015`: a `quiet_hours` word or `quiet_hours_choice` value that means
+  nothing. `checks.W017`: a `drop` nothing would list. `checks.W012` also names
+  a choice while the preferences screen is off.
+- `checks.E016`: a type whose `channels` is missing or no list.
+- `checks.W018`: a `quiet_hours` value that is no word (`0`, `""`); still held.
+- Error `error.400.invalid_quiet_hours_mode`.
+- `{sender_label}` and `{message_label}` in a type's text: a name or "Someone";
+  the preview, "Photo", "Photos: 3" or "New message". Used by the call copy.
+
+### Changed
+
+- A held push whose `expires` deadline falls before the end of the window is
+  delivered silently at once, not held until it is worthless.
+- One that expires while held, because the release ran late, is settled as
+  `expired` first: no digest or summary counts it.
+
+### Fixed
+
+- `"quiet_hours"` in a type was compared with the literal `False` only, so every
+  string read as "hold", `"deliver"` and `"False"` included. The four mode words
+  now mean what they say, and any other non-empty string refuses startup
+  (`checks.E015`).
+- A type with no `channels`, or `None`, raised at send time, and the bus event
+  was retried into the dead-letter queue; a string was read letter by letter.
+  Such a type is now sent nowhere and logged, and startup refuses it
+  (`checks.E016`).
+- With `FEED_INCLUDE_UNDELIVERED` on, a push stopped as `collapse_invalid` is a
+  feed item (`delivery_state` `no_device`, counted in the badge). The person's
+  own switch or a quiet-hours `drop` is now reported ahead of the tag, and
+  ahead of `push_data_too_large`.
+- Repeats of a tag-stopped request under one `dedup_key` add one feed item.
+- A redelivered superseding push (`call.missed`) no longer cancels the banner
+  it put up.
+
+### Upgrade
+
+A type that declares none of the new keys is delivered as before.
+
+- A `TYPES` entry without a `channels` list. Before: passed startup; now:
+  `checks.E016` refuses it. Declare `"channels": []` for one sent nowhere.
+- `channels` as a dict. Before: its keys were used; now: `checks.E016` refuses
+  it. A list, tuple or set is accepted.
+- One migration, `0018`: adds the column `QuietHours.modes` with a database
+  default. Migrate before the new code starts. No row is rewritten; 0.36
+  processes keep running beside it.
+- Replace every worker and releaser before any type declares `expires`. A
+  0.36.1 releaser fails on a held row of such a type (`TypeError`,
+  `requested_at`) and keeps it claimed for `DELIVERY_CLAIM_TTL` (900 s).
+- A request stopped as `collapse_invalid` now keeps its `dedup_key` claim: a
+  corrected request with the same key inside the dedup window is not sent.
+- `GET capabilities/`. Before: six keys; now: eight, on every host.
+- `"quiet_hours"` set to a string that is no mode. Before: held; now: startup
+  refuses it. `None` is the same as no key; `0`, `""` and other non-strings are
+  held as before, now with a warning (`W018`).
+- A custom push provider. Before: never asked to take a push back; now: it needs
+  `cancel(user_id, data, devices)` and per-device outcomes, or no cancel is sent
+  (`cancel_unsupported`). `cancel()` returns a `PushReport`; `None` reads as
+  "not supported". It reads `data.silent` to deliver without sound.
+- An Android app must create a channel `<group>_silent` for every group with a
+  silent type, and `calls` for `CALL_TYPES`.
+- `CALL_TYPES` sends `thread_key` to the device and the push provider. Built from
+  account ids, it carries them there.
+- A ring that is expired, or has no readable `expires_at` or no `call_id`, is
+  not pushed and still writes its inbox item.
+- `call.cancelled` has to be requested by the host: stapel-video sends only
+  `call.incoming` and `call.missed`. Until then a ring answered elsewhere stays
+  on the other devices until `call.missed` replaces it or it expires.
+- `docs/push.json`: `group` gains `calls`; `apns.sound` is no longer required;
+  `channel_id`, `interruption_level`, `PushData` and the platform blocks gain
+  values and optional keys. A cancel is a new message shape, `CancelMessage`,
+  sent only for a type that something `cancels` or `supersedes`.
+- `profile.changed` fields `<channel>_calls`. Before: ignored; now: stored as
+  switches.
+- A host that declares its own `call.incoming` / `call.missed` without copy.
+  Before: empty slots; now: the shipped text. `TEXT` overrides it.
+- `{sender_label}` / `{message_label}` in a host's own text without a variable of
+  that name. Before: shown as written; now: replaced.
+
+### Known limits
+
+- Not verified on a real device or through a real FCM or APNs send.
+- The web cancel text exists only for push engines that require a visible
+  notification, and goes only where the ring was sent. Whether a device
+  displayed the ring is not known, so a cancel may arrive for one nobody saw.
+- A web cancel sent after its ring's deadline has `TTL: 0`: a browser that is
+  offline then keeps the ring's banner until the client drops it. Not tested in a
+  real browser.
+- Old cancel records are deleted only where `release_deferred_notifications` (or
+  `deferred.release_due`) runs.
+- An SMS cannot be silent, so it is held; one that expires while held is not sent.
+- A `call.missed` that overtakes its ring while the ring is inside the provider
+  call: the late cancel takes the missed-call banner down.
+- With the inbox and `FEED_INCLUDE_UNDELIVERED` both off, a missed call in quiet
+  hours is listed only when released in the morning. `CALL_TYPES` declares
+  `inbox: True`, which avoids this while `NOTIFICATIONS_INBOX` is on.
+- No delayed re-check of a direct-message push suppressed while its reader was
+  online: releases run about once a minute, and a replay skips preferences.
+
 ## [0.36.1] — 2026-12-23
 
 ### Fixed

@@ -1131,3 +1131,39 @@ msgstr "Je telefoonnummer of e-mailadres is uit dit account verwijderd. Voeg het
 #: notification.auth_contact_released.sms
 msgid "{company_name}: Your phone number or email address was removed from this account. Add it again to confirm it."
 msgstr "{company_name}: Je telefoonnummer of e-mailadres is uit dit account verwijderd. Voeg het opnieuw toe om het te bevestigen."
+
+#: notification.call.incoming.push_title
+msgid "Incoming call"
+msgstr "Inkomende oproep"
+
+#: notification.call.missed.push_title
+msgid "Missed call"
+msgstr "Gemiste oproep"
+
+#: notification.call.cancelled.push_title
+msgid "Call ended"
+msgstr "Oproep beëindigd"
+
+#: notification.label.someone
+msgid "Someone"
+msgstr "Iemand"
+
+#: notification.label.message
+msgid "New message"
+msgstr "Nieuw bericht"
+
+#: notification.label.photo
+msgid "Photo"
+msgstr "Foto"
+
+#: notification.label.photos
+msgid "Photos: {count}"
+msgstr "Foto’s: {count}"
+
+#: notification.label.attachment
+msgid "Attachment"
+msgstr "Bijlage"
+
+#: notification.label.attachments
+msgid "Attachments: {count}"
+msgstr "Bijlagen: {count}"

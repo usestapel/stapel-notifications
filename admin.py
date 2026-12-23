@@ -135,7 +135,7 @@ class CategoryPreferenceAdmin(admin.ModelAdmin):
 
 @admin.register(QuietHours)
 class QuietHoursAdmin(admin.ModelAdmin):
-    list_display = ['user_id', 'enabled', 'start', 'end', 'timezone', 'updated_at']
+    list_display = ['user_id', 'enabled', 'start', 'end', 'timezone', 'modes', 'updated_at']
     list_filter = ['enabled']
     search_fields = ['user_id']
     readonly_fields = ['updated_at']

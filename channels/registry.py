@@ -55,6 +55,8 @@ from typing import Callable, Optional
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.module_loading import import_string
 
+from ..delivery_profile import DeliveryProfile
+
 
 @dataclass(frozen=True)
 class ChannelMessage:
@@ -95,6 +97,13 @@ class ChannelMessage:
     category: str = ""
     #: The inbox row this delivery belongs to, when the type is inbox-enabled.
     inbox_item_id: Optional[str] = None
+    #: What the type declares about delivery (``delivery_profile``): the
+    #: deadline, the replace tag, the variables a push carries in ``data``.
+    #: Empty for a type that declares nothing.
+    profile: DeliveryProfile = field(default_factory=DeliveryProfile)
+    #: Quiet hours: deliver without sound or vibration. Only ever set for push,
+    #: whose providers read it as ``data["silent"]``.
+    silent: bool = False
 
     @property
     def body(self) -> str:

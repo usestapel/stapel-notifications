@@ -36,7 +36,8 @@ PYTHON ?= python3
 # unread-count, inbox-read and preferences operations of 0.32.0 and their
 # errors, measured at 7338; 7500 -> 7800 with the four route axes and the
 # capabilities operation, measured at 7717; 7800 -> 8000 with the
-# invalid-locale error of the device-state report, measured at 7805) — a trimmed-to-fit context file is
+# invalid-locale error of the device-state report, measured at 7805; 8000 -> 8300 with
+# the call-delivery keys, measured at 7898) — a trimmed-to-fit context file is
 # indistinguishable from a complete one at the point of use, which is the
 # failure mode the hard-budget gate exists to prevent. contract-check below
 # enforces the same ceiling; it does not disable the check.
@@ -51,7 +52,7 @@ contract:
 	$(PYTHON) -m stapel_notifications._codegen --out docs
 	$(PYTHON) -m stapel_notifications._capabilities --out docs
 	$(PYTHON) -m stapel_notifications._template_contract --out docs
-	$(PYTHON) -m stapel_tools.llms_txt . --out docs --budget 8000
+	$(PYTHON) -m stapel_tools.llms_txt . --out docs --budget 8300
 
 # Drift gate: regenerate into a temp dir and diff against the committed docs/*.json
 # (mirrors the monolith's `make codegen-check` and the frontend's `gen:*:check`).
@@ -63,7 +64,7 @@ contract-check:
 	$(PYTHON) -m stapel_notifications._codegen --out "$$tmp/docs" || { rm -rf "$$tmp"; exit 1; }; \
 	$(PYTHON) -m stapel_notifications._capabilities --out "$$tmp/docs" || { rm -rf "$$tmp"; exit 1; }; \
 	$(PYTHON) -m stapel_notifications._template_contract --out "$$tmp/docs" || { rm -rf "$$tmp"; exit 1; }; \
-	$(PYTHON) -m stapel_tools.llms_txt "$$tmp" --out "$$tmp/docs" --budget 8000 || { rm -rf "$$tmp"; exit 1; }; \
+	$(PYTHON) -m stapel_tools.llms_txt "$$tmp" --out "$$tmp/docs" --budget 8300 || { rm -rf "$$tmp"; exit 1; }; \
 	rc=0; \
 	for f in schema.json schema.v2.json flows.json errors.json push.json capabilities.json templates.json llms.txt; do \
 		if ! diff -q "docs/$$f" "$$tmp/docs/$$f" >/dev/null 2>&1; then \

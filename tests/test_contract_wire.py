@@ -712,7 +712,8 @@ def _capabilities(call):
     assert answer.json() == {"push_devices": True, "feed": True,
                              "inbox": True, "preferences": True,
                              "feed_undelivered": False,
-                             "quiet_hours_release": "digest"}, answer.json()
+                             "quiet_hours_release": "digest",
+                             "quiet_hours_choice": [], "push_cancel": True}, answer.json()
     return answer
 
 
@@ -723,7 +724,8 @@ def _capabilities_all_off(call):
     assert answer.json() == {"push_devices": False, "feed": False,
                              "inbox": False, "preferences": False,
                              "feed_undelivered": False,
-                             "quiet_hours_release": "digest"}, answer.json()
+                             "quiet_hours_release": "digest",
+                             "quiet_hours_choice": [], "push_cancel": True}, answer.json()
     return answer
 
 

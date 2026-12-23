@@ -17,8 +17,11 @@ journal row            meaning                         ``delivery_state``
 sent, devices reached  delivered                       ``delivered``
 sent, no device / all  nothing reached a handset       ``no_device``
 devices denied
+skipped/               the type's ``collapse`` tag     ``no_device``
+collapse_invalid       was left unfilled
 skipped/category_muted the person switched it off      ``muted``
 skipped/preference_off
+skipped/quiet_hours    dropped by the quiet-hours mode ``muted``
 deferred/quiet_hours   held by quiet hours             ``held``
 skipped/digested       covered by a quiet-hours digest ``summarized``
 =====================  ==============================  ==================
@@ -56,6 +59,7 @@ from django.db.models import Q
 from .conf import notifications_settings
 from .outcomes import (
     CATEGORY_MUTED,
+    COLLAPSE_INVALID,
     DEFERRED,
     DEVICES_DENIED,
     DIGESTED,
@@ -83,8 +87,10 @@ MUTE_REASONS = (CATEGORY_MUTED, PREFERENCE_OFF)
 UNDELIVERED_STATES = {
     (SKIPPED, CATEGORY_MUTED): MUTED,
     (SKIPPED, PREFERENCE_OFF): MUTED,
+    (SKIPPED, QUIET_HOURS): MUTED,
     (DEFERRED, QUIET_HOURS): HELD,
     (SKIPPED, DIGESTED): SUMMARIZED,
+    (SKIPPED, COLLAPSE_INVALID): NO_DEVICE,
 }
 
 #: States listed in the feed and not counted in the badge.

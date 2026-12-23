@@ -25,8 +25,11 @@ from .language import PROFILES_LANGUAGE
 from .routing import (
     NOTIFICATION_ROUTING,
     SECURITY_GROUPS,
+    SWITCHABLE_GROUPS,
     UNSUBSCRIBABLE_GROUPS,
     VALID_GROUPS,
+    _CHANNEL_CONTAINERS,
+    _channel_list,
     unsubscribe_allowed,
 )
 
@@ -135,7 +138,8 @@ def check_notification_groups_are_known(app_configs, **kwargs):
             "is mail nobody can switch off.",
             hint=(
                 "Use 'auth' for mandatory security/authentication mail, "
-                "'messages' for user-to-user, 'system' for everything else. "
+                "'messages' for user-to-user, 'calls' for calls, 'system' for "
+                "everything else. "
                 "The set is closed on purpose (routing.VALID_GROUPS)."
             ),
             id="stapel_notifications.E001",
@@ -281,9 +285,9 @@ def check_notification_channels_have_a_preference(app_configs, **kwargs):
         group = routing.get("group")
         # An unknown group is E001's story, not this one — do not report the
         # same registration twice under two ids.
-        if group not in UNSUBSCRIBABLE_GROUPS:
+        if group not in SWITCHABLE_GROUPS:
             continue
-        for channel in routing.get("channels") or []:
+        for channel in _channel_list(routing):
             if f"{channel}_{group}" in valid:
                 continue
             errors.append(checks.Error(
@@ -301,6 +305,30 @@ def check_notification_channels_have_a_preference(app_configs, **kwargs):
                 ),
                 id="stapel_notifications.E004",
             ))
+    return errors
+
+
+@checks.register(checks.Tags.compatibility)
+def check_notification_channels_are_a_list(app_configs, **kwargs):
+    """E016: a type whose ``channels`` is missing or no list.
+
+    Such a type is sent on no channel. ``[]`` says so on purpose and is
+    accepted; an entry that is empty or ``None`` altogether is E001's.
+    """
+    errors = []
+    for notification_type, routing in sorted(_effective_types().items()):
+        if not routing or isinstance(routing.get("channels"), _CHANNEL_CONTAINERS):
+            continue
+        errors.append(checks.Error(
+            f"STAPEL_NOTIFICATIONS['TYPES'][{notification_type!r}] has "
+            f"channels={routing.get('channels')!r}, which is not a list, so this "
+            "type is sent on no channel.",
+            hint=(
+                "Name the channels, for example \"channels\": [\"push\"], or "
+                "declare \"channels\": [] for a type that is sent nowhere."
+            ),
+            id="stapel_notifications.E016",
+        ))
     return errors
 
 
@@ -420,7 +448,7 @@ def check_channel_providers_deliver(app_configs, **kwargs):
     routed = {
         channel
         for routing in _effective_types().values()
-        for channel in ((routing or {}).get("channels") or [])
+        for channel in _channel_list(routing)
     }
 
     warnings = []
@@ -518,7 +546,7 @@ def _delivering_channels() -> set[str]:
     routed = {
         channel
         for routing in _effective_types().values()
-        for channel in ((routing or {}).get("channels") or [])
+        for channel in _channel_list(routing)
     }
     live = set()
     for setting, channel, _registry in _provider_axes():
@@ -623,7 +651,7 @@ def check_unsubscribe_has_somewhere_to_point(app_configs, **kwargs):
     unsubscribable = sorted(
         ntype for ntype, routing in _effective_types().items()
         if unsubscribe_allowed(routing)
-        and "email" in ((routing or {}).get("channels") or [])
+        and "email" in _channel_list(routing)
     )
     if not unsubscribable:
         return []
@@ -854,6 +882,57 @@ def check_quiet_hours_settings(app_configs, **kwargs):
 
 
 @checks.register(checks.Tags.compatibility)
+def check_quiet_hours_modes(app_configs, **kwargs):
+    """E015 — a ``"quiet_hours"`` word or a ``"quiet_hours_choice"`` that means
+    nothing; W017 — a ``drop`` that would leave no trace, delivered silently
+    instead; W018 — a ``"quiet_hours"`` that is no word at all (``0``, ``""``),
+    held as it always was.
+    """
+    from .quiet_hours import DROP, MODES, declared_mode, keeps_record, offers_choice
+
+    problems = []
+    for name, routing in sorted(_effective_types().items()):
+        routing = routing or {}
+        where = f"STAPEL_NOTIFICATIONS['TYPES'][{name!r}]"
+        mode = declared_mode(routing)
+        value = routing.get("quiet_hours")
+        if mode is None and isinstance(value, str) and value:
+            problems.append(checks.Error(
+                f"{where}['quiet_hours']={value!r} is neither True, "
+                f"False nor one of {list(MODES)}.",
+                id="stapel_notifications.E015",
+            ))
+        elif mode is None:
+            problems.append(checks.Warning(
+                f"{where}['quiet_hours']={value!r} is neither True, False nor one "
+                f"of {list(MODES)}: quiet hours hold this type.",
+                hint="Write 'hold', or False ('deliver') if it was meant to ignore them.",
+                id="stapel_notifications.W018",
+            ))
+        elif mode == DROP and not keeps_record(routing):
+            problems.append(checks.Warning(
+                f"{where}['quiet_hours']='drop', but neither the inbox nor the feed "
+                "would list what is dropped: it is delivered silently instead.",
+                hint="Give the type \"inbox\": True with NOTIFICATIONS_INBOX on, or turn "
+                     "FEED_INCLUDE_UNDELIVERED on; or declare 'silent'.",
+                id="stapel_notifications.W017",
+            ))
+        choice = routing.get("quiet_hours_choice")
+        if choice is not None and not isinstance(choice, bool):
+            problems.append(checks.Error(
+                f"{where}['quiet_hours_choice']={choice!r} is neither True nor False.",
+                id="stapel_notifications.E015",
+            ))
+        elif choice and not offers_choice(routing):
+            problems.append(checks.Error(
+                f"{where}['quiet_hours_choice'] is True on a security-class type: "
+                "quiet hours never apply to it, so a choice would be ignored.",
+                id="stapel_notifications.E015",
+            ))
+    return problems
+
+
+@checks.register(checks.Tags.compatibility)
 def check_inbox_axis(app_configs, **kwargs):
     """W011 — the configuration counts on an inbox the inbox axis turned off.
 
@@ -902,8 +981,8 @@ def check_inbox_axis(app_configs, **kwargs):
 
 @checks.register(checks.Tags.compatibility)
 def check_preferences_axis(app_configs, **kwargs):
-    """W012 — a category recipients cannot switch, because the preferences
-    screen is off.
+    """W012 — a category recipients cannot switch, or a quiet-hours choice they
+    cannot make, because the preferences screen is off.
 
     Stored switches and quiet hours still decide delivery; only the routes
     that change them are gone.
@@ -912,6 +991,7 @@ def check_preferences_axis(app_configs, **kwargs):
 
     from .categories import categories
     from .conf import notifications_settings
+    from .quiet_hours import choice_types
     from .urls_v1 import PREFERENCES_FLAGS
 
     if flags_on(notifications_settings, PREFERENCES_FLAGS):
@@ -920,9 +1000,21 @@ def check_preferences_axis(app_configs, **kwargs):
         key for key, entry in categories().items()
         if isinstance(entry, dict) and not entry.get("mandatory")
     )
+    warnings = []
+    choices = choice_types()
+    if choices:
+        warnings.append(checks.Warning(
+            f"STAPEL_NOTIFICATIONS['TYPES'] {choices} declare "
+            "\"quiet_hours_choice\", but "
+            "STAPEL_NOTIFICATIONS['NOTIFICATIONS_PREFERENCES'] is off: "
+            "recipients have no route to choose.",
+            hint="Set STAPEL_NOTIFICATIONS['NOTIFICATIONS_PREFERENCES'] = True, or "
+                 "drop the key: the declared mode applies.",
+            id="stapel_notifications.W012",
+        ))
     if not switchable:
-        return []
-    return [checks.Warning(
+        return warnings
+    return [*warnings, checks.Warning(
         f"STAPEL_NOTIFICATIONS['CATEGORIES'] declares {switchable} as "
         "switchable, but STAPEL_NOTIFICATIONS['NOTIFICATIONS_PREFERENCES'] is "
         "off: recipients have no route to switch them.",
@@ -1190,3 +1282,83 @@ def check_summary_digest_is_pushed(app_configs, **kwargs):
         hint=f"Route {DIGEST_TYPE!r} to push, or set QUIET_HOURS_RELEASE to 'each'.",
         id="stapel_notifications.W016",
     )]
+
+
+@checks.register(checks.Tags.compatibility)
+def check_delivery_profiles(app_configs, **kwargs):
+    """E014 — a delivery key of a type that cannot mean what it says.
+
+    ``expires``, ``collapse``, ``push_data``, ``cancels``, ``supersedes``
+    (``delivery_profile.py``, ``cancellation.py``).
+    """
+    from .cancellation import MAX_RING_LIFETIME
+    from .delivery_profile import (
+        CANCELS, COLLAPSE, EXPIRES, PUSH_DATA, SUPERSEDES,
+        is_reserved_data_key, is_seconds, tag_variables,
+    )
+
+    types = {name: routing or {} for name, routing in _effective_types().items()}
+    errors = []
+
+    def refuse(name, key, problem, hint=None):
+        errors.append(checks.Error(
+            f"STAPEL_NOTIFICATIONS['TYPES'][{name!r}][{key!r}]={types[name].get(key)!r} {problem}",
+            hint=hint, id="stapel_notifications.E014",
+        ))
+
+    ends = {}
+    for name, routing in sorted(types.items()):
+        if EXPIRES in routing:
+            value = routing[EXPIRES]
+            if not (is_seconds(value) or (isinstance(value, str) and value.isidentifier())):
+                refuse(name, EXPIRES, "is neither a variable name nor a positive number of seconds.")
+        if COLLAPSE in routing and not tag_variables(routing[COLLAPSE]):
+            refuse(name, COLLAPSE, "is not a template naming at least one variable as {name}.",
+                   hint="For example 'call:{call_id}': a tag names one occurrence. ASCII names "
+                        "only, without a conversion, a format spec or other braces.")
+        if PUSH_DATA in routing:
+            names = routing[PUSH_DATA]
+            if not isinstance(names, (list, tuple)) or not all(
+                isinstance(n, str) and n for n in names
+            ):
+                refuse(name, PUSH_DATA, "is not a list of variable names.")
+            else:
+                reserved = sorted(n for n in names if is_reserved_data_key(n))
+                if reserved:
+                    refuse(name, PUSH_DATA, f"names {reserved}, which the payload contract or the "
+                                            "push provider owns.",
+                           hint="Pass the value under another variable name. The link is "
+                                "always sent as `url`.")
+        if CANCELS in routing and SUPERSEDES in routing:
+            refuse(name, CANCELS, f"together with {SUPERSEDES!r}: a type removes or replaces, not both.")
+        for key in (CANCELS, SUPERSEDES):
+            if key not in routing:
+                continue
+            target = routing[key]
+            if target == name:
+                refuse(name, key, "names the type itself.")
+                continue
+            if not isinstance(target, str) or target not in types:
+                refuse(name, key, "is not a registered type.")
+                continue
+            ends.setdefault(name, []).append((key, target))
+            if COLLAPSE not in routing:
+                refuse(name, key, f"needs this type to declare {COLLAPSE!r}: the tag says which one ends.")
+            if COLLAPSE not in types[target]:
+                refuse(name, key, f"names a type that declares no {COLLAPSE!r}.")
+            limit = types[target].get(EXPIRES)
+            if EXPIRES not in types[target] or (is_seconds(limit) and limit > MAX_RING_LIFETIME):
+                refuse(name, key, f"names a type that must declare {EXPIRES!r} of at most "
+                                  f"{MAX_RING_LIFETIME} s: a late one is stopped by its deadline.")
+
+    for name in sorted(ends):
+        seen, queue = set(), [target for _key, target in ends[name]]
+        while queue:
+            current = queue.pop()
+            if current == name:
+                refuse(name, ends[name][0][0], "is part of a cycle.")
+                break
+            if current not in seen:
+                seen.add(current)
+                queue.extend(target for _key, target in ends.get(current, ()))
+    return errors

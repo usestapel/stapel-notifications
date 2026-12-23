@@ -66,8 +66,12 @@ JOURNAL_KEYS = frozenset({
 #: reads exactly its items, ``feed``). A caller variable of either name is
 #: dropped whatever was declared — one would pin a recipient's budget — the
 #: table keeps them on ``save()``, and no client sees them
-#: (``client_data``).
-INTERNAL_KEYS = frozenset({"sent_at_epoch", "digest_event_id"})
+#: (``client_data``). ``push_tag_ref`` is the digest of a cancellable push's
+#: tag (``cancellation``), by which a cancel finds the row; ``push_deadline`` and
+#: ``push_web_deadline`` bound how long that cancel may wait for a browser.
+INTERNAL_KEYS = frozenset({
+    "sent_at_epoch", "digest_event_id", "push_tag_ref", "push_deadline", "push_web_deadline",
+})
 
 #: Facts only the library writes: a code delivery's mode and the provider's
 #: id for it (``code_delivery.py``), the handle a support case quotes to the
@@ -82,7 +86,7 @@ LIBRARY_FACT_KEYS = frozenset({"mode", "provider_ref"})
 #: credential, it is the handle an operator needs to tie a delivery row back
 #: to the event that caused it. Exempt from the shape sieve, which would
 #: otherwise read a 32-char message id as a token.
-_OPAQUE_BY_DESIGN = frozenset({"event_id"})
+_OPAQUE_BY_DESIGN = frozenset({"event_id", "push_tag_ref"})
 
 
 def library_facts(facts: dict | None) -> dict:

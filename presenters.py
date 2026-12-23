@@ -16,8 +16,10 @@ from .dto import (
     InboxItemResponse,
     InboxUnreadCountResponse,
     PreferencesResponse,
+    QuietHoursModeItem,
     QuietHoursSetting,
 )
+from .telemetry import client_data
 
 INBOX_PRESENTER_KEY = "STAPEL_NOTIFICATIONS_INBOX_PRESENTER"
 PREFERENCES_PRESENTER_KEY = "STAPEL_NOTIFICATIONS_PREFERENCES_PRESENTER"
@@ -44,7 +46,7 @@ class InboxPresenter:
             scope_key=item.scope_key or None,
             object_type=item.object_type or None,
             object_id=item.object_id or None,
-            data=dict(item.data or {}),
+            data=client_data(item.data),
             read_at=item.read_at.isoformat() if item.read_at else None,
         )
 
@@ -63,7 +65,9 @@ class PreferencesPresenter:
 
     def present(self, user_id, scope_key) -> PreferencesResponse:
         from . import categories as cats
+        from . import quiet_hours as qh
         from .models import QuietHours
+        from .routing import get_routing
 
         items = []
         for key, entry in cats.categories().items():
@@ -87,11 +91,23 @@ class PreferencesPresenter:
         row = QuietHours.objects.filter(user_id=user_id).first()
         quiet = QuietHoursSetting(
             enabled=bool(row and row.enabled),
-            start=row.start.strftime("%H:%M") if row else "22:00",
-            end=row.end.strftime("%H:%M") if row else "08:00",
+            start=(row.start if row else qh.DEFAULT_START).strftime("%H:%M"),
+            end=(row.end if row else qh.DEFAULT_END).strftime("%H:%M"),
             timezone=(row.timezone or None) if row else None,
         )
-        return PreferencesResponse(categories=items, quiet_hours=quiet, scope_key=scope_key)
+        modes = []
+        for name in qh.choice_types():
+            routing = get_routing(name)
+            default = qh.mode_of(routing)
+            chosen = qh.chosen_mode(row.modes if row else None, name, routing)
+            modes.append(QuietHoursModeItem(
+                notification_type=name, mode=qh.user_word(chosen or default),
+                default=qh.user_word(default),
+            ))
+        return PreferencesResponse(
+            categories=items, quiet_hours=quiet, scope_key=scope_key,
+            quiet_hours_modes=modes or None,
+        )
 
 
 def get_inbox_presenter() -> type:

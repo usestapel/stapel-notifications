@@ -1131,3 +1131,39 @@ msgstr "Votre numéro de téléphone ou votre adresse e-mail a été supprimé d
 #: notification.auth_contact_released.sms
 msgid "{company_name}: Your phone number or email address was removed from this account. Add it again to confirm it."
 msgstr "{company_name}: Votre numéro de téléphone ou votre adresse e-mail a été supprimé de ce compte. Ajoutez-le à nouveau pour le confirmer."
+
+#: notification.call.incoming.push_title
+msgid "Incoming call"
+msgstr "Appel entrant"
+
+#: notification.call.missed.push_title
+msgid "Missed call"
+msgstr "Appel manqué"
+
+#: notification.call.cancelled.push_title
+msgid "Call ended"
+msgstr "Appel terminé"
+
+#: notification.label.someone
+msgid "Someone"
+msgstr "Quelqu’un"
+
+#: notification.label.message
+msgid "New message"
+msgstr "Nouveau message"
+
+#: notification.label.photo
+msgid "Photo"
+msgstr "Photo"
+
+#: notification.label.photos
+msgid "Photos: {count}"
+msgstr "Photos : {count}"
+
+#: notification.label.attachment
+msgid "Attachment"
+msgstr "Pièce jointe"
+
+#: notification.label.attachments
+msgid "Attachments: {count}"
+msgstr "Pièces jointes : {count}"

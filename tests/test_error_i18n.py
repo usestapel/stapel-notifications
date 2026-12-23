@@ -82,6 +82,7 @@ _MACHINE_RU: dict[str, str] = {
     "error.400.notification_category_mandatory": "Уведомления категории {category} нельзя отключить.",
     "error.400.unknown_category_channel": "Категория {category} не доставляется по каналу {channel}.",
     "error.400.invalid_quiet_hours": "Для тихих часов нужны время начала и окончания в формате ЧЧ:ММ.",
+    "error.400.invalid_quiet_hours_mode": "Для {type} нельзя выбрать такой режим тихих часов.",
     "error.400.invalid_timezone": "Неизвестный часовой пояс: {timezone}.",
     "error.400.invalid_locale": "Не является языковым тегом BCP 47: {locale}.",
 }
@@ -95,6 +96,7 @@ _MACHINE_ES: dict[str, str] = {
     "error.400.notification_category_mandatory": "Las notificaciones de la categoría {category} no se pueden desactivar.",
     "error.400.unknown_category_channel": "La categoría {category} no se envía por el canal {channel}.",
     "error.400.invalid_quiet_hours": "Las horas de silencio necesitan una hora de inicio y de fin en formato HH:MM.",
+    "error.400.invalid_quiet_hours_mode": "Esa opción de horas de silencio no está disponible para {type}.",
     "error.400.invalid_timezone": "Zona horaria desconocida: {timezone}.",
     "error.400.invalid_locale": "No es una etiqueta de idioma BCP 47: {locale}.",
 }

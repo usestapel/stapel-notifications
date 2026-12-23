@@ -10,11 +10,15 @@ a redelivered request defers once.
 ``manage.py release_deferred_notifications`` on a schedule (every minute is
 fine; it is a no-op with nothing due):
 
+* what expired while held (a type's ``expires``) is settled first, as
+  ``expired``: no digest or summary counts it;
 * a row is taken with a compare-and-set ``UPDATE … WHERE claimed_at IS
   NULL`` — two releasers never both take it — and deleted once delivered;
   a claim whose process died is taken over after ``DELIVERY_CLAIM_TTL``;
 * a recipient whose window is open again (they moved it) is rescheduled,
-  not sent;
+  not sent — unless the type's mode, asked again (``quiet_hours.decide``), is
+  no longer ``hold``: a push that would expire goes out silently, one the
+  person turned off meanwhile is dropped;
 * the recipient's switches are asked again: a group or category switched off
   while the delivery was held drops it (counted ``muted``) — the inbox row
   stays;
@@ -48,7 +52,8 @@ fine; it is a no-op with nothing due):
   stale (``DELIVERY_CLAIM_TTL``) rather than on every run, and is dropped
   24 hours past due;
 * the replay reuses the request's event id, so the per-channel delivery
-  claim (``NotificationDelivery``) is a second gate against a double send.
+  claim (``NotificationDelivery``) is a second gate against a double send;
+* a run ends by deleting outdated cancel records (``cancellation.sweep``).
 """
 from __future__ import annotations
 
@@ -59,9 +64,18 @@ import logging
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from .cancellation import sweep as sweep_cancel_records
 from .capabilities import inbox_on, release_mode
 from .conf import notifications_settings
-from .outcomes import DIGESTED, DUPLICATE, FAILED, PROVIDER_FAILED, SENT, SKIPPED
+from .outcomes import (
+    DIGESTED,
+    DUPLICATE,
+    FAILED,
+    PROVIDER_FAILED,
+    QUIET_HOURS,
+    SENT,
+    SKIPPED,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +136,7 @@ def _claim(row, now) -> bool:
     )
 
 
-def _replay(row) -> bool:
+def _replay(row, silent: bool = False) -> bool:
     """Send one held delivery on its own channel. True when it went out (or
     the recipient no longer has anything to send it to)."""
     from .services import process_notification
@@ -136,6 +150,7 @@ def _replay(row) -> bool:
         only_channels=[row.channel],
         release=True,
         feed_item_id=feed_item_id,
+        silent=silent,
         **request,
     )
     outcome = result.channels.get(row.channel) if result else None
@@ -320,6 +335,81 @@ def _release_window(user_id, release_at, rows, now, counts) -> list:
     return []
 
 
+def _deadline_profile(row):
+    """The held request's profile, its deadline only."""
+    from .cancellation import MAX_RING_LIFETIME, cancellable_types
+    from .delivery_profile import EXPIRES, profile_of
+    from .routing import get_routing
+
+    routing = get_routing(row.notification_type) or {}
+    request = row.request or {}
+    return profile_of(
+        row.notification_type, {k: v for k, v in routing.items() if k == EXPIRES},
+        request.get("variables"), request.get("requested_at"),
+        max_lifetime=MAX_RING_LIFETIME if row.notification_type in cancellable_types() else None,
+    )
+
+
+def _decide_again(row, now):
+    """The quiet-hours decision for a held row whose recipient's window is open."""
+    from .quiet_hours import decide
+    from .routing import get_routing
+
+    return decide(row.user_id, row.notification_type, get_routing(row.notification_type) or {},
+                  row.priority, row.channel, deadline=_deadline_profile(row).deadline, now=now)
+
+
+def _settle_expired(rows, now, counts) -> list:
+    """Release the rows past their deadline on their own (the send refuses and
+    journals them); the rest are returned."""
+    alive = []
+    for row in rows:
+        profile = _deadline_profile(row)
+        if profile.deadline_invalid or profile.expired():
+            _replay_or_retry(row, now, counts)
+        else:
+            alive.append(row)
+    return alive
+
+
+def _release_into_window(rows, again, now, counts) -> None:
+    """The recipient's window is open again: hold on to what is still held, and
+    settle one by one what no longer is."""
+    from .models import DeferredDelivery
+    from .quiet_hours import DROP, HOLD, SILENT
+
+    decided = [(row, _decide_again(row, now).mode) for row in rows]
+    counts["rescheduled"] += DeferredDelivery.objects.filter(
+        pk__in=[row.pk for row, mode in decided if mode == HOLD]
+    ).update(release_at=again, claimed_at=None)
+    for row, mode in decided:
+        if mode == HOLD:
+            continue
+        if not _claim(row, now):
+            counts["raced"] += 1
+            continue
+        reason = _mute_reason(row) or (QUIET_HOURS if mode == DROP else "")
+        if reason:
+            _settle_feed_rows([row], SKIPPED, reason)
+            _delete([row])
+            counts["muted"] += 1
+        else:
+            _replay_or_retry(row, now, counts, silent=mode == SILENT)
+
+
+def _replay_or_retry(row, now, counts, silent: bool = False) -> None:
+    try:
+        ok = _replay(row, silent)
+    except Exception:
+        logger.exception("notifications: deferred release failed for %s", row.pk)
+        ok = False
+    if ok:
+        _delete([row])
+        counts["released"] += 1
+    else:
+        _give_up_or_retry([row], now, counts)
+
+
 def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, int]:
     """Release every held delivery that is due. Returns counts."""
     from .quiet_hours import release_time
@@ -335,11 +425,7 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
     for user_id, rows in by_user.items():
         again = release_time(user_id, now)
         if again is not None:
-            from .models import DeferredDelivery
-
-            counts["rescheduled"] += DeferredDelivery.objects.filter(
-                pk__in=[r.pk for r in rows]
-            ).update(release_at=again, claimed_at=None)
+            _release_into_window(rows, again, now, counts)
             continue
         mine = [r for r in rows if _claim(r, now)]
         counts["raced"] += len(rows) - len(mine)
@@ -352,7 +438,7 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
         if muted:
             _delete(muted)
             counts["muted"] += len(muted)
-        mine = [r for r in mine if r not in muted]
+        mine = _settle_expired([r for r in mine if r not in muted], now, counts)
         pushes = [r for r in mine if r.channel == "push"]
         others = [r for r in mine if r.channel != "push"]
         summary = release_mode() == "summary"
@@ -390,16 +476,8 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
                 _give_up_or_retry(inboxed, now, counts)
             pushes = [r for r in pushes if r not in inboxed]
         for row in pushes + others:
-            try:
-                ok = _replay(row)
-            except Exception:
-                logger.exception("notifications: deferred release failed for %s", row.pk)
-                ok = False
-            if ok:
-                _delete([row])
-                counts["released"] += 1
-            else:
-                _give_up_or_retry([row], now, counts)
+            _replay_or_retry(row, now, counts)
+    sweep_cancel_records()
     return counts
 
 

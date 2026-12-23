@@ -111,7 +111,7 @@ class FeedItemResponse:
         data: Extra data (deep links etc). Example: {"listing_id": "8f14e45f-ceea-467f-a0e6-0f2b4c1d9a3e"}
         created_at: ISO 8601 timestamp. Example: 2026-03-17T10:30:00Z
         read_at: ISO 8601 timestamp the recipient marked this read, or null while it is unread. Example: 2026-03-17T11:04:52Z
-        delivery_state: What became of the push, present only while FEED_INCLUDE_UNDELIVERED is on — delivered (a device got it), no_device (no device could show it), muted (the recipient switched it off; not counted in unread_count), held (quiet hours; sent when they end), summarized (sent as part of one digest push after quiet hours). Example: delivered
+        delivery_state: What became of the push, present only while FEED_INCLUDE_UNDELIVERED is on — delivered (a device got it), no_device (no device could show it), muted (switched off, or dropped by its quiet-hours mode; not counted in unread_count), held (quiet hours; sent when they end), summarized (sent as part of one digest push after quiet hours). Example: delivered
     """
     id: UUID
     notification_type: str
@@ -251,7 +251,7 @@ class QuietHoursSetting:
 
     During it, ordinary pushes and SMS are held and sent when it ends (several
     held pushes arrive as one summary); the inbox fills as usual; critical
-    notifications are not held.
+    notifications are not held. A type may behave otherwise: quiet_hours_modes.
 
     Attributes:
         enabled: Whether the window is on. Example: true
@@ -266,6 +266,32 @@ class QuietHoursSetting:
 
 
 @dataclass
+class QuietHoursModeItem:
+    """What the quiet-hours window does to one notification type.
+
+    Attributes:
+        notification_type: Notification type. Example: call.incoming
+        mode: The mode in force — notify (as usual), silent (delivered without sound), off (not delivered; the inbox keeps it) or hold (sent when the window ends; only as a default). Example: silent
+        default: The mode without the caller's choice. Example: silent
+    """
+    notification_type: str
+    mode: str
+    default: str
+
+
+@dataclass
+class QuietHoursModeRequest:
+    """Choose what the quiet-hours window does to one notification type.
+
+    Attributes:
+        notification_type: A type listed in quiet_hours_modes. Example: call.incoming
+        mode: notify, silent or off; null returns to the default. Example: off
+    """
+    notification_type: str
+    mode: Optional[str] = None
+
+
+@dataclass
 class PreferencesResponse:
     """The caller's notification preferences.
 
@@ -273,6 +299,7 @@ class PreferencesResponse:
         categories: Every declared category, in the server's order.
         quiet_hours: The quiet-hours window.
         scope_key: The scope these switches were read for, or null for the caller's general answer. Example: ws:8f14e45f
+        quiet_hours_modes: One item per type whose quiet-hours mode the caller may choose; absent when there is none.
     """
     categories: list[CategoryPreferenceItem] = field(metadata={"example": [{
         "category": "announcements",
@@ -285,6 +312,10 @@ class PreferencesResponse:
         "enabled": True, "start": "22:00", "end": "08:00", "timezone": "Europe/Berlin",
     }})
     scope_key: Optional[str] = None
+    quiet_hours_modes: Optional[list[QuietHoursModeItem]] = field(
+        default=None, metadata={"example": [
+            {"notification_type": "call.incoming", "mode": "silent", "default": "silent"},
+        ]})
 
 
 @dataclass
@@ -309,10 +340,12 @@ class PreferencesUpdateRequest:
         switches: Switches to set.
         quiet_hours: The new quiet-hours window.
         scope_key: Apply the switches only inside this scope (null: everywhere). Example: ws:8f14e45f
+        quiet_hours_modes: Quiet-hours modes to set; the others stay.
     """
     switches: list[PreferenceSwitchRequest] = field(default_factory=list)
     quiet_hours: Optional[QuietHoursSetting] = None
     scope_key: Optional[str] = None
+    quiet_hours_modes: list[QuietHoursModeRequest] = field(default_factory=list)
 
 
 @dataclass
@@ -326,6 +359,8 @@ class NotificationCapabilities:
         preferences: preferences/ — category switches and quiet hours (NOTIFICATIONS_PREFERENCES). Example: false
         feed_undelivered: feed/ also lists muted, held and summarized pushes, each item with delivery_state (FEED_INCLUDE_UNDELIVERED). Example: false
         quiet_hours_release: How pushes held by quiet hours go out when the window ends (QUIET_HOURS_RELEASE) — digest (one push for the held inbox items, the rest one by one), summary (one push for all of them; each feed item reads summarized), each (one by one). Example: digest
+        quiet_hours_choice: Notification types whose quiet-hours mode the caller may choose in preferences/; empty when there is none, or preferences/ is not mounted. Example: ["call.incoming"]
+        push_cancel: Whether the push provider can take a sent notification back from a device. Example: true
     """
     push_devices: bool
     feed: bool
@@ -333,3 +368,5 @@ class NotificationCapabilities:
     preferences: bool
     feed_undelivered: bool
     quiet_hours_release: str
+    quiet_hours_choice: list[str]
+    push_cancel: bool

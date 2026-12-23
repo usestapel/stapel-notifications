@@ -145,6 +145,11 @@ STAPEL_NOTIFICATIONS = {
   is a host-side one since the channel registry below: register `webhook` and
   it gains both. `services.valid_pref_fields()` is the readable form of the
   answer.
+- `notifications.E016`: a type whose `channels` is missing or no list (a list,
+  tuple or set is one; a string or a dict is not). At send time such a type goes to no channel and raises
+  nothing: an error is logged, and the inbox row of an inbox-enabled type is
+  still written. `"channels": []` is accepted: a type sent nowhere on purpose.
+  `get_channels(type)` returns a list for every type.
 - **Unsubscribe policy** (`routing.unsubscribe_allowed`, one decision behind
   both the footer and the `List-Unsubscribe` / `List-Unsubscribe-Post:
   One-Click` headers): an **allowlist** — the group must be in
@@ -445,6 +450,20 @@ STAPEL_NOTIFICATIONS = {
 
 Keys for a type YOU registered through `TYPES` work too — such a type has no
 entry in `NOTIFICATION_KEYS`, so `TEXT` is its only copy source.
+
+### 4b. Labels — `{sender_label}`, `{message_label}` (`labels.py`)
+
+Words for a variable that may be empty, usable in any type's text:
+
+| Placeholder | Is |
+|---|---|
+| `{sender_label}` | `sender_name`, else `caller_name`, else "Someone" |
+| `{message_label}` | `message_preview`, else `preview`, else by `attachment_kind` (`photo`, or anything else) and `attachment_count`: "Photo", "Photos: 3", "Attachment", "Attachments: 2"; else "New message" |
+
+Resolved only for a text that names one; a request variable of the same name
+wins, empty or not. Reword them through `TEXT` (`notification.label.someone`,
+`.message`, `.photo`, `.photos`, `.attachment`, `.attachments`); shipped in every
+packaged language. Placeholders of `TEXT` copy, not template variables.
 
 ### 6. i18n — integration with the translate module (no import)
 
@@ -965,6 +984,128 @@ A host type points `url` at its link with `"link": "<variable>"` in its
 `TYPES` entry. A custom `PUSH_PROVIDER` receives the same `data` map and can
 build the same message with `push_payload.compose`.
 
+## Call delivery — deadline, tag, cancel (`delivery_profile.py`, `cancellation.py`)
+
+Per-type keys in the routing entry; a type that declares none is delivered as
+before. `checks.E014` refuses a malformed declaration at startup.
+
+| Key | Value | Effect |
+|---|---|---|
+| `expires` | variable name, or seconds | Past the deadline: `skipped`/`expired`, asked at intake, at a quiet-hours release (before any digest or summary is counted) and right before the provider. Seconds count from the original bus event, whatever redelivery or release this is. A request with no readable deadline (missing, no offset, milliseconds) is `skipped`/`expires_invalid`, with a warning and the counter `notifications_expires_invalid_total{type}`. The inbox item is written either way |
+| `collapse` | `"call:{call_id}"` | `data.tag`: a later push with the tag replaces this one. It names one occurrence. A placeholder is `{name}` in ASCII, without a conversion or format spec (`E014`). A request that leaves one unfilled is not pushed (`skipped`/`collapse_invalid`, with a warning; other channels are sent, and the inbox row and feed item are written); a cancel that does is ignored. The person's own switch or a quiet-hours `drop` is reported instead of the tag. With two or more variables each value is written with its length first (`3.abc`) |
+| `push_data` | list of variables | Added to the push `data` as strings. None is added without it. Contract keys (`docs/push.json`) and FCM/APNs names are refused. Over 2048 bytes the push is refused: `skipped`/`push_data_too_large` |
+| `cancels` | a type | Remove that type's notification without a replacement |
+| `supersedes` | a type | Replace that type's notification under the same tag |
+
+Everything in `push_data` goes to the device **and to the push provider**: put
+no personal data there by default. An id is fine; a caller's name or phone is
+the host's decision. A `thread_key` built from account ids carries those ids to
+the push provider.
+
+What each path carries: Android `ttl`, `collapse_key` (a message still queued)
+and notification `tag` (the banner shown); APNs `apns-expiration` and
+`apns-collapse-id`; web `TTL`, `Topic` and notification `tag`. A custom
+provider gets `data.tag` and `data.deadline`; `push_payload.compose` turns them
+into the above.
+
+**`cancels` removes a notification and puts nothing in its place; `supersedes`
+replaces it with this one under the same tag.**
+
+**The end of a ring.** Both `cancels` and `supersedes` delete a held delivery
+of the target, mark its feed and inbox items read and stop one that arrives
+later. The target must be another registered type, declare `collapse` and
+`expires`, and form no cycle.
+
+- A cancel goes to exactly the devices the target was sent to
+  (`NotificationLog.device_outcomes`), each at most once. A target that was
+  held, muted, expired or never sent gets none (`not_shown`); one whose devices
+  are gone or belong to someone else by now, `no_address`. It has no journal
+  row, feed or inbox item, and passes mutes, quiet hours and budgets.
+- A cancel is sent before and after the ring's deadline, under the ring's
+  collapse key and `Topic`, so it replaces a ring still queued. On Android and
+  iOS it is data only and shows nothing: it waits up to 3600 s for an offline
+  phone (`delivery_profile.CANCEL_LIFETIME`, a constant), whatever the deadline.
+  On web it may carry text, so its `TTL` ends when the ring could last be
+  delivered (its deadline, or its own `PUSH_WEB_TTL` if sooner), and is `0` past
+  that: a browser online at that moment gets it, an offline one never does.
+- A cancel type cannot carry visible content past a mute: natively the push is
+  data only. Only platform `web`, and only a device that was sent the ring,
+  gets `data.cancel_title`, the type's `push_title` (`TEXT` overrides it). It
+  exists for push engines that require a visible notification. A text with a
+  `{placeholder}` is not used, so no caller value travels in it.
+- `supersedes`: a device the replacement does not reach (held, muted) gets the
+  bare cancel. Where it did arrive, a later cancel is not sent.
+- A late target is stopped by a tombstone for 86400 s. The rule: longer than
+  any target lives, so a target's deadline is capped at 82800 s after its
+  original event. One that arrives after the tombstone is gone is past its own
+  deadline. Old cancel records are deleted only where
+  `release_deferred_notifications` (or `deferred.release_due`) runs, up to 1000 a
+  run.
+- A custom push provider takes part by adding
+  `cancel(user_id, data, devices) -> PushReport` and reporting per-device
+  outcomes from `deliver`. Without `cancel` nothing is sent
+  (`cancel_unsupported`).
+
+**Client contract** (not verified on devices here). `data.cancel == "1"`:
+remove the notification shown under `data.tag` and display nothing. On web the
+service worker shows `cancel_title` under the same tag, silent, and closes it
+at once. A cancel may arrive for a ring the person never saw: close by tag, and
+show nothing new unless the push engine requires it. Carry a cancel out after
+`data.deadline` too; a ring the client draws itself it drops at that moment.
+
+### Call types — `call_types.CALL_TYPES`
+
+`"TYPES": {**CALL_TYPES}` declares `call.incoming`, `call.missed` and
+`call.cancelled` with channels, copy (nine languages) and the keys above. Not
+built in: without it these types stay unregistered. Their group is `calls`, so
+its switch (`push_calls`, synced from `profile.changed`) is separate from
+`push_messages`; a `CATEGORIES` entry is the other way to offer one. The
+Android app must create the `calls` and `calls_silent` notification channels.
+In quiet hours a ring is `silent` by default and the person may choose `notify`,
+`silent` or `off`; `call.missed` is held, and is in the inbox (or the feed, with
+`FEED_INCLUDE_UNDELIVERED`) at once whatever they chose. `caller_name` is in
+the visible text and not in `push_data`; add it there if a client draws its
+own ring screen.
+
+A ring request must carry `expires_at` (ISO 8601 with an offset, or Unix
+seconds): without it the ring is `skipped`/`expires_invalid`, not sent.
+
+stapel-video requests `call.incoming` and `call.missed` only. The host (or a
+later stapel-video) must request `call.cancelled` to end a ring that was answered
+elsewhere, declined or given up; until it does, the ring is replaced by
+`call.missed` or expires:
+
+```python
+request_notification(
+    "call.cancelled",
+    # The ring's recipient. Also the bus partition key, as for the ring, so
+    # the cancel follows it in order.
+    user_id=str(call.callee_id),
+    variables={"call_id": str(call.id)},
+    dedup_key=str(call.id),
+)
+```
+
+`call.missed` needs no cancel of its own.
+
+### Known limits of call delivery
+
+- Nothing here was verified on a real device or through a real FCM/APNs send;
+  replacing and removing a shown notification follows the providers' documentation.
+- The web cancel text exists only for push engines that require a visible
+  notification, and goes only where the ring was sent. Whether a device
+  displayed the ring is not known here.
+- A web cancel sent after the ring's deadline has `TTL: 0`. Not tested in a real
+  browser. One that is offline then keeps the ring's banner until the client
+  drops it by `data.deadline`.
+- An SMS cannot be silent: it is held, and one that expires while held is not sent.
+- With the inbox and `FEED_INCLUDE_UNDELIVERED` both off, a missed call in quiet
+  hours is listed only once it is released. `CALL_TYPES` declares `inbox: True`,
+  so with `NOTIFICATIONS_INBOX` on it is listed at once.
+- A push suppressed because its reader was online is not asked about again later:
+  releases run about once a minute, too coarse for a chat, and a replay skips the
+  person's preferences.
+
 ## Live feed — the stream, and what to do without it
 
 **A notification feed is the one surface where a stale read is the whole
@@ -1076,8 +1217,8 @@ mutes the push, not the record. One definition (`feed.py`) feeds the page,
 | `delivery_state` | journal row | in `unread_count` |
 |---|---|---|
 | `delivered` | `sent`, a device was reached | yes |
-| `no_device` | `sent` with `device_count=0` or `devices_denied` | yes |
-| `muted` | `skipped` / `category_muted` or `preference_off` | **no** |
+| `no_device` | `sent` with `device_count=0` or `devices_denied`; `skipped` / `collapse_invalid` | yes |
+| `muted` | `skipped` / `category_muted`, `preference_off` or `quiet_hours` | **no** |
 | `held` | `deferred` / `quiet_hours` | yes |
 | `summarized` | `skipped` / `digested` (a `summary` digest stood for it) | yes |
 
@@ -1177,13 +1318,17 @@ Public (`AllowAny`, no authentication classes), always mounted, at
 
 ```json
 {"push_devices": true, "feed": true, "inbox": false, "preferences": false,
- "feed_undelivered": false, "quiet_hours_release": "digest"}
+ "feed_undelivered": false, "quiet_hours_release": "digest",
+ "quiet_hours_choice": [], "push_cancel": true}
 ```
 
-Every key is always present; `false` means the axis is off. The last two
-(0.36.0) are behaviour a client renders by, not routes:
+Every key is always present; `false` means the axis is off. The last four
+are behaviour a client renders by, not routes:
 `feed_undelivered` is `FEED_INCLUDE_UNDELIVERED` while the feed is mounted,
-`quiet_hours_release` the effective `QUIET_HOURS_RELEASE`. Built by
+`quiet_hours_release` the effective `QUIET_HOURS_RELEASE`,
+`quiet_hours_choice` the types whose quiet-hours mode the person may choose
+(empty while preferences are not mounted), `push_cancel` whether the push
+provider can take a sent notification back. Built by
 `capabilities.NotificationCapabilitiesService`, which reads the same flag
 tuples the URLconf mounts with (`urls_v1.PUSH_DEVICES_FLAGS`, `FEED_FLAGS`,
 `INBOX_FLAGS`, `PREFERENCES_FLAGS`). The routes are fixed when the URLconf is
@@ -1208,7 +1353,7 @@ byte-identical to 0.31.
 "category": "news", "priority": "normal", "max_priority": "important"}}`.
 Type keys: `category`, `priority` (default `normal`), `max_priority` (the
 ceiling a request may raise to; default = `priority`), `inbox` (default: true
-when the type has a category), `quiet_hours: False` (never held),
+when the type has a category), `quiet_hours` and `quiet_hours_choice` (below),
 `destination_limits: [[count, seconds], ...]` (budget per recipient address).
 The category is resolved from the type at request time, so moving a type
 between categories needs no data migration.
@@ -1229,7 +1374,7 @@ only for a call without an event id). Security-class types (`auth` group or
 | inbox row (inbox-enabled type, known user) | — (written first, once per key) | written |
 | group preference (`UserNotificationSettings`; not asked for a mandatory category) | `skipped` / `preference_off` | kept |
 | category switch: scope row → general row → `default_channels`; mandatory always on; `critical` overrides a mute only with `critical_overrides_mute` | `skipped` / `category_muted` | kept |
-| quiet hours (`QUIET_HOURS_CHANNELS`; never auth/security types; `critical` bypasses unless `CRITICAL_BYPASSES_QUIET_HOURS=False`) | `deferred` / `quiet_hours` | kept |
+| quiet hours (`QUIET_HOURS_CHANNELS`; never auth/security types; `critical` bypasses unless `CRITICAL_BYPASSES_QUIET_HOURS=False`) | `deferred` / `quiet_hours`, or `skipped` / `quiet_hours` for mode `drop` | kept |
 | `destination_limits` | `skipped` / `rate_limited` | kept |
 | delivery claim | `skipped` / `duplicate` | kept |
 | no address | `skipped` / `no_address` | kept |
@@ -1279,16 +1424,47 @@ that finds the window's digest delivered marks its rows covered, one that
 finds it in flight hands its rows back for the next run. Critical pushes are
 never held, so never summarised. Other channels are released one by one.
 
-**How quiet hours decide per type today.** `quiet_hours.applies(routing,
-priority, channel)` is the one gate: held unless the channel is outside
-`QUIET_HOURS_CHANNELS`, the type is security-class, the type declares
-`"quiet_hours": False`, or the request is `critical` while
-`CRITICAL_BYPASSES_QUIET_HOURS` holds. A per-type mode with more than two
-values (hold / deliver / silent / drop) plugs in there and at the defer
-branch of `services.process_notification`; `"summary"` only ever reads the
-rows that were held, `"summarize": False` already keeps a type out of it,
-and `delivery_state` is read from one table (`feed.UNDELIVERED_STATES`) a
-new mode's reason has to be added to. An unknown `QUIET_HOURS_RELEASE` is
+**Quiet hours per type — `"quiet_hours"`.** What the window does to a type's
+delivery on a `QUIET_HOURS_CHANNELS` channel. Security-class types are never
+affected; a `critical` request is not while `CRITICAL_BYPASSES_QUIET_HOURS`
+holds.
+
+| Value | In the window |
+|---|---|
+| `"hold"`, `True`, no key | Held, sent when the window ends |
+| `"deliver"`, `False` | Sent as if there were no window |
+| `"silent"` | Sent now, without sound or vibration |
+| `"drop"` | Not sent: `skipped`/`quiet_hours`; the inbox or the feed (`delivery_state: muted`) keeps it |
+
+Any other non-empty string refuses startup (`checks.E015`). The code that treats
+one as `hold` is only a defence, for a process that did not run the checks; it is
+not a supported spelling. `None` is the same as no key. A value that is no word at
+all (`0`, `""`) is held, as it always was, and named by `checks.W018`.
+
+- A held push whose `expires` deadline falls before its release would never be
+  sent, so it goes out `silent` instead.
+- `drop` on a type that neither the inbox nor the feed would list is delivered
+  `silent` (`checks.W017`): nothing disappears without a trace.
+- Only push can be silent. On SMS `silent` holds, and an SMS that expires while
+  held is not sent.
+- `"quiet_hours_choice": True` lets the person choose: `notify` (deliver),
+  `silent` or `off` (drop), stored in `QuietHours.modes` and set through `PATCH
+  preferences/` `quiet_hours_modes`. It wins over the declared mode, inside the
+  window only. `off` is honoured even where nothing keeps a record: the person
+  asked for it. A stored value that is none of the three is no choice. `GET
+  preferences/` lists `quiet_hours_modes` only when a type offers the choice.
+
+`data.silent = "1"` is the fact on the wire, and what a custom push provider
+reads. The built-in ones send: APNs without `sound`, `interruption-level:
+passive`; web `silent: true`, no `renotify`; Android channel `<group>_silent`.
+**The app must create that channel** (importance LOW, no sound, no vibration):
+for an unknown channel FCM falls back to the app's default one, which may sound.
+A silent push sends no `notification.new` frame, like a held one.
+
+`quiet_hours.mode_of` reads the key and `quiet_hours.decide` is the one decision
+(type, person, window, deadline); the release asks it again when the window was
+moved over a held push. `"summary"` only ever reads rows that were held.
+An unknown `QUIET_HOURS_RELEASE` is
 released one by one, as in 0.35 (`W008`); `W015` names a `"summary"` with
 no centre to list its items.
 
@@ -1303,7 +1479,7 @@ Priority reaches the platforms: `important`/`critical` → Android
 
 **Merge, export, erasure.** `user.merged` re-parents inbox and held rows
 (survivor wins on a duplicate key) and keeps the survivor's switches and
-window; GDPR export carries `inbox`, `category_preferences`, `quiet_hours`,
+window, filling in quiet-hours modes the survivor never chose; GDPR export carries `inbox`, `category_preferences`, `quiet_hours`,
 `deferred`; erasure deletes all four.
 
 ## The code facade — SMS and flash call (0.33.0)

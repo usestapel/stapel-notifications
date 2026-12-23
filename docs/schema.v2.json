@@ -9,7 +9,7 @@
     "/notifications/api/v1/capabilities/": {
       "get": {
         "operationId": "get_notification_capabilities",
-        "description": "One boolean per route block — push devices, feed, inbox, preferences. Every key is always present; false means the block's routes are not mounted on this deployment (404, absent from the schema). Read it before rendering a bell, an inbox or a settings screen.\n\n**Permissions:** `AllowAny`",
+        "description": "One boolean per route block — push devices, feed, inbox, preferences. Every key is always present; false means the block's routes are not mounted on this deployment (404, absent from the schema). Plus what a client renders by, such as the types with a quiet-hours choice. Read it before rendering a bell, an inbox or a settings screen.\n\n**Permissions:** `AllowAny`",
         "summary": "Which notification screens exist here",
         "tags": [
           "Capabilities"
@@ -32,7 +32,11 @@
                       "inbox": false,
                       "preferences": false,
                       "feed_undelivered": false,
-                      "quiet_hours_release": "digest"
+                      "quiet_hours_release": "digest",
+                      "quiet_hours_choice": [
+                        "call.incoming"
+                      ],
+                      "push_cancel": true
                     }
                   }
                 }
@@ -855,7 +859,7 @@
     "/notifications/api/v1/preferences/": {
       "get": {
         "operationId": "get_notification_preferences",
-        "description": "Every declared category with one switch per channel its notifications use (`enabled` is the caller's effective answer, `default` the server's), and the quiet-hours window. With `scope_key` the switches are the ones that apply inside that scope.\n\n**Permissions:** `IsNotAnonymousUser`",
+        "description": "Every declared category with one switch per channel its notifications use (`enabled` is the caller's effective answer, `default` the server's), the quiet-hours window and, for each type that offers the choice, what the window does to it. With `scope_key` the switches are the ones that apply inside that scope.\n\n**Permissions:** `IsNotAnonymousUser`",
         "summary": "Get notification preferences",
         "parameters": [
           {
@@ -909,7 +913,14 @@
                         "end": "08:00",
                         "timezone": "Europe/Berlin"
                       },
-                      "scope_key": "ws:8f14e45f"
+                      "scope_key": "ws:8f14e45f",
+                      "quiet_hours_modes": [
+                        {
+                          "notification_type": "call.incoming",
+                          "mode": "silent",
+                          "default": "silent"
+                        }
+                      ]
                     }
                   }
                 }
@@ -934,7 +945,7 @@
       },
       "patch": {
         "operationId": "update_notification_preferences",
-        "description": "Set switches (`enabled: null` returns a switch to its default — or, with `scope_key`, to the caller's general answer) and/or the quiet-hours window. All-or-nothing: one invalid switch changes nothing. A mandatory category cannot be switched. Answers the preferences as they now are.\n\n**Permissions:** `IsNotAnonymousUser`",
+        "description": "Set switches (`enabled: null` returns a switch to its default — or, with `scope_key`, to the caller's general answer) and/or the quiet-hours window and/or modes; what is omitted stays. All-or-nothing: one invalid value changes nothing. A mandatory category cannot be switched. Answers the preferences as they now are.\n\n**Permissions:** `IsNotAnonymousUser`",
         "summary": "Change notification preferences",
         "tags": [
           "Preferences"
@@ -997,7 +1008,14 @@
                         "end": "08:00",
                         "timezone": "Europe/Berlin"
                       },
-                      "scope_key": "ws:8f14e45f"
+                      "scope_key": "ws:8f14e45f",
+                      "quiet_hours_modes": [
+                        {
+                          "notification_type": "call.incoming",
+                          "mode": "silent",
+                          "default": "silent"
+                        }
+                      ]
                     }
                   }
                 }
@@ -1016,6 +1034,7 @@
             "description": "",
             "x-stapel-errors": [
               "error.400.invalid_quiet_hours",
+              "error.400.invalid_quiet_hours_mode",
               "error.400.invalid_timezone",
               "error.400.notification_category_mandatory",
               "error.400.unknown_category_channel",
@@ -1356,7 +1375,7 @@
           "delivery_state": {
             "type": "string",
             "nullable": true,
-            "description": "What became of the push, present only while FEED_INCLUDE_UNDELIVERED is on — delivered (a device got it), no_device (no device could show it), muted (the recipient switched it off; not counted in unread_count), held (quiet hours; sent when they end), summarized (sent as part of one digest push after quiet hours)",
+            "description": "What became of the push, present only while FEED_INCLUDE_UNDELIVERED is on — delivered (a device got it), no_device (no device could show it), muted (switched off, or dropped by its quiet-hours mode; not counted in unread_count), held (quiet hours; sent when they end), summarized (sent as part of one digest push after quiet hours)",
             "example": "delivered"
           }
         },
@@ -1582,6 +1601,21 @@
             "type": "string",
             "description": "How pushes held by quiet hours go out when the window ends (QUIET_HOURS_RELEASE) — digest (one push for the held inbox items, the rest one by one), summary (one push for all of them; each feed item reads summarized), each (one by one)",
             "example": "digest"
+          },
+          "quiet_hours_choice": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Notification types whose quiet-hours mode the caller may choose in preferences/; empty when there is none, or preferences/ is not mounted",
+            "example": [
+              "call.incoming"
+            ]
+          },
+          "push_cancel": {
+            "type": "boolean",
+            "description": "Whether the push provider can take a sent notification back from a device",
+            "example": true
           }
         },
         "required": [
@@ -1589,7 +1623,9 @@
           "feed_undelivered",
           "inbox",
           "preferences",
+          "push_cancel",
           "push_devices",
+          "quiet_hours_choice",
           "quiet_hours_release"
         ]
       },
@@ -1746,6 +1782,13 @@
             "nullable": true,
             "description": "Apply the switches only inside this scope (null: everywhere)",
             "example": "ws:8f14e45f"
+          },
+          "quiet_hours_modes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuietHoursModeRequest"
+            },
+            "description": "Quiet-hours modes to set; the others stay"
           }
         }
       },
@@ -1829,6 +1872,21 @@
             "nullable": true,
             "description": "The scope these switches were read for, or null for the caller's general answer",
             "example": "ws:8f14e45f"
+          },
+          "quiet_hours_modes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuietHoursModeItem"
+            },
+            "nullable": true,
+            "description": "One item per type whose quiet-hours mode the caller may choose; absent when there is none",
+            "example": [
+              {
+                "notification_type": "call.incoming",
+                "mode": "silent",
+                "default": "silent"
+              }
+            ]
           }
         },
         "required": [
@@ -1836,9 +1894,55 @@
           "quiet_hours"
         ]
       },
+      "QuietHoursModeItem": {
+        "type": "object",
+        "description": "What the quiet-hours window does to one notification type.",
+        "properties": {
+          "notification_type": {
+            "type": "string",
+            "description": "Notification type",
+            "example": "call.incoming"
+          },
+          "mode": {
+            "type": "string",
+            "description": "The mode in force — notify (as usual), silent (delivered without sound), off (not delivered; the inbox keeps it) or hold (sent when the window ends; only as a default)",
+            "example": "silent"
+          },
+          "default": {
+            "type": "string",
+            "description": "The mode without the caller's choice",
+            "example": "silent"
+          }
+        },
+        "required": [
+          "default",
+          "mode",
+          "notification_type"
+        ]
+      },
+      "QuietHoursModeRequest": {
+        "type": "object",
+        "description": "Choose what the quiet-hours window does to one notification type.",
+        "properties": {
+          "notification_type": {
+            "type": "string",
+            "description": "A type listed in quiet_hours_modes",
+            "example": "call.incoming"
+          },
+          "mode": {
+            "type": "string",
+            "nullable": true,
+            "description": "notify, silent or off; null returns to the default",
+            "example": "off"
+          }
+        },
+        "required": [
+          "notification_type"
+        ]
+      },
       "QuietHoursSetting": {
         "type": "object",
-        "description": "The caller's quiet-hours window.\n\nDuring it, ordinary pushes and SMS are held and sent when it ends (several\nheld pushes arrive as one summary); the inbox fills as usual; critical\nnotifications are not held.",
+        "description": "The caller's quiet-hours window.\n\nDuring it, ordinary pushes and SMS are held and sent when it ends (several\nheld pushes arrive as one summary); the inbox fills as usual; critical\nnotifications are not held. A type may behave otherwise: quiet_hours_modes.",
         "properties": {
           "enabled": {
             "type": "boolean",

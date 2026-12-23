@@ -422,6 +422,19 @@ NOTIFICATION_KEYS: dict[str, str] = {
     # ── Quiet-hours digest (push) ───────────────────────────────
     "notification.notifications.digest.push_title": "You have new notifications",
     "notification.notifications.digest.push_body": "New notifications: {count}",
+    # ── Calls (push; declared by call_types.CALL_TYPES) ─────────
+    "notification.call.incoming.push_title": "Incoming call",
+    "notification.call.incoming.push_body": "{sender_label}",
+    "notification.call.missed.push_title": "Missed call",
+    "notification.call.missed.push_body": "{sender_label}",
+    "notification.call.cancelled.push_title": "Call ended",
+    # ── Labels (labels.py: {sender_label}, {message_label}) ─────
+    "notification.label.someone": "Someone",
+    "notification.label.message": "New message",
+    "notification.label.photo": "Photo",
+    "notification.label.photos": "Photos: {count}",
+    "notification.label.attachment": "Attachment",
+    "notification.label.attachments": "Attachments: {count}",
     # ── Footer / Shared ─────────────────────────────────────────
     "notification.footer.legal": "\u00a9 {company_year} {company_name}",
     "notification.footer.address": "{company_address}",

@@ -18,12 +18,16 @@ from stapel_core.kafka.events import EventType
 from stapel_core.kafka.topics import TOPIC_NOTIFICATION_REQUESTED
 
 from .outcomes import (
+    CANCELLED,
+    COLLAPSE_INVALID,
     CATEGORY_MUTED,
     DEFERRED,
     DUPLICATE,
+    EXPIRED,
     FAILED,
     NO_ADDRESS,
     PREFERENCE_OFF,
+    QUIET_HOURS,
     SENT,
     SKIPPED,
     DispatchResult,
@@ -129,9 +133,13 @@ def _release(claim: tuple[str, str]) -> None:
         cache.delete(key)
 
 
-#: Skips that are the recipient's decision or another delivery's: repeating
-#: the request must not send it, so these keep the claim.
-_DECIDED_SKIPS = frozenset({PREFERENCE_OFF, CATEGORY_MUTED, DUPLICATE})
+#: Skips that are the recipient's decision or another delivery's, that the
+#: occurrence is over, or that left a feed item (an unfilled tag): repeating the
+#: request must not send it or list it again, so these keep the claim.
+_DECIDED_SKIPS = frozenset({
+    PREFERENCE_OFF, CATEGORY_MUTED, QUIET_HOURS, DUPLICATE, EXPIRED, CANCELLED,
+    COLLAPSE_INVALID,
+})
 
 
 def _claim_survives(result, notification_type: str, payload: dict) -> bool:
@@ -194,7 +202,20 @@ def _process(process_notification, notification_type: str, payload: dict, event)
         # The inbox row's idempotency key (inbox.idempotency_key): only when
         # the caller set one, so a call shape without it is unchanged.
         **({"dedup_key": payload["dedup_key"]} if payload.get("dedup_key") else {}),
+        # The event's own time, the same on every redelivery: what a type's
+        # ``expires`` counts from. Only for a type that declares one.
+        **_requested_at(notification_type, event),
     )
+
+
+def _requested_at(notification_type: str, event) -> dict:
+    from .delivery_profile import EXPIRES
+    from .routing import get_routing
+
+    stamp = getattr(event, "timestamp", None)
+    if EXPIRES not in (get_routing(notification_type) or {}) or not stamp:
+        return {}
+    return {"requested_at": stamp / 1000}
 
 
 def _deliver_after_commit(event) -> None:

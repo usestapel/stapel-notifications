@@ -679,8 +679,10 @@ class QuietHours(models.Model):
     ``start``/``end`` are local wall-clock times in ``timezone`` (an IANA
     name); ``start > end`` is a window that crosses midnight, ``start ==
     end`` is an empty window. During it, deliveries on
-    ``STAPEL_NOTIFICATIONS["QUIET_HOURS_CHANNELS"]`` are deferred, never
-    dropped (``deferred.py``). The inbox item is written at once regardless.
+    ``STAPEL_NOTIFICATIONS["QUIET_HOURS_CHANNELS"]`` are deferred
+    (``deferred.py``), or silent, dropped or let through, as the type declares
+    or the person chose in ``modes`` (``quiet_hours.decide``). The inbox item is
+    written at once regardless.
     """
 
     user_id = models.UUIDField(primary_key=True, help_text="The account the window belongs to.")
@@ -698,6 +700,16 @@ class QuietHours(models.Model):
             "TIMEZONE_RESOLVER is asked first; empty: the zone of the most "
             "recently seen device, else QUIET_HOURS_DEFAULT_TIMEZONE, else "
             "settings.TIME_ZONE."
+        ),
+    )
+    modes = models.JSONField(
+        default=dict,
+        db_default=models.Value({}, models.JSONField()),
+        blank=True,
+        help_text=(
+            "The person's choice per notification type: {type: notify | silent "
+            "| off}. Read only for a type declaring quiet_hours_choice; any "
+            "other value means the type's declared mode."
         ),
     )
     updated_at = models.DateTimeField(auto_now=True, help_text="Last change.")

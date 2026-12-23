@@ -12,7 +12,10 @@ Besides the short names, any dotted path to a provider class with a
 fork-free escape hatch as the email/SMS channels and captcha backends. A
 provider may also have ``deliver(user_id, title, body, data) -> PushReport``,
 which adds the per-device outcome the journal records
-(``NotificationLog.device_outcomes``); the built-in ones do.
+(``NotificationLog.device_outcomes``); the built-in ones do. And
+``cancel(user_id, data, devices) -> PushReport``, which takes a notification
+back from the devices it was sent to (``cancellation.py``); a provider without
+it is never asked to.
 
 Built-in providers send to a user's active rows that hold a token and whose
 last permission report is not ``denied``; a denied row is recorded as such.
@@ -131,10 +134,13 @@ class PushReport:
         return [*kept, {"truncated": len(self.outcomes) - MAX_OUTCOMES}]
 
 
-def _plan(user_id: str, report: PushReport):
-    """The devices to send to; a device that cannot show it is recorded and skipped."""
+def _plan(user_id: str, report: PushReport, devices=None):
+    """The devices to send to; a device that cannot show it is recorded and
+    skipped. ``devices``: only these rows (a cancel)."""
     targets = []
     for pk, token, platform, permission, deliverable in _planned_devices(user_id):
+        if devices is not None and pk not in devices:
+            continue
         if deliverable:
             targets.append((pk, token, platform))
         elif permission == DevicePushToken.PERMISSION_DENIED:
@@ -157,8 +163,14 @@ mock_outbox: list[dict] = []
 
 class _MockPushProvider:
     def deliver(self, user_id: str, title: str, body: str, data: dict | None) -> PushReport:
+        return self._deliver(user_id, title, body, data)
+
+    def cancel(self, user_id: str, data: dict, devices) -> PushReport:
+        return self._deliver(user_id, "", "", data, devices)
+
+    def _deliver(self, user_id, title, body, data, devices=None) -> PushReport:
         report = PushReport()
-        for pk, _token, platform in _plan(user_id, report):
+        for pk, _token, platform in _plan(user_id, report, devices):
             mock_outbox.append({
                 "user_id": str(user_id),
                 "device": pk,
@@ -185,6 +197,9 @@ class _UnconfiguredPushProvider:
     """
 
     def send(self, user_id: str, title: str, body: str, data: dict | None) -> int:
+        raise ImproperlyConfigured(UNCONFIGURED_MESSAGE.format(setting="PUSH_PROVIDER"))
+
+    def cancel(self, user_id: str, data: dict, devices) -> PushReport:
         raise ImproperlyConfigured(UNCONFIGURED_MESSAGE.format(setting="PUSH_PROVIDER"))
 
 
@@ -249,6 +264,9 @@ def classify_fcm_error(exc: BaseException, messaging) -> str:
 
 def _fcm_message(messaging, token: str, payload: dict):
     """``firebase_admin.messaging.Message`` for one device, from ``compose``."""
+    if payload["data"].get("cancel"):
+        return _fcm_cancel_message(messaging, token, payload)
+    headers = _apns_headers(payload["apns"])
     kwargs = {}
     webpush = payload.get("webpush")
     if webpush is not None:
@@ -272,17 +290,19 @@ def _fcm_message(messaging, token: str, payload: dict):
         android=messaging.AndroidConfig(
             notification=messaging.AndroidNotification(
                 channel_id=payload["android"]["channel_id"],
+                **({"tag": payload["android"]["tag"]} if "tag" in payload["android"] else {}),
             ),
-            **(
-                {"priority": payload["android"]["priority"]}
-                if "priority" in payload["android"] else {}
-            ),
+            **{
+                key: payload["android"][key]
+                for key in ("priority", "ttl", "collapse_key") if key in payload["android"]
+            },
         ),
         apns=messaging.APNSConfig(
+            **({"headers": headers} if headers else {}),
             payload=messaging.APNSPayload(
                 aps=messaging.Aps(
                     badge=payload["apns"]["badge"],
-                    sound=payload["apns"]["sound"],
+                    sound=payload["apns"].get("sound"),
                     thread_id=payload["apns"]["thread_id"],
                     **(
                         {"custom_data": {
@@ -295,6 +315,37 @@ def _fcm_message(messaging, token: str, payload: dict):
             ),
         ),
         **kwargs,
+    )
+
+
+def _apns_headers(apns: dict) -> dict:
+    return {
+        header: str(apns[key]) for key, header in (
+            ("expiration", "apns-expiration"), ("collapse_id", "apns-collapse-id"),
+        ) if key in apns
+    }
+
+
+def _fcm_cancel_message(messaging, token: str, payload: dict):
+    """A data-only message: no ``notification`` block on any platform."""
+    webpush = payload.get("webpush")
+    return messaging.Message(
+        token=token,
+        data=payload["data"],
+        android=messaging.AndroidConfig(
+            **{
+                key: payload["android"][key]
+                for key in ("priority", "ttl", "collapse_key") if key in payload["android"]
+            },
+        ),
+        apns=messaging.APNSConfig(
+            headers={
+                "apns-push-type": "background", "apns-priority": "5",
+                **_apns_headers(payload["apns"]),
+            },
+            payload=messaging.APNSPayload(aps=messaging.Aps(content_available=True)),
+        ),
+        **({"webpush": messaging.WebpushConfig(headers=webpush["headers"])} if webpush else {}),
     )
 
 
@@ -377,13 +428,19 @@ class _FCMPushProvider:
     """
 
     def deliver(self, user_id: str, title: str, body: str, data: dict | None) -> PushReport:
+        return self._deliver(user_id, title, body, data)
+
+    def cancel(self, user_id: str, data: dict, devices) -> PushReport:
+        return self._deliver(user_id, "", "", data, devices)
+
+    def _deliver(self, user_id, title, body, data, devices=None) -> PushReport:
         if not _ensure_firebase():
             raise RuntimeError("Firebase not configured")
 
         from firebase_admin import messaging
 
         report = PushReport()
-        targets = _plan(user_id, report)
+        targets = _plan(user_id, report, devices)
         if not targets:
             logger.info("No deliverable push devices for user %s", user_id)
             return report
@@ -495,6 +552,15 @@ def deliver_push(user_id: str, title: str, body: str, data: dict | None = None) 
     return PushReport(sent=int(provider.send(user_id, title, body, data) or 0))
 
 
+def cancel_push(user_id: str, data: dict, devices) -> PushReport | None:
+    """Take a notification back from ``devices`` (``DevicePushToken`` pks).
+
+    None when the provider has no ``cancel(user_id, data, devices)``: one that
+    only knows how to send would show an empty notification."""
+    cancel = getattr(_get_provider(), "cancel", None)
+    return cancel(user_id, data, devices) if callable(cancel) else None
+
+
 # ─── The channel object (registry seam) ─────────────────────
 
 from .registry import Channel  # noqa: E402  (kept beside its use)
@@ -568,10 +634,21 @@ def _deliver_push(msg) -> bool:
         if key in all_vars:
             data[key] = str(all_vars[key])
 
+    if msg.profile.tag:
+        data["tag"] = msg.profile.tag
+    if msg.profile.deadline is not None:
+        data["deadline"] = str(int(msg.profile.deadline))
+    if msg.silent:
+        data["silent"] = "1"
+    data = {**msg.profile.push_data, **data}
+
     report = deliver_push(msg.user_id, title, body, data)
     sent_count = report.sent
     if report.outcomes:
-        msg.facts["device_outcomes"] = report.journal()
+        # Whole for a tagged push: a cancel reads it to reach every device.
+        msg.facts["device_outcomes"] = (
+            list(report.outcomes) if msg.profile.tag else report.journal()
+        )
     if report.all_denied:
         # Every device said it cannot show notifications: the person's own
         # setting, not a delivery gap (services reads this fact).

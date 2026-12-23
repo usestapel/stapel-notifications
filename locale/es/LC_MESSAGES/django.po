@@ -1131,3 +1131,39 @@ msgstr "Tu número de teléfono o dirección de correo se ha eliminado de esta c
 #: notification.auth_contact_released.sms
 msgid "{company_name}: Your phone number or email address was removed from this account. Add it again to confirm it."
 msgstr "{company_name}: Tu número de teléfono o dirección de correo se ha eliminado de esta cuenta. Añádelo de nuevo para confirmarlo."
+
+#: notification.call.incoming.push_title
+msgid "Incoming call"
+msgstr "Llamada entrante"
+
+#: notification.call.missed.push_title
+msgid "Missed call"
+msgstr "Llamada perdida"
+
+#: notification.call.cancelled.push_title
+msgid "Call ended"
+msgstr "Llamada finalizada"
+
+#: notification.label.someone
+msgid "Someone"
+msgstr "Alguien"
+
+#: notification.label.message
+msgid "New message"
+msgstr "Nuevo mensaje"
+
+#: notification.label.photo
+msgid "Photo"
+msgstr "Foto"
+
+#: notification.label.photos
+msgid "Photos: {count}"
+msgstr "Fotos: {count}"
+
+#: notification.label.attachment
+msgid "Attachment"
+msgstr "Archivo adjunto"
+
+#: notification.label.attachments
+msgid "Attachments: {count}"
+msgstr "Archivos adjuntos: {count}"

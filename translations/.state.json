@@ -20,6 +20,10 @@
       "hash": "5594b351582d0e5f",
       "origin": "llm"
     },
+    "error.400.invalid_quiet_hours_mode": {
+      "hash": "580af15a0deafbb9",
+      "origin": "llm"
+    },
     "error.400.invalid_timezone": {
       "hash": "6079c506152747f8",
       "origin": "llm"
@@ -68,6 +72,10 @@
     },
     "error.400.invalid_quiet_hours": {
       "hash": "5594b351582d0e5f",
+      "origin": "llm"
+    },
+    "error.400.invalid_quiet_hours_mode": {
+      "hash": "580af15a0deafbb9",
       "origin": "llm"
     },
     "error.400.invalid_timezone": {

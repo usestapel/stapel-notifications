@@ -178,12 +178,13 @@ def category_channels(category: str) -> list[str]:
     does nothing.
     """
     from .routing import _effective_types as effective_types
+    from .routing import _channel_list
 
     seen: list[str] = []
     for routing in effective_types().values():
         if category_of(routing) != category:
             continue
-        for channel in (routing or {}).get("channels") or []:
+        for channel in _channel_list(routing):
             if channel not in seen:
                 seen.append(channel)
     return seen
