@@ -1,0 +1,296 @@
+{
+  "night_feed": "{\"count\":1,\"has_next\":false,\"has_prev\":false,\"items\":[{\"body\":\"Water is off on Elm\",\"created_at\":\"2026-06-01T10:00:00+00:00\",\"data\":{\"event_id\":\"evt-sent\",\"language_source\":\"sender\",\"notification_type\":\"t.outage\",\"recipient_language_unaskable\":true},\"id\":\"<uuid-0>\",\"notification_type\":\"t.outage\",\"read_at\":null,\"title\":\"Outage\"}],\"next_anchor\":null,\"prev_anchor\":null,\"unread_count\":1}",
+  "release": {
+    "released": 3,
+    "digests": 1,
+    "rescheduled": 0,
+    "failed": 0,
+    "raced": 0,
+    "expired": 0,
+    "muted": 0
+  },
+  "release_again": {
+    "released": 0,
+    "digests": 0,
+    "rescheduled": 0,
+    "failed": 0,
+    "raced": 0,
+    "expired": 0,
+    "muted": 0
+  },
+  "morning_feed": "{\"count\":3,\"has_next\":false,\"has_prev\":false,\"items\":[{\"body\":\"New notifications: 2\",\"created_at\":\"2026-06-02T06:01:00+00:00\",\"data\":{\"event_id\":\"<digest-11>\",\"language_source\":\"sender\",\"notification_type\":\"notifications.digest\",\"recipient_language_unaskable\":true},\"id\":\"<uuid-1>\",\"notification_type\":\"notifications.digest\",\"read_at\":null,\"title\":\"You have new notifications\"},{\"body\":\"Hello\",\"created_at\":\"2026-06-02T06:01:00+00:00\",\"data\":{\"event_id\":\"evt-held-3\",\"language_source\":\"sender\",\"notification_type\":\"t.news\",\"recipient_language_unaskable\":true},\"id\":\"<uuid-2>\",\"notification_type\":\"t.news\",\"read_at\":null,\"title\":\"News\"},{\"body\":\"Water is off on Elm\",\"created_at\":\"2026-06-01T10:00:00+00:00\",\"data\":{\"event_id\":\"evt-sent\",\"language_source\":\"sender\",\"notification_type\":\"t.outage\",\"recipient_language_unaskable\":true},\"id\":\"<uuid-0>\",\"notification_type\":\"t.outage\",\"read_at\":null,\"title\":\"Outage\"}],\"next_anchor\":null,\"prev_anchor\":null,\"unread_count\":3}",
+  "read": "{\"marked\":1,\"unread_count\":2}",
+  "read_all": "{\"marked\":2,\"unread_count\":0}",
+  "final_feed": "{\"count\":3,\"has_next\":false,\"has_prev\":false,\"items\":[{\"body\":\"New notifications: 2\",\"created_at\":\"2026-06-02T06:01:00+00:00\",\"data\":{\"event_id\":\"<digest-11>\",\"language_source\":\"sender\",\"notification_type\":\"notifications.digest\",\"recipient_language_unaskable\":true},\"id\":\"<uuid-1>\",\"notification_type\":\"notifications.digest\",\"read_at\":\"2026-06-02T06:01:00+00:00\",\"title\":\"You have new notifications\"},{\"body\":\"Hello\",\"created_at\":\"2026-06-02T06:01:00+00:00\",\"data\":{\"event_id\":\"evt-held-3\",\"language_source\":\"sender\",\"notification_type\":\"t.news\",\"recipient_language_unaskable\":true},\"id\":\"<uuid-2>\",\"notification_type\":\"t.news\",\"read_at\":\"2026-06-02T06:01:00+00:00\",\"title\":\"News\"},{\"body\":\"Water is off on Elm\",\"created_at\":\"2026-06-01T10:00:00+00:00\",\"data\":{\"event_id\":\"evt-sent\",\"language_source\":\"sender\",\"notification_type\":\"t.outage\",\"recipient_language_unaskable\":true},\"id\":\"<uuid-0>\",\"notification_type\":\"t.outage\",\"read_at\":\"2026-06-02T06:01:00+00:00\",\"title\":\"Outage\"}],\"next_anchor\":null,\"prev_anchor\":null,\"unread_count\":0}",
+  "pushes": [
+    {
+      "title": "Outage",
+      "body": "Water is off on Elm",
+      "data": {
+        "v": "1",
+        "notification_type": "t.outage",
+        "group": "system",
+        "badge": "1",
+        "notification_id": "<uuid-0>",
+        "inbox_id": "<uuid-3>",
+        "category": "outages",
+        "priority": "normal"
+      },
+      "android": {
+        "channel_id": "system"
+      },
+      "apns": {
+        "badge": 1,
+        "sound": "default",
+        "thread_id": "system"
+      }
+    },
+    {
+      "title": "You have new notifications",
+      "body": "New notifications: 2",
+      "data": {
+        "v": "1",
+        "notification_type": "notifications.digest",
+        "group": "system",
+        "badge": "3",
+        "notification_id": "<uuid-1>",
+        "url": "/notifications"
+      },
+      "android": {
+        "channel_id": "system"
+      },
+      "apns": {
+        "badge": 3,
+        "sound": "default",
+        "thread_id": "system"
+      }
+    },
+    {
+      "title": "News",
+      "body": "Hello",
+      "data": {
+        "v": "1",
+        "notification_type": "t.news",
+        "group": "system",
+        "badge": "3",
+        "notification_id": "<uuid-2>",
+        "category": "news",
+        "priority": "normal"
+      },
+      "android": {
+        "channel_id": "system"
+      },
+      "apns": {
+        "badge": 3,
+        "sound": "default",
+        "thread_id": "system"
+      }
+    }
+  ],
+  "journal": [
+    {
+      "id": "<uuid-4>",
+      "user_id": "<uuid-5>",
+      "notification_type": "t.news",
+      "channel": "push",
+      "status": "skipped",
+      "reason": "category_muted",
+      "language": "en-us",
+      "recipient": "<uuid-5>",
+      "title": "",
+      "body": "",
+      "data": {},
+      "error_message": "",
+      "device_count": null,
+      "device_outcomes": null,
+      "library_facts": {},
+      "created_at": "2026-06-01T10:00:00+00:00",
+      "read_at": null
+    },
+    {
+      "id": "<uuid-6>",
+      "user_id": "<uuid-5>",
+      "notification_type": "t.news",
+      "channel": "push",
+      "status": "skipped",
+      "reason": "category_muted",
+      "language": "en-us",
+      "recipient": "<uuid-5>",
+      "title": "",
+      "body": "",
+      "data": {},
+      "error_message": "",
+      "device_count": null,
+      "device_outcomes": null,
+      "library_facts": {},
+      "created_at": "2026-06-01T10:00:00+00:00",
+      "read_at": null
+    },
+    {
+      "id": "<uuid-0>",
+      "user_id": "<uuid-5>",
+      "notification_type": "t.outage",
+      "channel": "push",
+      "status": "sent",
+      "reason": "",
+      "language": "en-us",
+      "recipient": "<uuid-5>",
+      "title": "Outage",
+      "body": "Water is off on Elm",
+      "data": {
+        "event_id": "evt-sent",
+        "language_source": "sender",
+        "notification_type": "t.outage",
+        "recipient_language_unaskable": true
+      },
+      "error_message": "",
+      "device_count": 1,
+      "device_outcomes": [
+        {
+          "device": "<device>",
+          "platform": "android",
+          "outcome": "sent"
+        }
+      ],
+      "library_facts": {},
+      "created_at": "2026-06-01T10:00:00+00:00",
+      "read_at": "2026-06-02T06:01:00+00:00"
+    },
+    {
+      "id": "<uuid-7>",
+      "user_id": "<uuid-5>",
+      "notification_type": "t.news",
+      "channel": "push",
+      "status": "deferred",
+      "reason": "quiet_hours",
+      "language": "en-us",
+      "recipient": "<uuid-5>",
+      "title": "",
+      "body": "",
+      "data": {},
+      "error_message": "",
+      "device_count": null,
+      "device_outcomes": null,
+      "library_facts": {},
+      "created_at": "2026-06-01T21:30:00+00:00",
+      "read_at": null
+    },
+    {
+      "id": "<uuid-8>",
+      "user_id": "<uuid-5>",
+      "notification_type": "t.news",
+      "channel": "push",
+      "status": "deferred",
+      "reason": "quiet_hours",
+      "language": "en-us",
+      "recipient": "<uuid-5>",
+      "title": "",
+      "body": "",
+      "data": {},
+      "error_message": "",
+      "device_count": null,
+      "device_outcomes": null,
+      "library_facts": {},
+      "created_at": "2026-06-01T21:30:00+00:00",
+      "read_at": null
+    },
+    {
+      "id": "<uuid-9>",
+      "user_id": "<uuid-5>",
+      "notification_type": "t.outage",
+      "channel": "push",
+      "status": "deferred",
+      "reason": "quiet_hours",
+      "language": "en-us",
+      "recipient": "<uuid-5>",
+      "title": "",
+      "body": "",
+      "data": {},
+      "error_message": "",
+      "device_count": null,
+      "device_outcomes": null,
+      "library_facts": {},
+      "created_at": "2026-06-01T21:30:00+00:00",
+      "read_at": null
+    },
+    {
+      "id": "<uuid-10>",
+      "user_id": "<uuid-5>",
+      "notification_type": "t.outage",
+      "channel": "push",
+      "status": "deferred",
+      "reason": "quiet_hours",
+      "language": "en-us",
+      "recipient": "<uuid-5>",
+      "title": "",
+      "body": "",
+      "data": {},
+      "error_message": "",
+      "device_count": null,
+      "device_outcomes": null,
+      "library_facts": {},
+      "created_at": "2026-06-01T21:30:00+00:00",
+      "read_at": null
+    },
+    {
+      "id": "<uuid-1>",
+      "user_id": "<uuid-5>",
+      "notification_type": "notifications.digest",
+      "channel": "push",
+      "status": "sent",
+      "reason": "",
+      "language": "en-us",
+      "recipient": "<uuid-5>",
+      "title": "You have new notifications",
+      "body": "New notifications: 2",
+      "data": {
+        "event_id": "<digest-11>",
+        "language_source": "sender",
+        "notification_type": "notifications.digest",
+        "recipient_language_unaskable": true
+      },
+      "error_message": "",
+      "device_count": 1,
+      "device_outcomes": [
+        {
+          "device": "<device>",
+          "platform": "android",
+          "outcome": "sent"
+        }
+      ],
+      "library_facts": {},
+      "created_at": "2026-06-02T06:01:00+00:00",
+      "read_at": "2026-06-02T06:01:00+00:00"
+    },
+    {
+      "id": "<uuid-2>",
+      "user_id": "<uuid-5>",
+      "notification_type": "t.news",
+      "channel": "push",
+      "status": "sent",
+      "reason": "",
+      "language": "en-us",
+      "recipient": "<uuid-5>",
+      "title": "News",
+      "body": "Hello",
+      "data": {
+        "event_id": "evt-held-3",
+        "language_source": "sender",
+        "notification_type": "t.news",
+        "recipient_language_unaskable": true
+      },
+      "error_message": "",
+      "device_count": 1,
+      "device_outcomes": [
+        {
+          "device": "<device>",
+          "platform": "android",
+          "outcome": "sent"
+        }
+      ],
+      "library_facts": {},
+      "created_at": "2026-06-02T06:01:00+00:00",
+      "read_at": "2026-06-02T06:01:00+00:00"
+    }
+  ]
+}

@@ -5,12 +5,19 @@ by default. A host that sets neither must not be able to tell 0.36 from
 0.35.2 on the surfaces they touch: ``GET feed/``, ``POST feed/read/``, the
 push payloads (badge, ids), the delivery journal and the quiet-hours release.
 One scenario covers a sent push, a muted push, pushes held by quiet hours and
-their release, read state; the transcript in
-``tests/golden/feed_default_off/transcript.json`` was recorded once on
+their release, read state. It runs under four configurations — the shipped
+default (inbox off), the inbox on with the "digest" release, "each", and an
+unknown release mode — and each transcript in
+``tests/golden/feed_default_off/<config>.json`` was recorded once on
 ``v0.35.2`` (``origin/main`` at 836f2fe).
 
-What this cannot see: other configurations than the defaults plus the
-categories and quiet hours this scenario declares.
+The journal projection is every column but two: ``id`` is replaced by a
+placeholder by order of first appearance (random per run), and a device's
+primary key inside ``device_outcomes`` likewise (a sequence PostgreSQL does
+not roll back between tests).
+
+What this cannot see: configurations other than these four, and the socket
+frames (``tests/test_feed_signal.py`` pins those).
 
 Recording: ``STAPEL_NOTIFICATIONS_GOLDEN_RECORD=1`` on 0.35.2 only.
 """
@@ -37,7 +44,7 @@ from stapel_notifications.services import process_notification
 
 pytestmark = pytest.mark.django_db
 
-GOLDEN = Path(__file__).resolve().parent / "golden" / "feed_default_off" / "transcript.json"
+GOLDEN = Path(__file__).resolve().parent / "golden" / "feed_default_off"
 RECORD = os.environ.get("STAPEL_NOTIFICATIONS_GOLDEN_RECORD") == "1"
 
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -53,6 +60,9 @@ CONF = {
     },
     "PUSH_PROVIDER": "mock",
     "QUIET_HOURS_RELEASE_SPREAD": 0,
+    # The suite opens the inbox and the preferences; the shipped product
+    # default for the inbox is off.
+    "NOTIFICATIONS_INBOX": False,
     "INBOX_URL": "/notifications",
     "TEXT": {
         "notification.t.outage.push_title": "Outage",
@@ -60,6 +70,13 @@ CONF = {
         "notification.t.news.push_title": "News",
         "notification.t.news.push_body": "{headline}",
     },
+}
+#: Configuration name -> overrides of CONF.
+CONFIGS = {
+    "shipped_default": {},
+    "inbox_digest": {"NOTIFICATIONS_INBOX": True},
+    "each": {"NOTIFICATIONS_INBOX": True, "QUIET_HOURS_RELEASE": "each"},
+    "unknown_mode": {"NOTIFICATIONS_INBOX": True, "QUIET_HOURS_RELEASE": "Each"},
 }
 _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 #: The inbox digest's event id hashes the (random) ids of the rows it covers.
@@ -105,15 +122,25 @@ def _journal(uid):
     return [
         {
             "id": str(r.id),
+            "user_id": str(r.user_id),
             "notification_type": r.notification_type,
             "channel": r.channel,
             "status": r.status,
             "reason": r.reason,
+            "language": r.language,
+            "recipient": r.recipient,
             "title": r.title,
             "body": r.body,
             "data": dict(sorted(r.data.items())),
+            "error_message": r.error_message,
             "device_count": r.device_count,
-            "read": r.read_at is not None,
+            "device_outcomes": [
+                {**o, "device": "<device>"} if "device" in o else o
+                for o in (r.device_outcomes or [])
+            ] if r.device_outcomes is not None else None,
+            "library_facts": r.library_facts,
+            "created_at": r.created_at.isoformat(),
+            "read_at": r.read_at.isoformat() if r.read_at else None,
         }
         for r in rows
     ]
@@ -125,12 +152,14 @@ def _send(uid, notification_type, event_id, **variables):
                          event_id=event_id)
 
 
-def test_default_off_feed_is_byte_identical_to_0_35(authed_client, user):
+@pytest.mark.parametrize("config", list(CONFIGS))
+def test_default_off_feed_is_byte_identical_to_0_35(authed_client, user, config):
     uid = user.id
+    conf = {**CONF, **CONFIGS[config]}
     push_channel.mock_outbox.clear()
     DevicePushToken.objects.create(user_id=uid, token="tok-golden", platform="android")
     transcript = {}
-    with override_settings(STAPEL_NOTIFICATIONS=CONF):
+    with override_settings(STAPEL_NOTIFICATIONS=conf):
         with _at(dt.datetime(2026, 6, 1, 12, 0, tzinfo=BERLIN)):
             _send(uid, "t.outage", "evt-sent", street="Elm")
             CategoryPreference.objects.create(user_id=uid, category="news",
@@ -152,7 +181,7 @@ def test_default_off_feed_is_byte_identical_to_0_35(authed_client, user):
             morning = authed_client.get("/feed/")
             transcript["morning_feed"] = _body(morning)
             outage = next(i["id"] for i in morning.json()["items"]
-                          if i["notification_type"] == "t.outage")
+                          if i["body"] == "Water is off on Elm")
             transcript["read"] = _body(authed_client.post(
                 "/feed/read/", {"ids": [outage]}, format="json"))
             transcript["read_all"] = _body(authed_client.post(
@@ -163,9 +192,10 @@ def test_default_off_feed_is_byte_identical_to_0_35(authed_client, user):
     push_channel.mock_outbox.clear()
     got = _normalise(transcript)
 
+    golden = GOLDEN / f"{config}.json"
     if RECORD:
-        GOLDEN.parent.mkdir(parents=True, exist_ok=True)
-        GOLDEN.write_text(json.dumps(got, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        pytest.skip(f"recorded {GOLDEN}")
-    want = json.loads(GOLDEN.read_text(encoding="utf-8"))
+        golden.parent.mkdir(parents=True, exist_ok=True)
+        golden.write_text(json.dumps(got, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        pytest.skip(f"recorded {golden}")
+    want = json.loads(golden.read_text(encoding="utf-8"))
     assert got == want

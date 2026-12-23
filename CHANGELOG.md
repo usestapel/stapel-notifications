@@ -5,7 +5,9 @@
 Two additive behaviours for a host app with categories and quiet hours, both
 off by default: a host that sets neither sees the 0.35.2 feed, badge, push
 payloads, journal and quiet-hours release byte for byte
-(`tests/test_feed_default_off_golden.py`, transcript recorded on 0.35.2).
+(`tests/test_feed_default_off_golden.py`: the shipped default, the inbox
+with "digest", "each" and an unknown mode, each transcript recorded on
+0.35.2).
 **No migration.**
 
 ### Added — undelivered pushes in the feed (`FEED_INCLUDE_UNDELIVERED`)
@@ -17,18 +19,29 @@ payloads, journal and quiet-hours release byte for byte
   `delivery_state`: `delivered`, `no_device` (`device_count=0` or every
   device denied), `muted`, `held`, `summarized`. The key is absent while the
   switch is off; the socket frame `notification.new` carries it exactly when
-  the page does.
+  the page does. Muted and held items send no frame: they are not alerts.
 - Muted items are listed and do not count: `unread_count` (page envelope,
   `POST feed/read/`) and the push `data.badge` exclude them. `POST feed/read/`
   with `all: true` marks them read too.
-- One item per notification per person. A redelivered muted request takes a
-  delivery-claim slot (`template_version="feed-record"`) and writes no second
-  item; a held push released later becomes the sent row in place (same `id`,
-  `created_at`, `read_at`), its push names that id in
-  `data.notification_id`, and no second `notification.new` frame is sent. A
-  switch moved while the push was held turns the item `muted`; a held push
-  dropped 24 h past due leaves the feed (journal `failed` /
-  `provider_failed`).
+- One item per notification per person, whatever the redelivery order. No
+  muted or held item is written for an event the push delivery claim shows
+  delivered, or that already has an item (a muted event redelivered at
+  night is the same item, now held). A send of an event with a muted, held
+  or summarized item turns that item into the sent row in place (same `id`,
+  `created_at`, `read_at`; only the delivery's columns are written, so a
+  concurrent mark-read is kept); its push names that id in
+  `data.notification_id`, and no second `notification.new` frame is sent.
+- Every release outcome settles a held item: sent → in place; a duplicate
+  of a delivery made elsewhere, a spent budget, nothing routed → the journal
+  outcome, out of the feed; a switch moved while held → `muted`; a failure
+  stays held until it succeeds or is dropped 24 h past due (journal
+  `failed` / `provider_failed`, out of the feed).
+- The push badge is the feed's `unread_count` once the push is written. A
+  held item the person already read in the app is still delivered at
+  release, and is not counted again.
+- Per type: `"feed_when_undelivered": False` keeps a type out of the feed
+  while it is muted or held (it still appears once delivered). Never a feed
+  item while undelivered: security-class types and `notifications.digest`.
 - Not in the feed: technical failures, `rate_limited`, the digest push
   itself. Rows written while the switch was off carry no feed copy and stay
   journal-only after it is turned on.
@@ -43,8 +56,17 @@ payloads, journal and quiet-hours release byte for byte
   Russian shipped; `TEXT` overrides it). A lone held push goes out as
   itself. Critical pushes are never held, so never summarised.
 - Each held push is journalled `skipped` / `digested` (new reason
-  `outcomes.DIGESTED`); with `FEED_INCLUDE_UNDELIVERED` its feed item reads
-  `summarized`.
+  `outcomes.DIGESTED`), with the feed switch on or off; with
+  `FEED_INCLUDE_UNDELIVERED` its feed item reads `summarized`.
+- Per type: `"summarize": False` releases a held push of the type as itself
+  and leaves it out of the count. Never summarised: security-class types and
+  `notifications.digest`.
+- The summary's badge is the feed's `unread_count` while
+  `FEED_INCLUDE_UNDELIVERED` is on, inbox or not. Its `data.notification_id`
+  is its own journal row, which is no feed item then; `POST feed/read/` with
+  that id marks the caller's unread `summarized` items up to it read.
+- A summary with no push outcome (the digest type routed off push) is no
+  delivery: the held rows are retried, not marked covered.
 - Exactly once per person and window end: the digest's event id is
   `quiet-digest:<user>:<release_at>` in the delivery-claim table. A re-run,
   a releaser that died after sending, and two releasers holding different
@@ -61,16 +83,28 @@ payloads, journal and quiet-hours release byte for byte
   default body changes (two added keys).
 - `FeedItemResponse` documents the optional `delivery_state`;
   `NotificationCapabilities` the two keys (`docs/schema*.json`).
-- `checks.W008` also accepts `"summary"`, and warns when `"summary"` runs
-  with neither `FEED_INCLUDE_UNDELIVERED` nor the inbox on (the summary would
-  link to a centre that lists nothing it stands for). `checks.W011` no longer
-  flags `INBOX_URL` with the inbox off when `"summary"` uses it.
+- `checks.W008` also accepts `"summary"`, and now says what an unknown mode
+  does: released one by one, as 0.35 did (an empty value: as `"digest"`).
+  The 0.35 message claimed `"digest"` for every unknown value; the
+  behaviour is unchanged.
+- New `checks.W015`: `"summary"` with neither `FEED_INCLUDE_UNDELIVERED` nor
+  the inbox on (the summary would link to a centre that lists nothing it
+  stands for). `checks.W011` no longer flags `INBOX_URL` with the inbox off
+  when `"summary"` uses it.
+- `docs/push.json`: the `badge` and `notification_id` descriptions say what
+  they are for the digest.
 
 **Adopting.** Set `FEED_INCLUDE_UNDELIVERED = True` and render
 `delivery_state` (the feed is the notification centre); set
 `QUIET_HOURS_RELEASE = "summary"` and `INBOX_URL` to the centre's deep link.
 Nothing to migrate; rows held or muted before the switch keep the 0.35
-behaviour.
+behaviour. Clients: do not alert on an item whose `delivery_state` is
+`muted` or `held` (the library sends no frame for them).
+
+**Known limits.** A summary's count can include a held push found muted by
+a later partial run; a held push that keeps failing for 24 h leaves the
+feed; no socket frame announces an item's state change (the next page read
+shows it).
 
 ## 0.35.2 - 2026-12-22
 

@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from django.core import checks
 from django.test import override_settings
+from django.utils import timezone
 
 from stapel_notifications import deferred, feed, outcomes
 from stapel_notifications.channels import push as push_channel
@@ -237,10 +238,12 @@ def test_a_held_push_is_one_item_before_and_after_its_release(authed_client, uid
     assert released["delivery_state"] == "delivered"
     assert released["read_at"] == item_read_at(authed_client, item["id"])
     assert released["read_at"] is not None, "reading it while held is kept"
-    # The push names the feed item it is, and its badge does not count it twice.
+    # The push names the feed item it is. It is still delivered although it
+    # was read in the app, and its badge is the feed's count: the item was
+    # read, so not counted again.
     data = outbox[0]["message"]["data"]
     assert data["notification_id"] == item["id"]
-    assert data["badge"] == "1"
+    assert data["badge"] == "0" == str(after["unread_count"])
     assert NotificationLog.objects.filter(user_id=uid, channel="push").count() == 1
 
 
@@ -483,17 +486,29 @@ def test_a_failed_summary_is_retried_later_not_split(uid, device, night, outbox)
 # ── configuration ────────────────────────────────────────────────────────
 
 
-def test_w008_names_a_summary_that_points_at_nothing():
-    from stapel_notifications.checks import check_quiet_hours_settings
+def test_w015_names_a_summary_that_points_at_nothing():
+    from stapel_notifications.checks import check_quiet_hours_settings, check_summary_has_a_centre
 
     with conf(QUIET_HOURS_RELEASE="summary"):
-        found = check_quiet_hours_settings(None)
-    assert [w.id for w in found] == ["stapel_notifications.W008"]
+        found = check_summary_has_a_centre(None)
+        assert check_quiet_hours_settings(None) == [], "W008 is about the mode's value only"
+    assert [w.id for w in found] == ["stapel_notifications.W015"]
     assert isinstance(found[0], checks.Warning)
     with conf(QUIET_HOURS_RELEASE="summary", FEED_INCLUDE_UNDELIVERED=True):
-        assert check_quiet_hours_settings(None) == []
+        assert check_summary_has_a_centre(None) == []
     with conf(QUIET_HOURS_RELEASE="summary", NOTIFICATIONS_INBOX=True):
-        assert check_quiet_hours_settings(None) == []
+        assert check_summary_has_a_centre(None) == []
+    with conf():
+        assert check_summary_has_a_centre(None) == []
+
+
+def test_w008_says_what_an_unknown_mode_does():
+    from stapel_notifications.checks import check_quiet_hours_settings
+
+    with conf(QUIET_HOURS_RELEASE="Each"):
+        (warning,) = check_quiet_hours_settings(None)
+    assert warning.id == "stapel_notifications.W008"
+    assert "one by one" in warning.msg
 
 
 def test_the_feed_switch_can_come_from_the_environment(monkeypatch):
@@ -525,3 +540,289 @@ def test_w011_accepts_the_centre_link_a_summary_uses():
         assert [w.id for w in check_inbox_axis(None)] == ["stapel_notifications.W011"]
     with override_settings(STAPEL_NOTIFICATIONS={**plain, "QUIET_HOURS_RELEASE": "summary"}):
         assert check_inbox_axis(None) == []
+
+
+# ── review regressions: one item per event, whatever the redelivery order ──
+
+
+def _rows(uid):
+    return sorted(NotificationLog.objects.filter(user_id=uid, channel="push")
+                  .values_list("status", "reason"))
+
+
+def test_a_delivered_event_redelivered_at_night_is_no_second_item(authed_client, uid, device, outbox):
+    """M1: delivered at noon, redelivered at night by the bus: no held item,
+    and in the morning one item, delivered, with the right count."""
+    day = NIGHT - dt.timedelta(hours=12)
+    with conf(**ON, QUIET_HOURS_RELEASE="each"), _at(day):
+        send(uid, event_id="evt-d")
+    QuietHours.objects.create(user_id=uid, enabled=True, start=dt.time(22),
+                              end=dt.time(8), timezone="Europe/Berlin")
+    with conf(**ON, QUIET_HOURS_RELEASE="each"), _at(NIGHT):
+        send(uid, event_id="evt-d")
+        assert [i["delivery_state"] for i in page(authed_client)["items"]] == ["delivered"]
+    with conf(**ON, QUIET_HOURS_RELEASE="each"), _at(MORNING + dt.timedelta(days=5)):
+        deferred.release_due()
+        body = page(authed_client)
+    assert [i["delivery_state"] for i in body["items"]] == ["delivered"]
+    assert body["unread_count"] == 1 and len(outbox) == 1
+    assert DeferredDelivery.objects.count() == 0
+
+
+def test_a_held_item_whose_event_is_delivered_elsewhere_leaves_the_feed(authed_client, uid, device, night, outbox):
+    """M1, the other order: held first, then the same event delivered before
+    the release (here: as itself after the window, ahead of the releaser)."""
+    with conf(**ON, QUIET_HOURS_RELEASE="each"), _at(NIGHT):
+        send(uid, event_id="evt-r")
+        held = page(authed_client)["items"][0]
+    with conf(**ON, QUIET_HOURS_RELEASE="each"), _at(MORNING):
+        send(uid, event_id="evt-r")          # redelivered after the window
+        deferred.release_due()               # its held copy is a duplicate now
+        body = page(authed_client)
+    assert [(i["id"], i["delivery_state"]) for i in body["items"]] == [(held["id"], "delivered")]
+    assert body["unread_count"] == 1 and len(outbox) == 1
+
+
+def test_a_redelivery_after_a_mute_is_no_second_item(authed_client, uid, device, outbox):
+    """M2: delivered, then the category muted, then the bus redelivers."""
+    with conf(**ON):
+        send(uid, event_id="evt-x")
+    mute(uid)
+    with conf(**ON):
+        send(uid, event_id="evt-x")
+        body = page(authed_client)
+    assert [i["delivery_state"] for i in body["items"]] == ["delivered"]
+
+
+def test_muted_then_delivered_is_one_item_in_place(authed_client, uid, device, outbox):
+    """M2, the reverse order: muted, unmuted, redelivered — the muted item
+    becomes the delivered one (same id), and the push names it."""
+    mute(uid)
+    with conf(**ON):
+        send(uid, event_id="evt-y")
+        muted = page(authed_client)["items"][0]
+    CategoryPreference.objects.filter(user_id=uid).delete()
+    with conf(**ON):
+        send(uid, event_id="evt-y")
+        body = page(authed_client)
+    assert [(i["id"], i["delivery_state"]) for i in body["items"]] == [(muted["id"], "delivered")]
+    assert outbox[0]["message"]["data"]["notification_id"] == muted["id"]
+    assert outbox[0]["message"]["data"]["badge"] == "1" == str(body["unread_count"])
+
+
+def test_muted_then_held_is_one_item(authed_client, uid, device, night, outbox):
+    mute(uid)
+    with conf(**ON, QUIET_HOURS_RELEASE="each"), _at(NIGHT):
+        send(uid, event_id="evt-z")
+    CategoryPreference.objects.filter(user_id=uid).delete()
+    with conf(**ON, QUIET_HOURS_RELEASE="each"), _at(NIGHT):
+        send(uid, event_id="evt-z")
+        assert [i["delivery_state"] for i in page(authed_client)["items"]] == ["held"]
+    with conf(**ON, QUIET_HOURS_RELEASE="each"), _at(MORNING):
+        deferred.release_due()
+        body = page(authed_client)
+    assert [i["delivery_state"] for i in body["items"]] == ["delivered"] and len(outbox) == 1
+
+
+def test_a_release_the_budget_refuses_leaves_no_held_item(authed_client, uid, device, night, outbox):
+    """Every replay outcome settles the held item: here the destination's
+    send budget is spent at release (journal skipped/rate_limited, out of the
+    feed like any rate-limited push) — not held for good."""
+    settings = {**ON, "QUIET_HOURS_RELEASE": "each"}
+    with conf(**settings), _at(NIGHT):
+        send(uid)
+    with conf(**settings), _at(MORNING), \
+            mock.patch("stapel_notifications.services.budget_spent", return_value=True):
+        deferred.release_due()
+        body = page(authed_client)
+    assert body["items"] == [] and outbox == []
+    # The replay's own journal row, and the held item settled to the same
+    # outcome: nothing is left `deferred`.
+    assert set(_rows(uid)) == {("skipped", "rate_limited")}
+    assert DeferredDelivery.objects.count() == 0
+
+
+def test_an_unknown_reason_is_not_a_feed_item_and_has_no_state(authed_client, uid):
+    with conf(**ON):
+        NotificationLog.objects.create(
+            user_id=uid, notification_type="t.outage", channel="push", status="skipped",
+            reason="something_new", recipient=str(uid), data={"notification_type": "t.outage"})
+        assert page(authed_client)["items"] == []
+    row = NotificationLog.objects.get(user_id=uid)
+    with pytest.raises(LookupError):
+        feed.delivery_state(row)
+
+
+# ── review regressions: badge and reading the summary ────────────────────
+
+
+def test_the_summary_badge_is_the_feed_count_with_the_inbox_on(authed_client, uid, device, night, outbox):
+    """M4: summary mode, inbox on, one inbox type and two that are not."""
+    settings = {**SUMMARY, "NOTIFICATIONS_INBOX": True}
+    with conf(**settings), _at(NIGHT):
+        send(uid)
+        send(uid, "t.news")
+        send(uid, "t.news", headline="2")
+    with conf(**settings), _at(MORNING):
+        deferred.release_due()
+        body = page(authed_client)
+    assert outbox[0]["message"]["data"]["badge"] == "3" == str(body["unread_count"])
+
+
+def test_reading_the_summary_push_reads_what_it_summarised(authed_client, uid, device, night, outbox):
+    """M4: the summary's notification_id is its own journal row, no feed
+    item; POST feed/read/ with it marks the summarized items read."""
+    with conf(**SUMMARY), _at(NIGHT):
+        send(uid)
+        send(uid, "t.news")
+    with conf(**SUMMARY), _at(MORNING):
+        send(uid, "t.news", headline="after")   # delivered, not summarised
+        deferred.release_due()
+        nid = next(m["message"]["data"]["notification_id"] for m in outbox
+                   if m["message"]["data"]["notification_type"] == "notifications.digest")
+        assert nid not in {i["id"] for i in page(authed_client)["items"]}
+        answer = authed_client.post("/feed/read/", {"ids": [nid]}, format="json").json()
+        body = page(authed_client)
+    assert answer == {"marked": 2, "unread_count": 1}
+    unread = [i["delivery_state"] for i in body["items"] if i["read_at"] is None]
+    assert unread == ["delivered"]
+
+
+def test_the_summary_journals_digested_with_the_feed_switch_off(uid, device, night, outbox):
+    """L2: "summary" journals each push it covers skipped/digested in both
+    modes of the feed switch."""
+    settings = {"QUIET_HOURS_RELEASE": "summary", "INBOX_URL": "/n"}
+    with conf(**settings), _at(NIGHT):
+        send(uid)
+        send(uid, "t.news")
+    with conf(**settings), _at(MORNING):
+        deferred.release_due()
+    assert types_pushed(outbox) == ["notifications.digest"]
+    covered = NotificationLog.objects.filter(user_id=uid).exclude(
+        notification_type="notifications.digest")
+    assert sorted(covered.values_list("status", "reason")) == [("skipped", "digested")] * 2
+
+
+def test_an_unknown_mode_releases_one_by_one_as_it_did(uid, device, night, outbox):
+    """L1: 0.35.2 released any mode but "digest" one by one."""
+    settings = {"NOTIFICATIONS_INBOX": True, "QUIET_HOURS_RELEASE": "Each"}
+    with conf(**settings), _at(NIGHT):
+        send(uid)
+        send(uid, street="Ash")
+    with conf(**settings), _at(MORNING):
+        deferred.release_due()
+    assert types_pushed(outbox) == ["t.outage", "t.outage"]
+
+
+def test_a_summary_with_no_push_outcome_is_not_a_delivery(uid, device, night, outbox):
+    """L6: the digest type routed off push sends nothing; the held rows are
+    retried, not marked covered."""
+    types = {**TYPES, "notifications.digest": {"channels": ["sms"], "group": "system",
+                                               "inbox": False, "quiet_hours": False}}
+    settings = {**SUMMARY, "TYPES": types}
+    with conf(**settings), _at(NIGHT):
+        send(uid)
+        send(uid, "t.news")
+    with conf(**settings), _at(MORNING):
+        counts = deferred.release_due()
+    assert counts["digests"] == 0 and counts["failed"] == 2
+    assert DeferredDelivery.objects.filter(user_id=uid).count() == 2
+    assert not NotificationLog.objects.filter(user_id=uid, reason=outcomes.DIGESTED).exists()
+
+
+def test_settling_in_place_keeps_a_concurrent_read(uid):
+    """L4: a mark-read that lands while the release settles the row is kept."""
+    from stapel_notifications import services
+
+    row = NotificationLog.objects.create(
+        user_id=uid, notification_type="t.outage", channel="push", status="deferred",
+        reason="quiet_hours", recipient=str(uid), data={"notification_type": "t.outage"})
+    real_save = NotificationLog.save
+
+    def racing_save(self, *args, **kwargs):
+        NotificationLog.objects.filter(pk=self.pk).update(read_at=timezone.now())
+        return real_save(self, *args, **kwargs)
+
+    with mock.patch.object(NotificationLog, "save", racing_save):
+        services._settle_feed_row(row.id, uid, {"status": "sent", "reason": "", "device_count": 1},
+                                  {"provider_ref": None})
+    row.refresh_from_db()
+    assert row.status == "sent" and row.read_at is not None
+
+
+# ── per-type opt-outs and the socket ─────────────────────────────────────
+
+
+OPTED = {**TYPES,
+         "t.promo": {"channels": ["push"], "group": "system", "category": "news",
+                     "inbox": False, "feed_when_undelivered": False},
+         "t.call": {"channels": ["push"], "group": "system", "category": "outages",
+                    "inbox": False, "summarize": False}}
+
+
+def test_a_type_can_stay_out_of_the_feed_when_undelivered(authed_client, uid, device, night, outbox):
+    mute(uid, "news")
+    with conf(**ON, TYPES=OPTED):
+        send(uid, "t.promo")
+        assert page(authed_client)["items"] == []
+    CategoryPreference.objects.filter(user_id=uid).delete()
+    with conf(**ON, TYPES=OPTED, QUIET_HOURS_RELEASE="each"), _at(NIGHT):
+        send(uid, "t.promo")
+        assert page(authed_client)["items"] == [], "held, but not listed"
+    with conf(**ON, TYPES=OPTED, QUIET_HOURS_RELEASE="each"), _at(MORNING):
+        deferred.release_due()
+        body = page(authed_client)
+    assert types_pushed(outbox) == ["t.promo"]
+    assert [i["delivery_state"] for i in body["items"]] == ["delivered"]
+
+
+def test_a_type_can_opt_out_of_the_summary(authed_client, uid, device, night, outbox):
+    settings = {**SUMMARY, "TYPES": OPTED}
+    with conf(**settings), _at(NIGHT):
+        send(uid, "t.call")
+        send(uid)
+        send(uid, "t.news")
+    with conf(**settings), _at(MORNING):
+        deferred.release_due()
+        body = page(authed_client)
+    assert sorted(types_pushed(outbox)) == ["notifications.digest", "t.call"]
+    digest = next(m for m in outbox if m["message"]["data"]["notification_type"] == "notifications.digest")
+    assert digest["message"]["body"] == "New notifications: 2"
+    states = {i["notification_type"]: i["delivery_state"] for i in body["items"]}
+    assert states["t.call"] == "delivered"
+
+
+def test_one_opted_out_push_and_one_other_is_no_summary(uid, device, night, outbox):
+    """The opted-out push is not counted: one summarizable push goes as itself."""
+    settings = {**SUMMARY, "TYPES": OPTED}
+    with conf(**settings), _at(NIGHT):
+        send(uid, "t.call")
+        send(uid)
+    with conf(**settings), _at(MORNING):
+        deferred.release_due()
+    assert sorted(types_pushed(outbox)) == ["t.call", "t.outage"]
+
+
+def test_the_library_declares_its_own_types():
+    from stapel_notifications.routing import get_routing
+
+    digest = get_routing("notifications.digest")
+    assert not feed.summarizable(digest) and not feed.feed_when_undelivered(digest)
+    otp = get_routing("otp_code")
+    assert not feed.summarizable(otp) and not feed.feed_when_undelivered(otp)
+
+
+def test_muted_and_held_items_send_no_alert_frame(uid, device, night):
+    from stapel_notifications import services
+
+    with mock.patch.object(services, "broadcast_feed_item") as frame:
+        mute(uid)
+        with conf(**ON):
+            send(uid)
+        CategoryPreference.objects.filter(user_id=uid).delete()
+        with conf(**ON), _at(NIGHT):
+            send(uid)
+        assert frame.call_count == 0
+        with conf(**ON), _at(MORNING):
+            send(uid, "t.news")
+        assert frame.call_count == 1, "a delivered push still announces itself"

@@ -820,26 +820,14 @@ def check_quiet_hours_settings(app_configs, **kwargs):
     from .quiet_hours import valid_timezone
 
     warnings = []
-    from .capabilities import RELEASE_MODES, inbox_on
+    from .capabilities import RELEASE_MODES
 
     mode = notifications_settings.QUIET_HOURS_RELEASE
     if mode not in RELEASE_MODES:
+        effective = "one by one ('each')" if mode else "as 'digest'"
         warnings.append(checks.Warning(
             f"STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']={mode!r} is not one "
-            f"of {list(RELEASE_MODES)}; held pushes are released as 'digest'.",
-            id="stapel_notifications.W008",
-        ))
-    if (
-        mode == "summary"
-        and not notifications_settings.FEED_INCLUDE_UNDELIVERED
-        and not inbox_on()
-    ):
-        warnings.append(checks.Warning(
-            "STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']='summary' with "
-            "FEED_INCLUDE_UNDELIVERED and NOTIFICATIONS_INBOX off: the pushes a "
-            "summary stands for are listed nowhere — the summary links to a "
-            "centre that does not hold them.",
-            hint="Turn FEED_INCLUDE_UNDELIVERED on (or the inbox).",
+            f"of {list(RELEASE_MODES)}; held pushes are released {effective}.",
             id="stapel_notifications.W008",
         ))
     zone = notifications_settings.QUIET_HOURS_DEFAULT_TIMEZONE
@@ -1152,4 +1140,30 @@ def check_push_device_prune_is_scheduled(app_configs, **kwargs):
             "another scheduler."
         ),
         id="stapel_notifications.W014",
+    )]
+
+
+@checks.register(checks.Tags.compatibility)
+def check_summary_has_a_centre(app_configs, **kwargs):
+    """W015 — a quiet-hours summary that points at nothing.
+
+    ``QUIET_HOURS_RELEASE = "summary"`` stands for pushes the person did not
+    get one by one; with ``FEED_INCLUDE_UNDELIVERED`` and the inbox both off
+    they are listed nowhere, and the summary opens a centre without them.
+    """
+    from .capabilities import inbox_on, release_mode
+    from .conf import notifications_settings
+
+    if (
+        release_mode() != "summary"
+        or notifications_settings.FEED_INCLUDE_UNDELIVERED
+        or inbox_on()
+    ):
+        return []
+    return [checks.Warning(
+        "STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']='summary' with "
+        "FEED_INCLUDE_UNDELIVERED and NOTIFICATIONS_INBOX off: the pushes a "
+        "summary stands for are listed nowhere.",
+        hint="Turn FEED_INCLUDE_UNDELIVERED on (or the inbox).",
+        id="stapel_notifications.W015",
     )]

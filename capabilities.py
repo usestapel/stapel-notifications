@@ -33,16 +33,20 @@ class NotificationCapabilitiesService:
         )
 
 
-#: The ``QUIET_HOURS_RELEASE`` modes; anything else reads as ``"digest"`` (W008).
+#: The ``QUIET_HOURS_RELEASE`` modes.
 RELEASE_MODES = ("digest", "summary", "each")
 
 
 def release_mode() -> str:
-    """The effective ``QUIET_HOURS_RELEASE``."""
+    """The effective ``QUIET_HOURS_RELEASE``: an empty value is ``"digest"``
+    and any other unknown value ``"each"`` — what 0.35 did with them
+    (``W008`` names the value)."""
     from .conf import notifications_settings
 
     mode = notifications_settings.QUIET_HOURS_RELEASE
-    return mode if mode in RELEASE_MODES else "digest"
+    if mode in RELEASE_MODES:
+        return mode
+    return "each" if mode else "digest"
 
 
 def _on(name: str) -> bool:

@@ -1048,17 +1048,32 @@ mutes the push, not the record. One definition (`feed.py`) feeds the page,
 | `held` | `deferred` / `quiet_hours` | yes |
 | `summarized` | `skipped` / `digested` (a `summary` digest stood for it) | yes |
 
-Not in the feed: technical failures (`failed`, a held push dropped 24 h past
-due), `rate_limited`, and the digest push itself. One item per notification
-per person: a redelivered muted request takes a delivery-claim slot
-(`template_version="feed-record"`) and writes no second item; a redelivered
-held one is held once. **A held push released later is the same item**: the
-release turns the held row into the sent one in place (same `id`,
-`created_at`, `read_at`), the push's `data.notification_id` names it, and no
-second `notification.new` frame is sent. A switch moved while held makes it
-`muted`. Rows written while the switch was off carry no feed copy and stay
-journal-only after it is turned on. The socket frame carries `delivery_state`
-exactly when the page does. `GET capabilities/` reports `feed_undelivered`.
+The table is `feed.UNDELIVERED_STATES`: a reason not in it is not in the
+feed and has no state. Not in the feed: technical failures (`failed`, a held
+push dropped 24 h past due), `rate_limited`, a held push whose release was a
+duplicate, the digest push itself, and a type declaring
+`"feed_when_undelivered": False` while it is muted or held (security-class
+types and the digest never are).
+
+**One item per notification per person, whatever the redelivery order.** No
+muted or held item for an event the push delivery claim shows delivered, or
+that already has an item (a muted event redelivered at night becomes the
+same item, held). A send of an event with a muted, held or summarized item
+turns that item into the sent row in place — same `id`, `created_at`,
+`read_at` (only the delivery's columns are written) — the push's
+`data.notification_id` names it, and no second `notification.new` frame is
+sent. Every release outcome settles a held item (sent: in place; duplicate,
+spent budget, nothing routed: out of the feed; switched off since: `muted`;
+failed: held until it succeeds or expires). Rows written while the switch
+was off carry no feed copy and stay journal-only after it is turned on.
+
+**Badge.** The push badge is the feed's `unread_count` once the push is
+written. A held item already read in the app is still delivered at release
+and not counted again.
+
+**Socket.** The frame carries `delivery_state` exactly when the page does.
+Muted and held items send no frame: they are not alerts; clients should not
+alert on those states either. `GET capabilities/` reports `feed_undelivered`.
 
 ## Route axes — which blocks are mounted (0.34.0)
 
@@ -1207,7 +1222,13 @@ than one push held for a person, ONE `notifications.digest` goes out for all
 of them, inbox or not ("New notifications: N", `data.url` = `INBOX_URL` when
 set; the copy is the type's `push_title`/`push_body`, overridable in `TEXT`,
 shipped in English and Russian); each held push is journalled `skipped` /
-`digested`. A lone held push goes out as itself. Exactly once: the digest's
+`digested`, feed switch on or off. A lone held push goes out as itself, and
+so does a type declaring `"summarize": False` (not counted; never summarised:
+security-class types and the digest). With `FEED_INCLUDE_UNDELIVERED` on the
+summary's badge is the feed count and its `data.notification_id` (its own
+journal row, no feed item) read with `POST feed/read/` marks the unread
+`summarized` items up to it read. No push outcome (the digest type routed
+off push) is no delivery: the rows are retried. Exactly once: the digest's
 event id is `quiet-digest:<user>:<release_at>`, claimed in the
 delivery-claim table, so a re-run, a releaser that died after sending, or two
 releasers holding different rows of one window send it once; a releaser
@@ -1222,7 +1243,11 @@ priority, channel)` is the one gate: held unless the channel is outside
 `CRITICAL_BYPASSES_QUIET_HOURS` holds. A per-type mode with more than two
 values (hold / deliver / silent / drop) plugs in there and at the defer
 branch of `services.process_notification`; `"summary"` only ever reads the
-rows that were held, and `delivery_state` is an open string vocabulary.
+rows that were held, `"summarize": False` already keeps a type out of it,
+and `delivery_state` is read from one table (`feed.UNDELIVERED_STATES`) a
+new mode's reason has to be added to. An unknown `QUIET_HOURS_RELEASE` is
+released one by one, as in 0.35 (`W008`); `W015` names a `"summary"` with
+no centre to list its items.
 
 **Inbox.** `InboxItem` (title/body scrubbed like the journal) with unread
 counts per category, `mark_read` by ids or all (narrowed by category/scope),

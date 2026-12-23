@@ -815,7 +815,8 @@ class NotificationFeedReadView(SerializerSeamMixin, APIView):
 
         unread = feed_queryset(request.user.id).filter(read_at__isnull=True)
         if not mark_all:
-            unread = unread.filter(id__in=ids)
+            # By id — and a summary push's id reads what it summarised.
+            unread = feed_rows.read_queryset(request.user.id, ids)
 
         with transaction.atomic():
             # Read the ids BEFORE the update: after it they no longer match

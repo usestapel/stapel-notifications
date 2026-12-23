@@ -28,18 +28,22 @@ fine; it is a no-op with nothing due):
 * ``QUIET_HOURS_RELEASE = "summary"`` (0.36.0) replaces that rule for push:
   when a window ends with more than one push held for a recipient, ONE
   digest goes out for all of them, inbox or not, and each held push is
-  marked as covered by it (journal ``skipped``/``digested``; the feed item
-  reads ``summarized``). A single held push goes out as itself. The digest
+  marked as covered by it (journal ``skipped``/``digested``, feed switch on
+  or off; the feed item reads ``summarized``). A single held push, and any
+  push of a type declaring ``"summarize": False``, goes out as itself. The digest
   is keyed on the recipient and the window's release instant
   (``quiet-digest:<user>:<release_at>``) in the delivery-claim table, so a
   re-run, a releaser that died half-way or two releasers holding different
   rows of the same window send it once — and a releaser that finds the
   window's digest claimed treats its rows as covered rather than sending
   them one by one. Critical pushes are never held, so never digested;
-* with ``FEED_INCLUDE_UNDELIVERED`` the held push row is the feed item: the
-  release turns it into the sent row in place, a switch moved since marks
-  it muted, a delivery dropped past expiry marks it failed (out of the
+* with ``FEED_INCLUDE_UNDELIVERED`` the held push row is the feed item and
+  every release outcome settles it: sent turns it into the sent row in
+  place, a duplicate / spent budget / nothing routed gives it that outcome
+  (out of the feed), a switch moved since marks it muted, a failure keeps it
+  held until a delivery dropped past expiry marks it failed (out of the
   feed);
+* an unknown ``QUIET_HOURS_RELEASE`` releases one by one, as 0.35 did;
 * a release that fails keeps its claim, so it is retried once the claim goes
   stale (``DELIVERY_CLAIM_TTL``) rather than on every run, and is dropped
   24 hours past due;
@@ -57,7 +61,7 @@ from django.utils import timezone
 
 from .capabilities import inbox_on, release_mode
 from .conf import notifications_settings
-from .outcomes import DIGESTED, DUPLICATE, FAILED, PROVIDER_FAILED, SKIPPED
+from .outcomes import DIGESTED, DUPLICATE, FAILED, PROVIDER_FAILED, SENT, SKIPPED
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +122,7 @@ def _replay(row) -> bool:
 
     request = dict(row.request or {})
     feed_item_id = request.pop("feed_item_id", None)
+    request.pop("journal_log_id", None)
     result = process_notification(
         notification_type=row.notification_type,
         user_id=str(row.user_id),
@@ -127,6 +132,17 @@ def _replay(row) -> bool:
         **request,
     )
     outcome = result.channels.get(row.channel) if result else None
+    if outcome is None or outcome.status not in (SENT, FAILED):
+        # Not sent and not to be retried (a duplicate of a delivery made
+        # elsewhere, a spent budget, no address, nothing routed): the held
+        # row takes that outcome and leaves the feed. A sent one was turned
+        # into the sent row by the send itself; a failure stays held until
+        # it succeeds or expires.
+        _settle_feed_rows(
+            [row],
+            outcome.status if outcome else SKIPPED,
+            outcome.reason if outcome else "",
+        )
     return not (outcome and outcome.status == FAILED)
 
 
@@ -141,12 +157,17 @@ def _mute_reason(row) -> str:
 
 
 def _settle_feed_rows(rows, status: str, reason: str) -> None:
-    """Move the held feed rows of ``rows`` to their outcome (no-op for rows
-    held without ``FEED_INCLUDE_UNDELIVERED``: they name no feed row)."""
+    """Move the held journal rows of ``rows`` to their outcome: the feed
+    item (``FEED_INCLUDE_UNDELIVERED``) or, under ``"summary"``, the plain
+    journal row. A no-op for rows held without either: they name no row,
+    as in 0.35."""
     from .models import NotificationLog
     from .outcomes import DEFERRED
 
-    ids = [(r.request or {}).get("feed_item_id") for r in rows]
+    ids = [
+        (r.request or {}).get("feed_item_id") or (r.request or {}).get("journal_log_id")
+        for r in rows
+    ]
     ids = [i for i in ids if i]
     if ids:
         NotificationLog.objects.filter(id__in=ids, status=DEFERRED).update(
@@ -186,6 +207,19 @@ def _send_digest(user_id, rows, count: int, event_id: str):
     return result.channels.get("push") if result else None
 
 
+def _summarizable(notification_type: str) -> bool:
+    from .feed import summarizable
+    from .routing import get_routing
+
+    return summarizable(get_routing(notification_type))
+
+
+def _unsummarizable_types() -> list[str]:
+    from .routing import registered_types
+
+    return [t for t in registered_types() if not _summarizable(t)]
+
+
 def window_digest_event_id(user_id, release_at: dt.datetime) -> str:
     """The one digest of one recipient's window end."""
     instant = release_at.astimezone(dt.timezone.utc).isoformat()
@@ -216,7 +250,7 @@ def _release_window(user_id, release_at, rows, now, counts) -> list:
     # its claim exists, so "one row left" with no claim really is one push.
     held = DeferredDelivery.objects.filter(
         user_id=user_id, channel="push", release_at=release_at,
-    ).count()
+    ).exclude(notification_type__in=_unsummarizable_types()).count()
     if max(held, len(rows)) <= 1 and not _window_digest_claimed(event_id):
         return rows
     try:
@@ -226,7 +260,9 @@ def _release_window(user_id, release_at, rows, now, counts) -> list:
         outcome = None
         failed = True
     else:
-        failed = outcome is not None and outcome.status == FAILED
+        # No push outcome at all (the digest type routed off push) is no
+        # delivery: the rows are retried, not marked covered.
+        failed = outcome is None or outcome.status == FAILED
     if outcome is not None and outcome.status == SKIPPED and outcome.reason == DUPLICATE:
         if _window_digest_claimed(event_id, delivered_only=True):
             # Another releaser sent this window's digest: these are covered.
@@ -290,9 +326,13 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
         summary = release_mode() == "summary"
         if summary:
             windows: dict = {}
+            singles = []
             for row in pushes:
-                windows.setdefault(row.release_at, []).append(row)
-            pushes = [
+                if _summarizable(row.notification_type):
+                    windows.setdefault(row.release_at, []).append(row)
+                else:
+                    singles.append(row)
+            pushes = singles + [
                 single
                 for release_at, held in windows.items()
                 for single in _release_window(user_id, release_at, held, now, counts)

@@ -515,13 +515,18 @@ def _badge(msg) -> int:
     nothing could mark a row read."""
     from stapel_notifications.capabilities import feed_on, inbox_on
     from stapel_notifications.deferred import DIGEST_TYPE
+    from stapel_notifications.feed import include_undelivered
 
     if not (feed_on() or inbox_on()):
         return 0
 
     # Unreachable while the axis is off today (no inbox_item_id reaches a
     # message and no digest is formed); kept so a new caller cannot reopen it.
-    if (msg.inbox_item_id or msg.notification_type == DIGEST_TYPE) and inbox_on():
+    # With FEED_INCLUDE_UNDELIVERED the digest's items are in the feed: its
+    # badge is the feed's (feed.unread_after_push), inbox or not.
+    if (msg.inbox_item_id or (
+        msg.notification_type == DIGEST_TYPE and not include_undelivered()
+    )) and inbox_on():
         from stapel_notifications.inbox import unread_count
 
         return unread_count(msg.user_id)
