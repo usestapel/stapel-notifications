@@ -39,7 +39,8 @@ muted or held item for an event already delivered on push (the delivery
 claim says so) or that already has one, and a send of an event that has a
 muted, held or summarized item turns that item into the sent row in place
 (same id, ``created_at``, ``read_at``: the feed is ordered by when the
-notification happened; the send moment is ``data.sent_at_epoch``). Every release outcome settles
+notification happened; the send moment is the internal journal key
+``sent_at_epoch``). Every release outcome settles
 a held item (``deferred._replay``). Muted and held items send no
 ``notification.new`` frame: they are not alerts.
 

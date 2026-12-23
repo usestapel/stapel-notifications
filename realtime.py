@@ -87,13 +87,14 @@ def feed_item_payload(entry) -> dict:
     with two notification models that drift.
     """
     from . import feed
+    from .telemetry import client_data
 
     payload = {
         "id": str(entry.id),
         "notification_type": entry.notification_type,
         "title": entry.title,
         "body": entry.body,
-        "data": dict(entry.data or {}),
+        "data": client_data(entry.data),
         "created_at": entry.created_at.isoformat(),
         "read_at": entry.read_at.isoformat() if entry.read_at else None,
     }

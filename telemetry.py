@@ -57,14 +57,17 @@ JOURNAL_KEYS = frozenset({
     # "sent on the first try", and the whole point of the repair is that
     # somebody can audit which letters were late.
     "resent_from_skipped",
-    # FEED_INCLUDE_UNDELIVERED: when a feed item settled in place was sent
-    # (its created_at stays when the notification happened); the send
-    # budget counts it by this (rate_limits).
-    "sent_at_epoch",
-    # The event id of the quiet-hours digest that covered this summarized
-    # item: reading that digest reads exactly the items it stood for (feed).
-    "digest_event_id",
 })
+
+#: Keys only the library's own settle paths write, never a caller:
+#: ``sent_at_epoch`` (when a feed item settled in place was sent; the send
+#: budget counts it by this, ``rate_limits``) and ``digest_event_id`` (the
+#: quiet-hours digest that covered a summarized item; reading that digest
+#: reads exactly its items, ``feed``). A caller variable of either name is
+#: dropped whatever was declared — one would pin a recipient's budget — the
+#: table keeps them on ``save()``, and no client sees them
+#: (``client_data``).
+INTERNAL_KEYS = frozenset({"sent_at_epoch", "digest_event_id"})
 
 #: Facts only the library writes: a code delivery's mode and the provider's
 #: id for it (``code_delivery.py``), the handle a support case quotes to the
@@ -210,8 +213,10 @@ def _as_key_set(value) -> set[str]:
 
 
 def telemetry(notification_type: str, variables: dict, routing: dict | None = None) -> dict:
-    """The journallable part of a caller's variables — nothing else."""
-    return _scrub(variables, telemetry_keys(notification_type, routing))
+    """The journallable part of a caller's variables — nothing else (never
+    an ``INTERNAL_KEYS`` name)."""
+    caller = {k: v for k, v in (variables or {}).items() if k not in INTERNAL_KEYS}
+    return _scrub(caller, telemetry_keys(notification_type, routing))
 
 
 def scrub_data(notification_type: str, data: dict | None) -> dict:
@@ -223,7 +228,13 @@ def scrub_data(notification_type: str, data: dict | None) -> dict:
     """
     if not isinstance(data, dict) or not data:
         return data if isinstance(data, dict) else {}
-    return _scrub(data, telemetry_keys(notification_type))
+    return _scrub(data, telemetry_keys(notification_type) | INTERNAL_KEYS)
+
+
+def client_data(data) -> dict:
+    """A journal row's ``data`` as a client reads it (feed item, socket
+    frame): without the library's internal keys."""
+    return {k: v for k, v in (data or {}).items() if k not in INTERNAL_KEYS}
 
 
 def _scrub(data: dict | None, allowed: frozenset[str]) -> dict:

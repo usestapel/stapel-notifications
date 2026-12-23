@@ -33,7 +33,7 @@ with "digest", "each" and an unknown mode, each transcript recorded on
   concurrent mark-read is kept); its push names that id in
   `data.notification_id`, and no second `notification.new` frame is sent.
   The feed is ordered by when the notification happened: an item settled in
-  place keeps its place. Its send moment is `data.sent_at_epoch`, and
+  place keeps its place. Its send moment is the journal's `sent_at_epoch`, and
   `destination_limits` counts it then, so a budget holds with the switch on
   as off. A redelivery of an event already summarized turns its item back
   to held, or sends it, as 0.35's digest mode re-sends.
@@ -71,8 +71,12 @@ with "digest", "each" and an unknown mode, each transcript recorded on
   `FEED_INCLUDE_UNDELIVERED` is on, inbox or not. Its `data.notification_id`
   is its own journal row, which is no feed item then; `POST feed/read/` with
   that id marks read the caller's unread `summarized` items it covered (each
-  records the digest's event id, `data.digest_event_id`), not an earlier
+  records the digest's event id, `digest_event_id`), not an earlier
   window's.
+- `sent_at_epoch` and `digest_event_id` are internal journal keys
+  (`telemetry.INTERNAL_KEYS`): written only by the library, dropped from a
+  caller's variables whatever was declared (as 0.35.2 dropped them
+  undeclared), and left out of the feed item's `data` and the socket frame.
 - With `notifications.digest` not routed to push (a host `TYPES` entry), no
   summary can be pushed: the held pushes go out one by one, as `"each"`
   (`checks.W016` warns). Any other summary with no push outcome is no

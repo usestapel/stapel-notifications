@@ -13,7 +13,8 @@ recipient SENT inside each window. A row is sent when it is written
 (``created_at``), except a feed item settled in place
 (``FEED_INCLUDE_UNDELIVERED``: a held or muted item a later send turns into
 the sent row keeps ``created_at``, when the notification happened), which
-records its send moment as ``data.sent_at_epoch``. A spent budget skips the channel with reason
+records its send moment as ``data.sent_at_epoch`` (library-only:
+``telemetry.INTERNAL_KEYS``; a caller variable of that name is dropped). A spent budget skips the channel with reason
 ``rate_limited`` — it is not a failure to retry. Types without the key are
 not limited here (0.31 behaviour); a producer's own cooldown remains its
 first line. Under true concurrency two sends may both see the last free

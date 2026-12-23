@@ -76,6 +76,7 @@ from .models import DevicePushToken
 from .quiet_hours import valid_timezone
 from . import feed as feed_rows
 from .realtime import broadcast_feed_read
+from .telemetry import client_data
 from .serializers import (
     DeviceListItemResponseSerializer,
     DeviceTokenRequestSerializer,
@@ -643,7 +644,7 @@ def feed_item(entry, response_cls=None) -> dict:
             notification_type=entry.notification_type,
             title=entry.title,
             body=entry.body,
-            data=entry.data,
+            data=client_data(entry.data),
             created_at=entry.created_at.isoformat(),
             read_at=entry.read_at.isoformat() if entry.read_at else None,
             delivery_state=feed_rows.delivery_state(entry),

@@ -961,3 +961,62 @@ def test_a_muted_item_sent_in_place_by_a_redelivery_spends_the_budget(uid, devic
         send(uid, "t.limited")
     assert len(outbox) == 1
     assert ("skipped", "rate_limited") in _rows(uid)
+
+
+# ── review round 3: the library's internal journal keys ──────────────────
+
+INTERNAL = {"sent_at_epoch": 4102444800, "digest_event_id": "digest:x"}   # the year 2100
+
+
+@pytest.mark.parametrize("feed_switch", [False, True])
+def test_a_caller_cannot_write_the_internal_journal_keys(authed_client, uid, device, outbox, feed_switch):
+    """N1: a producer variable named like an internal key is not journalled
+    and not in the feed, declared as telemetry or not, switch off or on."""
+    declared = {**TYPES, "t.outage": {**TYPES["t.outage"], "telemetry": list(INTERNAL)}}
+    with conf(FEED_INCLUDE_UNDELIVERED=feed_switch, TYPES=declared):
+        send(uid, **INTERNAL)
+        mute(uid, "news")
+        send(uid, "t.news", **INTERNAL)
+        body = page(authed_client)
+    for row in NotificationLog.objects.filter(user_id=uid):
+        assert not set(INTERNAL) & set(row.data), row.data
+    for item in body["items"]:
+        assert not set(INTERNAL) & set(item["data"]), item["data"]
+
+
+@pytest.mark.parametrize("feed_switch", [False, True])
+def test_a_future_dated_caller_value_does_not_pin_the_budget(uid, device, outbox, feed_switch):
+    """N2: a producer's sent_at_epoch far in the future cannot keep a
+    rate-limited type's budget spent."""
+    settings = {"TYPES": LIMITED_TYPES, "FEED_INCLUDE_UNDELIVERED": feed_switch}
+    with conf(**settings), _at(MORNING):
+        send(uid, "t.limited", **INTERNAL)
+    with conf(**settings), _at(MORNING + dt.timedelta(days=30)):
+        send(uid, "t.limited")
+    assert len(outbox) == 2
+
+
+def test_clients_never_see_the_internal_keys(authed_client, uid, device, night, outbox):
+    """N3: the journal keeps sent_at_epoch / digest_event_id; the feed item's
+    data and the socket frame leave them out."""
+    from stapel_notifications import realtime
+
+    with conf(**SUMMARY), _at(NIGHT):
+        send(uid)
+        send(uid, "t.news")
+    with conf(**SUMMARY), _at(MORNING):
+        deferred.release_due()                    # two items summarized
+    mute(uid, "outages")
+    with conf(**ON):
+        send(uid, event_id="evt-in-place")        # muted item
+    CategoryPreference.objects.filter(user_id=uid).delete()
+    with conf(**ON), _at(MORNING + dt.timedelta(hours=2)):
+        send(uid, event_id="evt-in-place")        # sent in place
+        body = page(authed_client)
+        rows = list(NotificationLog.objects.filter(user_id=uid, channel="push"))
+        frames = [realtime.feed_item_payload(r) for r in rows]
+    journal_keys = set().union(*(r.data for r in rows))
+    assert set(INTERNAL) <= journal_keys, "the library still writes both"
+    assert len(body["items"]) == 3
+    for data in [i["data"] for i in body["items"]] + [f["data"] for f in frames]:
+        assert not set(INTERNAL) & set(data), data

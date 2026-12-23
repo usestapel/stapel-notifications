@@ -1065,7 +1065,7 @@ summarized item turns that item into the sent row in place — same `id`,
 push's `data.notification_id` names it, and no second `notification.new`
 frame is sent. The feed is ordered by when the notification happened, so an
 item settled in place keeps its place; the send budget
-(`destination_limits`) counts it at its send time (`data.sent_at_epoch`). A
+(`destination_limits`) counts it at its send time (`sent_at_epoch`). A
 redelivery of an event already summarized turns its item back to held, or
 sends it, as 0.35's digest mode re-sends. Every release outcome settles a held item (sent: in place; duplicate,
 spent budget, nothing routed: out of the feed; switched off since: `muted`;
@@ -1232,8 +1232,11 @@ so does a type declaring `"summarize": False` (not counted; never summarised:
 security-class types and the digest). With `FEED_INCLUDE_UNDELIVERED` on the
 summary's badge is the feed count and its `data.notification_id` (its own
 journal row, no feed item) read with `POST feed/read/` marks read the
-unread `summarized` items it covered (`data.digest_event_id`), not an
-earlier window's. The digest type not routed to push releases the held
+unread `summarized` items it covered (`digest_event_id`), not an earlier
+window's. `sent_at_epoch` and `digest_event_id` are internal journal keys
+(`telemetry.INTERNAL_KEYS`): only the library writes them, a caller variable
+of either name is dropped, and the feed item's `data` and the socket frame
+leave them out. The digest type not routed to push releases the held
 pushes one by one, as `"each"` (`W016`); any other missing push outcome is
 retried. Exactly once: the digest's
 event id is `quiet-digest:<user>:<release_at>`, claimed in the

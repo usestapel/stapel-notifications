@@ -146,6 +146,12 @@ def _journal(uid):
     ]
 
 
+#: Caller variables named like the library's internal journal keys
+#: (``telemetry.INTERNAL_KEYS``): 0.35.2 dropped them as undeclared, and the
+#: recorded transcripts hold no such key.
+PRODUCER_INTERNAL_NAMES = {"sent_at_epoch": 4102444800, "digest_event_id": "digest:x"}
+
+
 def _send(uid, notification_type, event_id, **variables):
     process_notification(notification_type, str(uid),
                          {"street": "Pine", "headline": "Hello", **variables},
@@ -161,7 +167,7 @@ def test_default_off_feed_is_byte_identical_to_0_35(authed_client, user, config)
     transcript = {}
     with override_settings(STAPEL_NOTIFICATIONS=conf):
         with _at(dt.datetime(2026, 6, 1, 12, 0, tzinfo=BERLIN)):
-            _send(uid, "t.outage", "evt-sent", street="Elm")
+            _send(uid, "t.outage", "evt-sent", street="Elm", **PRODUCER_INTERNAL_NAMES)
             CategoryPreference.objects.create(user_id=uid, category="news",
                                               channel="push", enabled=False)
             _send(uid, "t.news", "evt-muted")
@@ -170,7 +176,7 @@ def test_default_off_feed_is_byte_identical_to_0_35(authed_client, user, config)
                                   end=dt.time(8), timezone="Europe/Berlin")
         CategoryPreference.objects.filter(user_id=uid).delete()
         with _at(dt.datetime(2026, 6, 1, 23, 30, tzinfo=BERLIN)):
-            _send(uid, "t.outage", "evt-held-1", street="Oak")
+            _send(uid, "t.outage", "evt-held-1", street="Oak", **PRODUCER_INTERNAL_NAMES)
             _send(uid, "t.outage", "evt-held-2", street="Ash")
             _send(uid, "t.news", "evt-held-3")
             _send(uid, "t.news", "evt-held-3")
