@@ -820,11 +820,14 @@ def check_quiet_hours_settings(app_configs, **kwargs):
     from .quiet_hours import valid_timezone
 
     warnings = []
+    from .capabilities import RELEASE_MODES
+
     mode = notifications_settings.QUIET_HOURS_RELEASE
-    if mode not in ("digest", "each"):
+    if mode not in RELEASE_MODES:
+        effective = "one by one ('each')" if mode else "as 'digest'"
         warnings.append(checks.Warning(
-            f"STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']={mode!r} is neither "
-            "'digest' nor 'each'; held pushes are released as 'digest'.",
+            f"STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']={mode!r} is not one "
+            f"of {list(RELEASE_MODES)}; held pushes are released {effective}.",
             id="stapel_notifications.W008",
         ))
     zone = notifications_settings.QUIET_HOURS_DEFAULT_TIMEZONE
@@ -856,7 +859,8 @@ def check_inbox_axis(app_configs, **kwargs):
 
     With ``NOTIFICATIONS_INBOX`` off no inbox row is written and the inbox
     routes are not mounted, so an ``INBOX_URL`` deep link opens an empty
-    screen and an inbox-enabled type keeps no history.
+    screen (unless ``QUIET_HOURS_RELEASE = "summary"`` links it as the feed
+    screen) and an inbox-enabled type keeps no history.
     """
     from .capabilities import inbox_on
     from .categories import declares_inbox
@@ -871,7 +875,11 @@ def check_inbox_axis(app_configs, **kwargs):
         "above."
     )
     warnings = []
-    if notifications_settings.INBOX_URL:
+    # A "summary" release links INBOX_URL as the notification centre, which
+    # with the inbox off is the feed: the setting is in use.
+    from .capabilities import release_mode
+
+    if notifications_settings.INBOX_URL and release_mode() != "summary":
         warnings.append(checks.Warning(
             "STAPEL_NOTIFICATIONS['INBOX_URL'] is set but "
             "STAPEL_NOTIFICATIONS['NOTIFICATIONS_INBOX'] is off: no inbox "
@@ -1132,4 +1140,53 @@ def check_push_device_prune_is_scheduled(app_configs, **kwargs):
             "another scheduler."
         ),
         id="stapel_notifications.W014",
+    )]
+
+
+@checks.register(checks.Tags.compatibility)
+def check_summary_has_a_centre(app_configs, **kwargs):
+    """W015 — a quiet-hours summary that points at nothing.
+
+    ``QUIET_HOURS_RELEASE = "summary"`` stands for pushes the person did not
+    get one by one; with ``FEED_INCLUDE_UNDELIVERED`` and the inbox both off
+    they are listed nowhere, and the summary opens a centre without them.
+    """
+    from .capabilities import inbox_on, release_mode
+    from .conf import notifications_settings
+
+    if (
+        release_mode() != "summary"
+        or notifications_settings.FEED_INCLUDE_UNDELIVERED
+        or inbox_on()
+    ):
+        return []
+    return [checks.Warning(
+        "STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']='summary' with "
+        "FEED_INCLUDE_UNDELIVERED and NOTIFICATIONS_INBOX off: the pushes a "
+        "summary stands for are listed nowhere.",
+        hint="Turn FEED_INCLUDE_UNDELIVERED on (or the inbox).",
+        id="stapel_notifications.W015",
+    )]
+
+
+@checks.register(checks.Tags.compatibility)
+def check_summary_digest_is_pushed(app_configs, **kwargs):
+    """W016 — a quiet-hours summary whose digest type is not routed to push.
+
+    ``QUIET_HOURS_RELEASE = "summary"`` sends one ``notifications.digest``
+    push per window; a host ``TYPES`` entry that routes the digest off push
+    leaves no summary to send, so held pushes are released one by one, as
+    ``"each"`` would.
+    """
+    from .capabilities import release_mode
+    from .deferred import DIGEST_TYPE, digest_routed_to_push
+
+    if release_mode() != "summary" or digest_routed_to_push():
+        return []
+    return [checks.Warning(
+        "STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']='summary' but "
+        f"{DIGEST_TYPE!r} is not routed to push: held pushes are released "
+        "one by one, as 'each'.",
+        hint=f"Route {DIGEST_TYPE!r} to push, or set QUIET_HOURS_RELEASE to 'each'.",
+        id="stapel_notifications.W016",
     )]

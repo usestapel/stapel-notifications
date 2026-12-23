@@ -34,9 +34,10 @@ from .translation_keys import NOTIFICATION_KEYS, keys_for_type
 from .channels.registry import ChannelMessage, get_channel, registered_channels
 from .categories import category_allows, request_meta
 from .deferred import defer as defer_delivery
-from .capabilities import inbox_on
+from .capabilities import inbox_on, release_mode
 from .inbox import idempotency_key as inbox_idempotency_key
 from .inbox import record as record_inbox_item
+from . import feed as feed_rows
 from .outcomes import (
     CATEGORY_MUTED,
     DEFERRED,
@@ -484,6 +485,7 @@ def process_notification(
     only_channels: list[str] | None = None,
     release: bool = False,
     inbox_item_id: str | None = None,
+    feed_item_id: str | None = None,
 ) -> DispatchResult:
     """
     Process a notification request: resolve language, contacts, translations,
@@ -518,7 +520,10 @@ def process_notification(
     Returns a :class:`~stapel_notifications.outcomes.DispatchResult`: one
     typed outcome per channel. ``only_channels`` and ``release`` are the
     quiet-hours releaser's: replay one held channel, past the checks it
-    already passed, without writing a second inbox row.
+    already passed, without writing a second inbox row. ``feed_item_id`` is
+    the releaser's too: the held push row that is the feed item
+    (``FEED_INCLUDE_UNDELIVERED``) becomes the sent row in place — same id,
+    ``created_at`` and ``read_at`` — instead of a second feed item.
     """
     variables = dict(variables or {})
     result = DispatchResult(notification_type=notification_type)
@@ -716,6 +721,15 @@ def process_notification(
     for channel in routing["channels"]:
         if only_channels is not None and channel not in only_channels:
             continue
+        # FEED_INCLUDE_UNDELIVERED: the one feed item this event already has
+        # for this person (held, muted or summarised), if any. A send turns
+        # it into the sent row in place; nothing writes a second one.
+        feed_row = feed_item_id
+        if (
+            feed_row is None and channel == "push" and user_id and event_id
+            and feed_rows.include_undelivered()
+        ):
+            feed_row = _existing_feed_row(user_id, event_id, notification_type)
         msg = ChannelMessage(
             channel=channel,
             notification_type=notification_type,
@@ -728,7 +742,10 @@ def process_notification(
             telegram_chat_id=recipient_telegram,
             content_html=content_html,
             content_text=content_text,
-            log_id=uuid.uuid4(),
+            log_id=(
+                uuid.UUID(str(feed_row)) if feed_row and channel == "push"
+                else uuid.uuid4()
+            ),
             priority=meta.priority,
             category=meta.category,
             inbox_item_id=result.inbox_item_id,
@@ -738,7 +755,17 @@ def process_notification(
             group, channel, settings_obj, user_id, meta
         )
         if skip_reason:
-            NotificationLog.objects.create(
+            # With FEED_INCLUDE_UNDELIVERED a muted push is still a feed item:
+            # the switch mutes the push, not the record. One item per event:
+            # not when the event already has one, or was delivered on push.
+            as_feed_item = (
+                channel == "push" and user_id and feed_rows.include_undelivered()
+                and feed_rows.feed_when_undelivered(routing)
+                and not feed_row
+                and not _push_delivered(event_id, recipient, _template_version(msg))
+                and _first_feed_record(event_id, channel, recipient, notification_type)
+            )
+            entry = NotificationLog.objects.create(
                 user_id=user_id,
                 notification_type=notification_type,
                 channel=channel,
@@ -746,7 +773,10 @@ def process_notification(
                 reason=skip_reason,
                 language=lang,
                 recipient=recipient,
+                **(_feed_copy(notification_type, all_vars, variables, routing, choice, event_id)
+                   if as_feed_item else {}),
             )
+            # No `notification.new` frame: a muted item is not an alert.
             result.channels[channel] = ChannelOutcome(SKIPPED, skip_reason)
             continue
 
@@ -758,7 +788,27 @@ def process_notification(
         ):
             release_at = quiet_release_time(user_id)
             if release_at is not None:
-                defer_delivery(
+                # With FEED_INCLUDE_UNDELIVERED the held push is a feed item
+                # now; the release turns this very row into the sent one. An
+                # event already delivered on push is no new item (its release
+                # will be a duplicate), and an event that already has an item
+                # keeps it, now held.
+                as_new_item = (
+                    channel == "push" and feed_rows.include_undelivered()
+                    and feed_rows.feed_when_undelivered(routing)
+                    and not feed_row
+                    and not _push_delivered(event_id, recipient, _template_version(msg))
+                )
+                feed_row_id = uuid.uuid4() if as_new_item else (
+                    uuid.UUID(str(feed_row)) if feed_row and channel == "push" else None
+                )
+                # "summary" journals each push it covers as `digested`; the
+                # releaser needs the held journal row's id for that.
+                journal_id = (
+                    uuid.uuid4() if channel == "push" and not as_new_item
+                    and release_mode() == "summary" else None
+                )
+                held = defer_delivery(
                     user_id=user_id,
                     notification_type=notification_type,
                     channel=channel,
@@ -776,10 +826,19 @@ def process_notification(
                         "content_html": content_html,
                         "content_text": content_text,
                         "dedup_key": dedup_key,
+                        **({"feed_item_id": str(feed_row_id)} if feed_row_id else {}),
+                        **({"journal_log_id": str(journal_id)} if journal_id else {}),
                     },
                     release_at=release_at,
                 )
+                as_feed_item = bool(as_new_item and held)
+                if held and feed_row_id and not as_new_item:
+                    NotificationLog.objects.filter(id=feed_row_id).update(
+                        status=DEFERRED, reason=QUIET_HOURS,
+                    )
+                entry_id = feed_row_id if as_feed_item else (journal_id if held else None)
                 NotificationLog.objects.create(
+                    **({"id": entry_id} if entry_id else {}),
                     user_id=user_id,
                     notification_type=notification_type,
                     channel=channel,
@@ -787,7 +846,11 @@ def process_notification(
                     reason=QUIET_HOURS,
                     language=lang,
                     recipient=recipient,
+                    **(_feed_copy(notification_type, all_vars, variables, routing, choice, event_id)
+                       if as_feed_item else {}),
                 )
+                # No `notification.new` frame: quiet hours are not the time
+                # for an alert. The item is on the next page read.
                 result.channels[channel] = ChannelOutcome(DEFERRED, QUIET_HOURS)
                 continue
 
@@ -893,41 +956,33 @@ def process_notification(
             else:
                 any_delivered = True
             confirm_delivery(event_id, channel, recipient, template_version)
-            entry = NotificationLog.objects.create(
-                id=msg.log_id,
-                user_id=user_id,
-                notification_type=notification_type,
-                channel=channel,
+            sent_fields = dict(
                 status="sent",
                 reason=DEVICES_DENIED if devices_denied else "",
                 device_count=device_count,
                 device_outcomes=msg.facts.get("device_outcomes"),
                 language=lang,
                 recipient=recipient,
-                title=all_vars.get("push_title", all_vars.get("heading", "")),
-                body=all_vars.get("push_body", all_vars.get("body", "")),
-                data={
-                    # Declared telemetry only, and never a credential-shaped
-                    # value even then: this is a delivery journal, not a copy
-                    # of the passcode/sign-in link/initial password the
-                    # letter carried (telemetry.py). The log's own keys below
-                    # are facts about the delivery and must not be
-                    # overwritable by a template variable of the same name.
-                    **telemetry(notification_type, variables, routing),
-                    "notification_type": notification_type,
-                    # WHY this letter is in this language. A row reading
-                    # "sender" is a letter addressed on a guess; counting
-                    # them is how an operator sees a broken language plane
-                    # without waiting for someone to complain about the
-                    # wrong language (SELECT data->>'language_source').
-                    "language_source": choice.source,
-                    **({"recipient_language_unaskable": True} if not choice.recipient_reachable else {}),
-                    **({"event_id": event_id} if event_id else {}),
-                },
-                # A channel whose provider names the delivery (a flash
-                # call's id) records it, so a support case can find it.
-                library_facts={"provider_ref": msg.facts.get("provider_ref")},
+                **_feed_copy(notification_type, all_vars, variables, routing, choice, event_id),
             )
+            entry = None
+            if feed_row and channel == "push":
+                entry = _settle_feed_row(
+                    msg.log_id, user_id, sent_fields,
+                    {"provider_ref": msg.facts.get("provider_ref")},
+                )
+            announce = entry is None
+            if entry is None:
+                entry = NotificationLog.objects.create(
+                    id=msg.log_id,
+                    user_id=user_id,
+                    notification_type=notification_type,
+                    channel=channel,
+                    **sent_fields,
+                    # A channel whose provider names the delivery (a flash
+                    # call's id) records it, so a support case can find it.
+                    library_facts={"provider_ref": msg.facts.get("provider_ref")},
+                )
             # The feed is the push journal (NotificationFeedView reads
             # status="sent", channel="push"), so this row IS the new feed
             # item — tell the recipient's open screens, after the row is
@@ -937,7 +992,7 @@ def process_notification(
             result.channels[channel] = ChannelOutcome(
                 SENT, DEVICES_DENIED if devices_denied else "",
             )
-            if channel == "push":
+            if channel == "push" and announce:
                 broadcast_feed_item(entry)
         except Exception as e:
             release_delivery(event_id, channel, recipient, template_version)
@@ -987,6 +1042,112 @@ def process_notification(
             recipient_email, recipient_phone, recipient_telegram, event_id,
         )
     return result
+
+
+def _feed_copy(notification_type, all_vars, variables, routing, choice, event_id) -> dict:
+    """What a feed row shows: title, body and the journal's ``data``."""
+    return {
+        "title": all_vars.get("push_title", all_vars.get("heading", "")),
+        "body": all_vars.get("push_body", all_vars.get("body", "")),
+        "data": {
+            # Declared telemetry only, and never a credential-shaped
+            # value even then: this is a delivery journal, not a copy
+            # of the passcode/sign-in link/initial password the
+            # letter carried (telemetry.py). The log's own keys below
+            # are facts about the delivery and must not be
+            # overwritable by a template variable of the same name.
+            **telemetry(notification_type, variables, routing),
+            "notification_type": notification_type,
+            # WHY this letter is in this language. A row reading
+            # "sender" is a letter addressed on a guess; counting
+            # them is how an operator sees a broken language plane
+            # without waiting for someone to complain about the
+            # wrong language (SELECT data->>'language_source').
+            "language_source": choice.source,
+            **({"recipient_language_unaskable": True} if not choice.recipient_reachable else {}),
+            **({"event_id": event_id} if event_id else {}),
+        },
+    }
+
+
+#: Prefix of the delivery-claim slot a muted feed row takes, so a
+#: redelivered request does not write a second feed item
+#: (``template_version`` of the claim: ``feed-record:<type>``). Per type, as
+#: a delivery claim is: one event may notify several types.
+FEED_RECORD_CLAIM = "feed-record:"
+
+
+def _first_feed_record(event_id, channel, recipient, notification_type) -> bool:
+    """Is this the first muted feed row of this type for this event? Claimed
+    in the same table, and by the same unique constraint, as a delivery."""
+    slot = FEED_RECORD_CLAIM + notification_type
+    if not claim_delivery(event_id, channel, recipient, slot):
+        return False
+    confirm_delivery(event_id, channel, recipient, slot)
+    return True
+
+
+def _settle_feed_row(row_id, user_id, fields: dict, library_facts: dict):
+    """Turn the event's feed row into the sent one, in place; None when it
+    is gone (erased, pruned) and a new row has to be written.
+
+    Found by id alone: the id came from this recipient's own held delivery
+    or feed row, and an account merge may have re-parented one and not yet
+    the other. Only the delivery's columns are written (``update_fields``):
+    a ``POST feed/read/`` landing meanwhile keeps its ``read_at``. ``save()``
+    still runs, so the journal's own filter applies.
+
+    The row keeps ``created_at`` (when the notification happened: its place
+    in the feed) and records the send moment in ``data.sent_at_epoch``, the
+    clock the per-destination send budget reads (``rate_limits``).
+    """
+    from django.utils import timezone
+
+    from .rate_limits import SENT_AT_KEY
+
+    row = NotificationLog.objects.filter(id=row_id, channel="push").first()
+    if row is None:
+        return None
+    fields = {**fields, "data": {**fields.get("data", {}), SENT_AT_KEY: timezone.now().timestamp()}}
+    row.user_id = user_id
+    for name, value in fields.items():
+        setattr(row, name, value)
+    row.library_facts = library_facts
+    row.save(update_fields=["user_id", *fields])
+    return row
+
+
+def _existing_feed_row(user_id, event_id, notification_type):
+    """The id of this person's undelivered feed item of this type for
+    ``event_id`` (one event may notify several types, as its claims do)."""
+    from .feed import FEED_MARKER, UNDELIVERED_STATES
+
+    from django.db.models import Q
+
+    states = Q(pk__in=[])
+    for status, reason in UNDELIVERED_STATES:
+        states |= Q(status=status, reason=reason)
+    return (
+        NotificationLog.objects.filter(
+            states, user_id=user_id, channel="push", data__has_key=FEED_MARKER,
+            notification_type=notification_type, data__event_id=event_id,
+        ).order_by("created_at").values_list("id", flat=True).first()
+    )
+
+
+def _push_delivered(event_id, recipient, template_version) -> bool:
+    """Was this event already delivered on push to this recipient, as this
+    type (``template_version``: the claim's own key, ``_template_version``)?
+    Read from the delivery claim itself, the same row that makes the send
+    exactly-once."""
+    if not event_id:
+        return False
+    from .models import NotificationDelivery
+
+    return NotificationDelivery.objects.filter(
+        event_id=event_id, channel="push", recipient=recipient,
+        template_version=template_version, state=NotificationDelivery.DELIVERED,
+    ).exists()
 
 
 def _push_devices_all_denied(user_id) -> bool:

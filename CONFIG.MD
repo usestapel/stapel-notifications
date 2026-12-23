@@ -133,12 +133,13 @@ All off until set: a host that sets none of these behaves as 0.31 did.
 | CATEGORIES | dict | settings | user-facing categories: `{key: {title_key, description_key?, default_channels?, mandatory?, critical_overrides_mute?}}`. A type joins one with `"category"` in `TYPES`; `checks.E009`–`E011` refuse an undeclared category, an unknown key or a bad priority. | no | {} |
 | QUIET_HOURS_CHANNELS | list[str] | settings | channels quiet hours hold; e-mail and telegram are never held unless listed. | no | [push, sms] |
 | QUIET_HOURS_DEFAULT_TIMEZONE | str | env | zone for a window saved without one when no device of the person reported a zone (then `settings.TIME_ZONE`, then UTC). | no | "" |
-| QUIET_HOURS_RELEASE | str | env | `digest` — several held pushes to one person go out as one `notifications.digest`; `each` — every held push replays. | no | digest |
+| QUIET_HOURS_RELEASE | str | env | `digest` — several held pushes of inbox items to one person go out as one `notifications.digest` (the rest one by one); `summary` (0.36.0) — when a window ends with more than one push held, ONE `notifications.digest` for all of them, inbox or not, exactly once per person and window end, the held items marked `digested`; a lone held push goes out as itself; `each` — every held push replays. Any other value releases one by one (as 0.35 did); `checks.W008` names it, `checks.W015` names `summary` with neither `FEED_INCLUDE_UNDELIVERED` nor the inbox on. A type opts out of the summary with `"summarize": False`. | no | digest |
 | QUIET_HOURS_RELEASE_SPREAD | int | env | seconds over which releases are spread, deterministically per person, so a window's end is not one burst. | no | 900 |
 | CRITICAL_BYPASSES_QUIET_HOURS | bool | env | a `critical` delivery ignores quiet hours. | no | true |
 | TIMEZONE_RESOLVER | callable \| dotted path | settings | `(user_id) -> IANA zone \| None`, asked before the zone saved with the window — for a host whose profile owns the zone. Never env. | no | None |
 | INBOX_RETENTION_DAYS | int | env | `manage.py prune_notification_inbox` default; 0 keeps everything. | no | 0 |
-| INBOX_URL | str | env | deep link a quiet-hours digest push opens. | no | "" |
+| INBOX_URL | str | env | deep link a quiet-hours digest push opens: the app's notification centre (inbox or feed screen). Empty: the digest links nowhere. | no | "" |
+| FEED_INCLUDE_UNDELIVERED | bool | env | (0.36.0) `GET feed/` also lists the pushes the person muted (category or group switch), held by quiet hours or that a `summary` digest stood for, each item with `delivery_state` (`delivered` \| `no_device` \| `muted` \| `held` \| `summarized`); muted items do not count in `unread_count` or the push badge; muted and held items send no socket frame. A type opts out with `"feed_when_undelivered": False`. Off: the 0.35 feed, key for key. | no | false |
 
 ### Route axes (0.34.0)
 

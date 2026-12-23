@@ -22,6 +22,7 @@ from stapel_notifications import realtime
 from stapel_notifications.dto import FeedItemResponse
 from stapel_notifications.models import NotificationLog, UserContact
 from stapel_notifications.services import process_notification
+from stapel_notifications.views import feed_item
 
 
 class _Capture(list):
@@ -73,7 +74,15 @@ def test_payload_is_field_for_field_the_rest_feed_item():
     )
     entry.created_at = timezone.now()
     payload = realtime.feed_item_payload(entry)
-    assert set(payload) == {f.name for f in dataclasses.fields(FeedItemResponse)}
+    # ``delivery_state`` is the one field present only while
+    # FEED_INCLUDE_UNDELIVERED is on — on the page and on the socket alike.
+    assert set(payload) == {f.name for f in dataclasses.fields(FeedItemResponse)} - {"delivery_state"}
+    assert set(payload) == set(feed_item(entry))
+    with override_settings(STAPEL_NOTIFICATIONS={"FEED_INCLUDE_UNDELIVERED": True}):
+        payload = realtime.feed_item_payload(entry)
+        assert set(payload) == {f.name for f in dataclasses.fields(FeedItemResponse)}
+        assert set(payload) == set(feed_item(entry))
+        assert payload["delivery_state"] == "delivered"
     assert payload["data"] == {"deep_link": "/listings/1"}
     assert payload["created_at"] == entry.created_at.isoformat()
 

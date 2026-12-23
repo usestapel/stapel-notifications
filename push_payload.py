@@ -168,7 +168,11 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "format": "uuid",
                     "description": (
                         "The feed row this push is (GET feed/ item id): mark it read "
-                        "with POST feed/read/ {ids:[notification_id]}."
+                        "with POST feed/read/ {ids:[notification_id]}. For the "
+                        "quiet-hours digest (notifications.digest) with "
+                        "FEED_INCLUDE_UNDELIVERED on it is the digest's journal "
+                        "row, which is no feed item: reading it marks the "
+                        "summarized items it stood for read."
                     ),
                 },
                 "notification_type": {"type": "string", "description": "Notification type, e.g. new_message."},
@@ -185,12 +189,14 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "type": "string",
                     "pattern": "^[0-9]+$",
                     "description": (
-                        "Unread count, this one included (decimal string): the "
-                        "inbox's when data.inbox_id is present or the message is "
-                        "the quiet-hours digest (notifications.digest, which only "
-                        "ever stands for inbox items), else the feed's. With "
-                        "NOTIFICATIONS_INBOX off there is neither, so it is "
-                        "always the feed's. \"0\" while NOTIFICATIONS_FEED and "
+                        "Unread count after this push (decimal string): the "
+                        "inbox's when data.inbox_id is present, or for the "
+                        "quiet-hours digest (notifications.digest) while "
+                        "FEED_INCLUDE_UNDELIVERED is off; else the feed's "
+                        "unread_count as GET feed/ reports it once this push is "
+                        "written (a feed item already read is not counted "
+                        "again). With NOTIFICATIONS_INBOX off it is always the "
+                        "feed's. \"0\" while NOTIFICATIONS_FEED and "
                         "NOTIFICATIONS_INBOX are both off: nothing can mark a "
                         "row read."
                     ),

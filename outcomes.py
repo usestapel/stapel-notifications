@@ -39,6 +39,9 @@ DUPLICATE = "duplicate"
 #: A push row (in the feed) whose every device reported permission denied:
 #: nothing was handed to a handset, by the person's own setting.
 DEVICES_DENIED = "devices_denied"
+#: A push held by quiet hours that went out as part of one digest push
+#: instead of on its own (``QUIET_HOURS_RELEASE = "summary"``, deferred.py).
+DIGESTED = "digested"
 
 REASONS = (
     PREFERENCE_OFF,
@@ -50,6 +53,7 @@ REASONS = (
     PROVIDER_FAILED,
     DUPLICATE,
     DEVICES_DENIED,
+    DIGESTED,
 )
 
 
@@ -87,6 +91,7 @@ __all__ = [
     "ChannelOutcome",
     "DEFERRED",
     "DEVICES_DENIED",
+    "DIGESTED",
     "DUPLICATE",
     "DispatchResult",
     "FAILED",

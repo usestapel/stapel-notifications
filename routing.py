@@ -270,10 +270,11 @@ NOTIFICATION_ROUTING = {
                                    "transactional": True,
                                    "destination_limits": [[3, 3600], [10, 86400]]},
     # The quiet-hours digest (deferred.py): one push for several held while
-    # the window was open. Never inboxed (each item already is) and never
-    # held itself.
+    # the window was open. Never inboxed (each item already is), never held
+    # itself, so never summarised or a muted/held feed item.
     "notifications.digest": {"channels": ["push"], "group": "system",
-                             "inbox": False, "quiet_hours": False},
+                             "inbox": False, "quiet_hours": False,
+                             "summarize": False, "feed_when_undelivered": False},
 
     # Org-provisioned account (org creates a login/password user directly) —
     # auth-class notification: mandatory, no unsubscribe, same as the other

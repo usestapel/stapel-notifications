@@ -106,6 +106,35 @@ def test_two_releasers_send_each_held_delivery_exactly_once():
     assert len(push_channel.mock_outbox) == ROUNDS
 
 
+def test_racing_releasers_send_one_summary_per_window_and_no_single_push():
+    """``QUIET_HOURS_RELEASE = "summary"``: three held pushes per recipient,
+    three releasers at once. Whatever rows each one wins, every recipient gets
+    exactly one summary and none of the held pushes on its own."""
+    users = [uuid.uuid4() for _ in range(ROUNDS)]
+    release_at = timezone.now() - dt.timedelta(minutes=1)
+    for user_id in users:
+        DevicePushToken.objects.create(user_id=user_id, token=f"tok-{user_id}", platform="ios")
+        for _ in range(3):
+            row = _hold(user_id, "push")
+            DeferredDelivery.objects.filter(pk=row.pk).update(release_at=release_at)
+
+    with override_settings(STAPEL_NOTIFICATIONS={**CONF, "QUIET_HOURS_RELEASE": "summary"}):
+        results = _race(deferred.release_due, deferred.release_due, deferred.release_due)
+
+    assert [exc for _, exc in results] == [None, None, None]
+    counts = [res for res, _ in results]
+    # A releaser that met a summary still in flight hands its rows back; the
+    # next run finds them covered.
+    with override_settings(STAPEL_NOTIFICATIONS={**CONF, "QUIET_HOURS_RELEASE": "summary"}):
+        counts.append(deferred.release_due())
+    assert sum(c["digests"] for c in counts) == ROUNDS
+    assert sum(c["failed"] for c in counts) == 0
+    assert DeferredDelivery.objects.count() == 0
+    kinds = [m["message"]["data"]["notification_type"] for m in push_channel.mock_outbox]
+    assert kinds == ["notifications.digest"] * ROUNDS
+    assert sorted(m["user_id"] for m in push_channel.mock_outbox) == sorted(map(str, users))
+
+
 def test_concurrent_duplicate_requests_write_one_inbox_item():
     for _ in range(ROUNDS):
         user_id = uuid.uuid4()

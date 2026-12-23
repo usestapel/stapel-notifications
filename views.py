@@ -72,9 +72,11 @@ from .errors import (
     ERR_404_DEVICE_NOT_FOUND,
     ERR_404_TOKEN_NOT_FOUND,
 )
-from .models import DevicePushToken, NotificationLog
+from .models import DevicePushToken
 from .quiet_hours import valid_timezone
+from . import feed as feed_rows
 from .realtime import broadcast_feed_read
+from .telemetry import client_data
 from .serializers import (
     DeviceListItemResponseSerializer,
     DeviceTokenRequestSerializer,
@@ -615,22 +617,42 @@ MAX_READ_IDS = 500
 
 
 def feed_queryset(user_id):
-    """The rows the feed IS: this recipient's delivered push notifications.
+    """The rows the feed IS — ``feed.feed_queryset``.
 
     One definition, three readers — the page, the unread count and the
     mark-as-read write. When these drifted apart is exactly when a badge
     would count rows the list does not show.
     """
-    return NotificationLog.objects.filter(
-        user_id=user_id,
-        status="sent",
-        channel="push",
-    )
+    return feed_rows.feed_queryset(user_id)
 
 
 def unread_count(user_id) -> int:
-    """Unread rows in this recipient's whole feed — not just a page."""
-    return feed_queryset(user_id).filter(read_at__isnull=True).count()
+    """Unread rows in this recipient's whole feed — not just a page (muted
+    rows excepted while ``FEED_INCLUDE_UNDELIVERED`` is on)."""
+    return feed_rows.unread_count(user_id)
+
+
+def feed_item(entry, response_cls=None) -> dict:
+    """One feed row as ``GET feed/`` (and the socket frame) carries it.
+    ``delivery_state`` only while ``FEED_INCLUDE_UNDELIVERED`` is on: a host
+    that has not switched it on reads the 0.35 item, key for key."""
+    from .serializers import FeedItemResponseSerializer
+
+    item = dict((response_cls or FeedItemResponseSerializer)(
+        FeedItemResponse(
+            id=entry.id,
+            notification_type=entry.notification_type,
+            title=entry.title,
+            body=entry.body,
+            data=client_data(entry.data),
+            created_at=entry.created_at.isoformat(),
+            read_at=entry.read_at.isoformat() if entry.read_at else None,
+            delivery_state=feed_rows.delivery_state(entry),
+        )
+    ).data)
+    if not feed_rows.include_undelivered():
+        item.pop("delivery_state", None)
+    return item
 
 
 class FeedPagination(CreatedAtAnchorPagination):
@@ -705,7 +727,10 @@ class NotificationFeedView(SerializerSeamMixin, APIView):
             "ordered by created_at desc. Each row carries `read_at` — null while "
             "unread — and the page envelope carries `unread_count`, the number of "
             "unread rows in the WHOLE feed, so a bell badge is answered by the "
-            "same request that fills the list."
+            "same request that fills the list. With FEED_INCLUDE_UNDELIVERED on "
+            "the feed also lists pushes that were muted, held by quiet hours or "
+            "summarized by a digest, each with `delivery_state`; muted rows are "
+            "not counted in `unread_count`."
         ),
         responses={200: FeedItemResponseSerializer(many=True)},
     )
@@ -717,20 +742,7 @@ class NotificationFeedView(SerializerSeamMixin, APIView):
         paginator.unread_count = unread_count(request.user.id)
 
         response_cls = self.get_response_serializer_class()
-        items = [
-            response_cls(
-                FeedItemResponse(
-                    id=entry.id,
-                    notification_type=entry.notification_type,
-                    title=entry.title,
-                    body=entry.body,
-                    data=entry.data,
-                    created_at=entry.created_at.isoformat(),
-                    read_at=entry.read_at.isoformat() if entry.read_at else None,
-                )
-            ).data
-            for entry in page
-        ]
+        items = [feed_item(entry, response_cls) for entry in page]
 
         return paginator.get_paginated_response(items)
 
@@ -804,7 +816,8 @@ class NotificationFeedReadView(SerializerSeamMixin, APIView):
 
         unread = feed_queryset(request.user.id).filter(read_at__isnull=True)
         if not mark_all:
-            unread = unread.filter(id__in=ids)
+            # By id — and a summary push's id reads what it summarised.
+            unread = feed_rows.read_queryset(request.user.id, ids)
 
         with transaction.atomic():
             # Read the ids BEFORE the update: after it they no longer match

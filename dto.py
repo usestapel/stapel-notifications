@@ -111,6 +111,7 @@ class FeedItemResponse:
         data: Extra data (deep links etc). Example: {"listing_id": "8f14e45f-ceea-467f-a0e6-0f2b4c1d9a3e"}
         created_at: ISO 8601 timestamp. Example: 2026-03-17T10:30:00Z
         read_at: ISO 8601 timestamp the recipient marked this read, or null while it is unread. Example: 2026-03-17T11:04:52Z
+        delivery_state: What became of the push, present only while FEED_INCLUDE_UNDELIVERED is on — delivered (a device got it), no_device (no device could show it), muted (the recipient switched it off; not counted in unread_count), held (quiet hours; sent when they end), summarized (sent as part of one digest push after quiet hours). Example: delivered
     """
     id: UUID
     notification_type: str
@@ -119,6 +120,7 @@ class FeedItemResponse:
     data: dict
     created_at: str
     read_at: Optional[str] = None
+    delivery_state: Optional[str] = None
 
 
 @dataclass
@@ -322,8 +324,12 @@ class NotificationCapabilities:
         feed: feed/ and feed/read/ — the push journal as a feed (NOTIFICATIONS_FEED). Example: true
         inbox: inbox/, inbox/unread-count/, inbox/read/ — the inbox (NOTIFICATIONS_INBOX). Example: false
         preferences: preferences/ — category switches and quiet hours (NOTIFICATIONS_PREFERENCES). Example: false
+        feed_undelivered: feed/ also lists muted, held and summarized pushes, each item with delivery_state (FEED_INCLUDE_UNDELIVERED). Example: false
+        quiet_hours_release: How pushes held by quiet hours go out when the window ends (QUIET_HOURS_RELEASE) — digest (one push for the held inbox items, the rest one by one), summary (one push for all of them; each feed item reads summarized), each (one by one). Example: digest
     """
     push_devices: bool
     feed: bool
     inbox: bool
     preferences: bool
+    feed_undelivered: bool
+    quiet_hours_release: str

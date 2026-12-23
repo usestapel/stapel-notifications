@@ -86,15 +86,22 @@ def feed_item_payload(entry) -> dict:
     ``GET /feed/`` — a frame with a shape of its own is how a client ends up
     with two notification models that drift.
     """
-    return {
+    from . import feed
+    from .telemetry import client_data
+
+    payload = {
         "id": str(entry.id),
         "notification_type": entry.notification_type,
         "title": entry.title,
         "body": entry.body,
-        "data": dict(entry.data or {}),
+        "data": client_data(entry.data),
         "created_at": entry.created_at.isoformat(),
         "read_at": entry.read_at.isoformat() if entry.read_at else None,
     }
+    # As on the page: only while FEED_INCLUDE_UNDELIVERED is on.
+    if feed.include_undelivered():
+        payload["delivery_state"] = feed.delivery_state(entry)
+    return payload
 
 
 def feed_read_payload(ids, all_read: bool, unread_count: int) -> dict:
