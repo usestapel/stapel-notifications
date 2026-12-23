@@ -86,8 +86,11 @@ A type that declares none of the new keys is delivered as before.
 - The web cancel text exists only for push engines that require a visible
   notification, and goes only where the ring was sent. Whether a device
   displayed the ring is not known, so a cancel may arrive for one nobody saw.
-- A cancel expires with its ring and is not sent after the ring's deadline: a
-  ring already on a device is then the client's to drop, by `data.deadline`.
+- A web cancel sent after its ring's deadline has `TTL: 0`: a browser that is
+  offline then keeps the ring's banner until the client drops it. Not tested in a
+  real browser.
+- Old cancel records are deleted only where `release_deferred_notifications` (or
+  `deferred.release_due`) runs.
 - An SMS cannot be silent, so it is held; one that expires while held is not sent.
 - With the inbox and `FEED_INCLUDE_UNDELIVERED` both off, a missed call in quiet
   hours is listed only when released in the morning. `CALL_TYPES` declares

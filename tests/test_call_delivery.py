@@ -5,6 +5,7 @@ use (``delivery_profile``, ``cancellation``); a type that declares none of them
 is covered by the golden tests, which this change leaves untouched.
 """
 import datetime as dt
+import hashlib
 import json
 import uuid
 from unittest import mock
@@ -21,6 +22,7 @@ from stapel_notifications import cancellation, checks, deferred, outcomes
 from stapel_notifications.call_types import CALL_TYPES
 from stapel_notifications.channels import push as push_channel
 from stapel_notifications.delivery_profile import (
+    CANCEL_LIFETIME,
     CONTRACT_DATA_KEYS,
     PUSH_DATA_MAX_BYTES,
     parse_deadline,
@@ -275,6 +277,30 @@ def test_a_long_or_odd_tag_fits_every_provider():
     assert tag_of("t", routing, {}) == ""
 
 
+def test_two_variables_cannot_run_into_each_other():
+    for template in ("x:{a}:{b}", "{a}{b}"):
+        pairs = [("1:2", "3"), ("1", "2:3"), ("1", ":23"), ("12", ":3"), ("1.2", "3")]
+        assert len({tag_of("t", {"collapse": template}, dict(zip("ab", p))) for p in pairs}) == len(pairs)
+
+
+@pytest.mark.parametrize("template,value,tag", [
+    ("call:{call_id}", "c1", "call:c1"),
+    ("call:{call_id}", "a:b", "call:a:b"),
+    ("{call_id}/{call_id}", "1", hashlib.sha256(b"1/1").hexdigest()),
+])
+def test_a_tag_of_one_variable_is_the_value_in_its_place(template, value, tag):
+    assert tag_of("t", {"collapse": template}, {"call_id": value}) == tag
+
+
+def test_an_unfilled_tag_stops_the_push_only(uid, outbox):
+    device(uid)
+    types = {"t.o": {"channels": ["push", "sms"], "group": "system", "collapse": "o:{oid}"}}
+    with conf(types, SMS_PROVIDER="mock"):
+        result = request(uid, "t.o", variables={}, phone="+15005550006")
+    assert result.reason("push") == outcomes.COLLAPSE_INVALID and outbox == []
+    assert result.channels["sms"].status == "sent"
+
+
 #: Read by ``str.format``, not by the renderer: each would stay as written, one
 #: tag for every call.
 UNREAD_TEMPLATES = ("call:{call_id!s}", "call:{call_id:}", "call:{call_id:>9}", "call:{звонок}",
@@ -379,38 +405,54 @@ def test_a_cancel_removes_the_ring_and_closes_its_items(uid, outbox):
     assert ring.read_at is not None and InboxItem.objects.get().read_at is not None
 
 
-def test_a_cancel_lives_no_longer_than_the_ring_it_ends(uid, outbox):
-    """A device that was offline gets neither once the ring's time is up."""
-    for platform in ("android", "ios", "web"):
+def assert_shows_nothing(message):
+    """What makes a native cancel safe at any time: no key a device displays,
+    sounds or counts by, in the message and in what FCM is handed."""
+    assert set(message) <= {"data", "android", "apns", "webpush"}
+    assert set(message["android"]) <= {"priority", "ttl", "collapse_key"}
+    assert set(message["apns"]) <= {"content_available", "expiration", "collapse_id"}
+    assert set(message.get("webpush", {})) <= {"headers"}
+    messaging = pytest.importorskip("firebase_admin.messaging")
+    from firebase_admin._messaging_encoder import MessageEncoder
+
+    wire = json.loads(json.dumps(
+        push_channel._fcm_message(messaging, "tok", message), cls=MessageEncoder))
+    assert "notification" not in wire and "notification" not in wire["android"]
+    assert "notification" not in wire.get("webpush", {})
+    assert wire["apns"]["payload"] == {"aps": {"content-available": 1}}
+    assert wire["apns"]["headers"]["apns-push-type"] == "background"
+
+
+@pytest.mark.parametrize("seconds", [10, 44, 45, 46, 4000])
+def test_a_native_cancel_has_its_own_lifetime_whatever_the_ring_s(uid, outbox, seconds):
+    """It shows nothing, so it may outlive the ring: a banner drawn by the
+    system stays on the phone until something takes it away."""
+    for platform in ("android", "ios"):
         device(uid, platform, platform)
     with conf():
         request(uid, "call.incoming")
-        cancel(uid, after(10))
-    rings = {e["platform"]: e["message"] for e in visible(outbox)}
-    ends = {e["platform"]: e["message"] for e in cancels(outbox)}
-    assert ends["android"]["android"]["ttl"] == 35
-    assert ends["ios"]["apns"]["expiration"] == int(after(45).timestamp())
-    assert ends["web"]["webpush"]["headers"]["TTL"] == "35"
-    # The same slot: one still queued is replaced, not followed.
-    assert ends["web"]["webpush"]["headers"]["Topic"] == rings["web"]["webpush"]["headers"]["Topic"]
+        assert cancel(uid, after(seconds)).delivered
+    rings, ends = ({e["platform"]: e["message"] for e in kind(outbox)} for kind in (visible, cancels))
+    assert CANCEL_LIFETIME == 3600
+    assert ends["android"]["android"]["ttl"] == 3600
+    assert ends["ios"]["apns"]["expiration"] == int(after(seconds + 3600).timestamp())
+    # The same slot: a ring still queued is replaced, not followed.
     assert ends["android"]["android"]["collapse_key"] == rings["android"]["android"]["collapse_key"]
     assert ends["ios"]["apns"]["collapse_id"] == rings["ios"]["apns"]["collapse_id"]
+    for message in ends.values():
+        assert_shows_nothing(message)
+        assert "cancel_title" not in message["data"]
 
 
-@pytest.mark.parametrize("ending", ["call.cancelled", "call.missed"])
-def test_after_the_ring_s_deadline_no_cancel_is_sent_and_its_items_still_close(uid, outbox, ending):
+@pytest.mark.parametrize("seconds,ttl", [(10, "35"), (44, "1"), (45, "0"), (46, "0"), (4000, "0")])
+def test_a_web_cancel_never_waits_longer_than_the_ring_would(uid, outbox, seconds, ttl):
+    """It may carry text. Past the ring's deadline: to an online browser or never."""
     device(uid, platform="web")
-    evening = NIGHT.replace(hour=21, minute=59, second=30)
-    quiet(uid)  # holds the missed call, which would otherwise replace the ring
     with conf():
-        request(uid, "call.incoming", evening, variables=call_vars(now=evening))
-        result = request(uid, ending, after(45, evening), variables=call_vars(now=evening))
-        assert InboxItem.objects.get(notification_type="call.incoming").read_at is not None
-        assert request(uid, "call.incoming", after(46, evening),
-                       variables=call_vars(now=after(46, evening))).reason("push") == outcomes.CANCELLED
-    if ending == "call.cancelled":
-        assert result.channels["push"] == outcomes.ChannelOutcome("skipped", outcomes.EXPIRED)
-    assert len(outbox) == 1 and not cancels(outbox)
+        request(uid, "call.incoming")
+        assert cancel(uid, after(seconds)).delivered
+    ring, end = (e["message"]["webpush"]["headers"] for e in outbox)
+    assert end["TTL"] == ttl and end["Topic"] == ring["Topic"]
 
 
 def test_a_web_cancel_is_also_bounded_by_the_ring_s_own_web_ttl(uid, outbox):
@@ -420,21 +462,44 @@ def test_a_web_cancel_is_also_bounded_by_the_ring_s_own_web_ttl(uid, outbox):
             request(uid, "call.incoming", variables=call_vars(call_id))
         cancel(uid, after(5))
         cancel(uid, after(20), call_id="c2")
-    first, second = ([e for e in cancels(outbox) if e["message"]["data"]["call_id"] == c]
-                     for c in ("c1", "c2"))
-    ttl = {e["device"]: e["message"] for e in first}
-    assert ttl[web.pk]["webpush"]["headers"]["TTL"] == "15"
-    assert ttl[phone.pk]["android"]["ttl"] == 40
-    assert [e["device"] for e in second] == [phone.pk]
+    for call_id, ttl in (("c1", "15"), ("c2", "0")):
+        got = {e["device"]: e["message"] for e in cancels(outbox)
+               if e["message"]["data"]["call_id"] == call_id}
+        assert got[web.pk]["webpush"]["headers"]["TTL"] == ttl
+        assert got[phone.pk]["android"]["ttl"] == CANCEL_LIFETIME
 
 
 def test_a_repeated_ring_is_cancelled_by_its_latest_deadline(uid, outbox):
-    device(uid)
+    device(uid, platform="web")
     with conf():
         request(uid, "call.incoming")
         request(uid, "call.incoming", after(30), variables=call_vars(now=after(30)))
         cancel(uid, after(50))
-    assert cancels(outbox)[0]["message"]["android"]["ttl"] == 25
+    assert cancels(outbox)[0]["message"]["webpush"]["headers"]["TTL"] == "25"
+
+
+def test_a_cancel_without_a_ring_deadline_does_not_wait_for_a_browser():
+    """A custom provider may compose one from its own data."""
+    message = compose(title="", body="", data={"cancel": "1", "tag": "t"}, platform="web")
+    assert message["webpush"]["headers"]["TTL"] == "0"
+
+
+@pytest.mark.parametrize("seconds", [44, 45, 46])
+@pytest.mark.parametrize("platform", ["android", "ios", "web"])
+def test_ring_timeout_missed_in_quiet_hours(uid, outbox, seconds, platform):
+    """Nobody answers at night: the missed call is held until the morning and the
+    ring's banner goes at once, though its deadline is what ended it."""
+    phone = device(uid, platform=platform)
+    quiet(uid)
+    with conf():
+        request(uid, "call.incoming", NIGHT, variables=call_vars(now=NIGHT))
+        device(uid, "late", platform)
+        result = request(uid, "call.missed", after(seconds, NIGHT), variables=call_vars(now=NIGHT))
+        assert InboxItem.objects.get(notification_type="call.incoming").read_at is not None
+    assert result.reason("push") == outcomes.QUIET_HOURS
+    (entry,) = cancels(outbox)
+    assert entry["device"] == phone.pk
+    assert_shows_nothing(entry["message"])
 
 
 @pytest.mark.parametrize("change", ["moved", "denied", "gone"])
@@ -640,6 +705,7 @@ def test_a_ring_in_flight_while_cancelled_is_taken_back(uid, outbox):
     with conf(), mock.patch.object(push_channel._MockPushProvider, "deliver", deliver):
         request(uid, "call.incoming")
     assert [e["device"] for e in cancels(outbox)] == [phone.pk]
+    assert_shows_nothing(cancels(outbox)[0]["message"])
 
 
 def test_a_missed_call_closes_the_ring_and_a_later_cancel_leaves_it_alone(uid, outbox):
@@ -659,7 +725,7 @@ def test_a_held_missed_call_takes_the_ring_away_at_once(uid, outbox):
     quiet(uid)
     with conf():
         request(uid, "call.incoming", evening, variables=call_vars(now=evening))
-        result = request(uid, "call.missed", after(40, evening))
+        result = request(uid, "call.missed", after(46, evening))
         assert result.reason("push") == outcomes.QUIET_HOURS
         assert len(cancels(outbox)) == 1
         with at(NIGHT + dt.timedelta(hours=10)):
@@ -724,11 +790,13 @@ def test_an_fcm_cancel_has_no_notification_anywhere():
     assert '"notification"' not in json.dumps(wire)
     assert wire["apns"]["payload"] == {"aps": {"content-available": 1}}
     assert wire["apns"]["headers"]["apns-push-type"] == "background"
-    assert wire["apns"]["headers"]["apns-expiration"] == data["deadline"]
-    assert wire["android"]["ttl"] == "30s"
+    assert wire["apns"]["headers"]["apns-expiration"] == str(int(after(3600).timestamp()))
+    assert wire["android"]["ttl"] == "3600s"
     assert "cancel_title" not in wire["data"]
     assert web["data"]["cancel_title"] == "Call ended"
     assert web["webpush"]["headers"]["TTL"] == "30"
+    with at(after(30)):
+        assert _fcm(data, "web")["webpush"]["headers"]["TTL"] == "0"
 
 
 # ── The declaration ─────────────────────────────────────────────

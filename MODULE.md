@@ -987,7 +987,7 @@ before. `checks.E014` refuses a malformed declaration at startup.
 | Key | Value | Effect |
 |---|---|---|
 | `expires` | variable name, or seconds | Past the deadline: `skipped`/`expired`, asked at intake, at a quiet-hours release (before any digest or summary is counted) and right before the provider. Seconds count from the original bus event, whatever redelivery or release this is. A request with no readable deadline (missing, no offset, milliseconds) is `skipped`/`expires_invalid`, with a warning and the counter `notifications_expires_invalid_total{type}`. The inbox item is written either way |
-| `collapse` | `"call:{call_id}"` | `data.tag`: a later push with the tag replaces this one. It names one occurrence. A placeholder is `{name}` in ASCII, without a conversion or format spec (`E014`). A request that leaves one unfilled is `skipped`/`collapse_invalid`, with a warning; a cancel that does is ignored |
+| `collapse` | `"call:{call_id}"` | `data.tag`: a later push with the tag replaces this one. It names one occurrence. A placeholder is `{name}` in ASCII, without a conversion or format spec (`E014`). A request that leaves one unfilled is not pushed (`skipped`/`collapse_invalid`, with a warning; other channels are sent); a cancel that does is ignored. With two or more variables each value is written with its length first (`3.abc`) |
 | `push_data` | list of variables | Added to the push `data` as strings. None is added without it. Contract keys (`docs/push.json`) and FCM/APNs names are refused. Over 2048 bytes the push is refused: `skipped`/`push_data_too_large` |
 | `cancels` | a type | Remove that type's notification without a replacement |
 | `supersedes` | a type | Replace that type's notification under the same tag |
@@ -1016,11 +1016,13 @@ later. The target must be another registered type, declare `collapse` and
   held, muted, expired or never sent gets none (`not_shown`); one whose devices
   are gone or belong to someone else by now, `no_address`. It has no journal
   row, feed or inbox item, and passes mutes, quiet hours and budgets.
-- A cancel lives no longer than the ring could still be delivered: its `ttl`,
-  `apns-expiration` and web `TTL` end at the ring's deadline (on web also at the
-  ring's own `PUSH_WEB_TTL`), under the same collapse key and `Topic`, so it
-  replaces a ring still queued. Past that no cancel is sent (`expired`); the
-  feed and inbox items are closed all the same.
+- A cancel is sent before and after the ring's deadline, under the ring's
+  collapse key and `Topic`, so it replaces a ring still queued. On Android and
+  iOS it is data only and shows nothing: it waits up to 3600 s for an offline
+  phone (`delivery_profile.CANCEL_LIFETIME`, a constant), whatever the deadline.
+  On web it may carry text, so its `TTL` ends when the ring could last be
+  delivered (its deadline, or its own `PUSH_WEB_TTL` if sooner), and is `0` past
+  that: a browser online at that moment gets it, an offline one never does.
 - A cancel type cannot carry visible content past a mute: natively the push is
   data only. Only platform `web`, and only a device that was sent the ring,
   gets `data.cancel_title`, the type's `push_title` (`TEXT` overrides it). It
@@ -1031,8 +1033,9 @@ later. The target must be another registered type, declare `collapse` and
 - A late target is stopped by a tombstone for 86400 s. The rule: longer than
   any target lives, so a target's deadline is capped at 82800 s after its
   original event. One that arrives after the tombstone is gone is past its own
-  deadline. `release_deferred_notifications` deletes old tombstones, up to 1000
-  a run.
+  deadline. Old cancel records are deleted only where
+  `release_deferred_notifications` (or `deferred.release_due`) runs, up to 1000 a
+  run.
 - A custom push provider takes part by adding
   `cancel(user_id, data, devices) -> PushReport` and reporting per-device
   outcomes from `deliver`. Without `cancel` nothing is sent
@@ -1042,8 +1045,8 @@ later. The target must be another registered type, declare `collapse` and
 remove the notification shown under `data.tag` and display nothing. On web the
 service worker shows `cancel_title` under the same tag, silent, and closes it
 at once. A cancel may arrive for a ring the person never saw: close by tag, and
-show nothing new unless the push engine requires it. Drop a ring after
-`data.deadline`: no cancel follows it then.
+show nothing new unless the push engine requires it. Carry a cancel out after
+`data.deadline` too; a ring the client draws itself it drops at that moment.
 
 ### Call types — `call_types.CALL_TYPES`
 
@@ -1087,8 +1090,9 @@ request_notification(
 - The web cancel text exists only for push engines that require a visible
   notification, and goes only where the ring was sent. Whether a device
   displayed the ring is not known here.
-- A `call.missed` that is held and requested after the ring's deadline takes
-  nothing off the devices: the client drops the ring by `data.deadline`.
+- A web cancel sent after the ring's deadline has `TTL: 0`. Not tested in a real
+  browser. One that is offline then keeps the ring's banner until the client
+  drops it by `data.deadline`.
 - An SMS cannot be silent: it is held, and one that expires while held is not sent.
 - With the inbox and `FEED_INCLUDE_UNDELIVERED` both off, a missed call in quiet
   hours is listed only once it is released. `CALL_TYPES` declares `inbox: True`,

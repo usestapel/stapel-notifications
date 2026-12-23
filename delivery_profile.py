@@ -18,7 +18,7 @@ spelled here and nowhere else; ``checks.E014`` refuses a malformed one.
     under which a later push replaces this one on the device. It must name
     ONE occurrence, not a stream of them. A placeholder is ``{name}`` in ASCII
     and nothing more (``tag_variables``). A request that leaves one unfilled is
-    not sent (``skipped`` / ``collapse_invalid``): one tag shared by several
+    not pushed (``skipped`` / ``collapse_invalid``): one tag shared by several
     occurrences would let the end of one stop another.
 ``"push_data"``
     Names of variables added to the push ``data``. No variable is added
@@ -68,6 +68,10 @@ PUSH_DATA_MAX_BYTES = 2048
 _TAG_MAX = 64
 _PLAIN_TAG = re.compile(r"\A[A-Za-z0-9:._-]+\Z")
 _PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+#: Seconds a cancel may wait for a phone that is offline. It shows nothing
+#: there, so it does not end with the ring; on web see ``push_payload``.
+CANCEL_LIFETIME = 3600
 
 #: FCM refuses a longer time-to-live.
 _TTL_MAX = 28 * 24 * 3600
@@ -224,7 +228,11 @@ def tag_of(notification_type: str, routing: dict | None, variables: dict | None)
             notification_type, COLLAPSE, ", ".join(missing),
         )
         return ""
-    text = _PLACEHOLDER.sub(lambda m: str(variables[m.group(1)]), template)
+    values = {n: str(variables[n]) for n in names}
+    if len(values) > 1:
+        # Length first, so no value can run into the next: 1:2 + 3 is not 1 + 2:3.
+        values = {n: f"{len(v)}.{v}" for n, v in values.items()}
+    text = _PLACEHOLDER.sub(lambda m: values[m.group(1)], template)
     if len(text) <= _TAG_MAX and _PLAIN_TAG.match(text):
         return text
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -266,6 +274,7 @@ def _push_data(routing, variables) -> dict:
 
 __all__ = [
     "CANCELS",
+    "CANCEL_LIFETIME",
     "COLLAPSE",
     "CONTRACT_DATA_KEYS",
     "DeliveryProfile",

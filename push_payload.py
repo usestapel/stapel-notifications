@@ -13,7 +13,7 @@ client needs as numbers (``badge``) are repeated in the platform blocks.
 """
 from __future__ import annotations
 
-from .delivery_profile import remaining_seconds, tag_ref
+from .delivery_profile import CANCEL_LIFETIME, now_epoch, remaining_seconds, tag_ref
 from .routing import VALID_GROUPS
 
 #: Version of the payload contract, emitted as ``data.v``. A client that
@@ -214,8 +214,8 @@ PUSH_PAYLOAD_SCHEMA: dict = {
             "description": (
                 "Sent instead of a PushMessage to a device that was sent a "
                 "notification which is over: data only, nothing to display. It "
-                "expires with that notification and replaces it if still queued, so "
-                "it may arrive for one the device never received."
+                "replaces that notification if it is still queued, so it may arrive "
+                "for one the device never received."
             ),
             "required": ["data", "android", "apns"],
             "additionalProperties": False,
@@ -235,7 +235,9 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                         "ttl": {
                             "type": "integer",
                             "minimum": 1,
-                            "description": "Seconds left before data.deadline.",
+                            "description": (
+                                f"{CANCEL_LIFETIME}: it shows nothing, so it may outlive data.deadline."
+                            ),
                         },
                         "collapse_key": {"type": "string"},
                     },
@@ -248,7 +250,7 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                         "content_available": {"type": "boolean", "const": True},
                         "expiration": {
                             "type": "integer",
-                            "description": "Header `apns-expiration`: data.deadline.",
+                            "description": f"Header `apns-expiration`: {CANCEL_LIFETIME} s after sending.",
                         },
                         "collapse_id": {"type": "string", "maxLength": 64},
                     },
@@ -260,6 +262,10 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "properties": {
                         "headers": {
                             "type": "object",
+                            "description": (
+                                "`TTL` is the time left before data.deadline, and \"0\" "
+                                "past it: only a browser that is online then receives it."
+                            ),
                             "additionalProperties": {"type": "string"},
                         },
                     },
@@ -345,7 +351,8 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "description": (
                         "Unix seconds after which the notification is worthless; do not "
                         "show it later. Absent for a type that declares no `expires`. "
-                        "With `cancel`: when the notification it ends could last arrive."
+                        "With `cancel`: when the notification it ends could last arrive; "
+                        "carry the cancel out after it too."
                     ),
                 },
                 "silent": {
@@ -504,9 +511,9 @@ def compose(*, title: str, body: str, data: dict, platform: str | None = None) -
         del apns["sound"]
         apns["interruption_level"] = "passive"
     tag = data.get("tag")
-    ttl = remaining_seconds(float(data["deadline"])) if data.get("deadline") else None
     if data.get("cancel"):
-        return _cancel_message(data, tag, platform, ttl)
+        return _cancel_message(data, tag, platform)
+    ttl = remaining_seconds(float(data["deadline"])) if data.get("deadline") else None
     if ttl:
         android["ttl"] = ttl
         apns["expiration"] = int(float(data["deadline"]))
@@ -527,29 +534,31 @@ def compose(*, title: str, body: str, data: dict, platform: str | None = None) -
     return message
 
 
-def _cancel_message(data: dict, tag, platform, ttl: int | None) -> dict:
+def _cancel_message(data: dict, tag, platform) -> dict:
     """Remove the notification shown under ``tag``: data only, no title, body,
     sound or badge anywhere. ``cancel_title`` is for a web service worker, which
     some engines oblige to show something; no other platform receives it.
 
-    ``data.deadline`` is the last moment the ring itself could be delivered:
-    a device that comes online after it must not receive the cancel either."""
+    Natively it shows nothing, so it waits ``CANCEL_LIFETIME`` for the device,
+    before or after the ring's deadline: a banner the system drew stays until
+    something removes it. On web it may carry text, so it waits only while the
+    ring itself could still be delivered (``data.deadline``); past that the TTL
+    is 0, for a browser that is online now or for none."""
     web = platform == "web"
+    now = now_epoch()
     message = {
         "data": {k: str(v) for k, v in data.items() if web or k != "cancel_title"},
-        "android": {"priority": "high"},
-        "apns": {"content_available": True},
+        "android": {"priority": "high", "ttl": CANCEL_LIFETIME},
+        "apns": {"content_available": True, "expiration": int(now) + CANCEL_LIFETIME},
     }
     if tag:
         message["android"]["collapse_key"] = tag
         message["apns"]["collapse_id"] = tag
-    if ttl:
-        message["android"]["ttl"] = ttl
-        message["apns"]["expiration"] = int(float(data["deadline"]))
     if web:
+        wait = int(min(max(float(data.get("deadline") or 0) - now, 0), CANCEL_LIFETIME))
         message["webpush"] = {"headers": {
             "Urgency": "high",
-            **({"TTL": str(ttl)} if ttl else {}),
+            "TTL": str(wait),
             **({"Topic": tag_ref(tag)} if tag else {}),
         }}
     return message

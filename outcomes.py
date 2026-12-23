@@ -48,7 +48,7 @@ DIGESTED = "digested"
 EXPIRED = "expired"
 #: The type declares a deadline and the request carried no readable one.
 EXPIRES_INVALID = "expires_invalid"
-#: The type declares a tag (``"collapse"``) and the request does not fill it.
+#: The type declares a tag (``"collapse"``) and the request does not fill it: not pushed.
 COLLAPSE_INVALID = "collapse_invalid"
 #: Cancelled or superseded before it could be sent (cancellation.py).
 CANCELLED = "cancelled"

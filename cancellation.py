@@ -18,10 +18,12 @@ Either one ends the target for this person and tag:
 * a cancel goes to exactly the devices the target's push was SENT to
   (``NotificationLog.device_outcomes``), each at most once. A target that was
   held, muted, expired or never sent went nowhere, so nothing is sent;
-* a cancel lives no longer than the target could still be delivered. A push
-  service accepts a push for a device that is offline, so "sent" is not
-  "displayed": a cancel that outlived the target could be the only thing such
-  a device receives. Past the target's deadline no cancel is sent at all;
+* a cancel is sent before and after the target's deadline: a ring nobody
+  answered ends at its deadline, and the banner the system drew is still there.
+  On Android and iOS it shows nothing and waits ``CANCEL_LIFETIME`` for an
+  offline device. On web it may carry text, and "sent" is not "displayed": it
+  waits no longer than the target could still be delivered, and past that goes
+  only to a browser that is online (``push_payload``);
 * a target that arrives late (reordering, a redelivery, a send in flight) is
   stopped by a tombstone, ``TOMBSTONE_TTL`` = 86400 s. Rule: it outlives any
   target. A cancellable type must declare ``expires`` (``checks.E014``) and
@@ -56,7 +58,6 @@ from .outcomes import (
     CANCEL_UNSUPPORTED,
     CANCELLED,
     DUPLICATE,
-    EXPIRED,
     FAILED,
     NO_ADDRESS,
     NOT_SHOWN,
@@ -195,7 +196,8 @@ def _mark_read(user_id, target: str, tag: str) -> None:
 def _sent_to(user_id, target: str, tag: str) -> dict:
     """``{device pk: (journal row id, last whole second the push can arrive)}``
     of the devices the target was sent to, by its latest push to each. A row
-    without a deadline (``checks.E014`` refuses the declaration) counts as past."""
+    without a deadline (``checks.E014`` refuses the declaration) counts as past:
+    its web cancel does not wait."""
     rows = NotificationLog.objects.filter(
         user_id=user_id, channel="push", notification_type=target, status=SENT,
         **{f"data__{TAG_REF_KEY}": tag_ref(tag)},
@@ -230,8 +232,8 @@ def replaced_on(user_id, target: str, tag: str, device_outcomes) -> None:
 
 def withdraw(user_id, target: str, tag: str, *, variables: dict,
              language: str | None = None, late: bool = False) -> ChannelOutcome:
-    """Send the bare cancel to every device the target was sent to and can
-    still arrive at, unless it was told already or had the target replaced.
+    """Send the bare cancel to every device the target was sent to, unless it
+    was told already or had the target replaced.
 
     ``late``: the target's push was in flight while it was ended, so it
     arrived after whatever was sent then. That is claimed apart."""
@@ -243,11 +245,6 @@ def withdraw(user_id, target: str, tag: str, *, variables: dict,
     sent_to = _sent_to(user_id, target, tag)
     if not sent_to:
         return ChannelOutcome(SKIPPED, NOT_SHOWN)
-    # A time-to-live is a whole second at least.
-    earliest = now_epoch() + 1
-    sent_to = {pk: row for pk, row in sent_to.items() if row[1] >= earliest}
-    if not sent_to:
-        return ChannelOutcome(SKIPPED, EXPIRED)
     cancel_type = _cancel_type_of(target)
     routing = get_routing(cancel_type) or {}
     profile = profile_of(cancel_type, {

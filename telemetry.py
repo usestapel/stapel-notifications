@@ -68,7 +68,7 @@ JOURNAL_KEYS = frozenset({
 #: table keeps them on ``save()``, and no client sees them
 #: (``client_data``). ``push_tag_ref`` is the digest of a cancellable push's
 #: tag (``cancellation``), by which a cancel finds the row; ``push_deadline`` and
-#: ``push_web_deadline`` bound how long that cancel may live.
+#: ``push_web_deadline`` bound how long that cancel may wait for a browser.
 INTERNAL_KEYS = frozenset({
     "sent_at_epoch", "digest_event_id", "push_tag_ref", "push_deadline", "push_web_deadline",
 })

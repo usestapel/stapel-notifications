@@ -1153,10 +1153,12 @@ def _profile_refusal(profile: DeliveryProfile, channel: str) -> str:
         return EXPIRES_INVALID
     if profile.expired():
         return EXPIRED
-    if profile.tag_invalid:
-        return COLLAPSE_INVALID
-    if channel == "push" and profile.push_data_too_large:
-        return PUSH_DATA_TOO_LARGE
+    if channel == "push":
+        # Facts of a push; another channel is sent without them.
+        if profile.tag_invalid:
+            return COLLAPSE_INVALID
+        if profile.push_data_too_large:
+            return PUSH_DATA_TOO_LARGE
     return ""
 
 
