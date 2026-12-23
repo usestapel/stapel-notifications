@@ -85,3 +85,30 @@ def test_a_digest_type_without_channels_is_not_routed_to_push():
 def test_a_tuple_or_a_set_is_sent_like_a_list(kind):
     with conf(kind(["push"])):
         assert get_channels("t.bare") == ["push"]
+
+
+def test_a_set_gives_one_order_whatever_order_it_iterates_in():
+    class Ordered(set):
+        def __init__(self, *names):
+            super().__init__(names)
+            self.names = names
+
+        def __iter__(self):
+            return iter(self.names)
+
+    for names in (("sms", "push", "email"), ("push", "email", "sms")):
+        with conf(Ordered(*names)):
+            assert get_channels("t.bare") == ["email", "push", "sms"]
+
+
+@pytest.mark.parametrize("channels", [[], (), set(), frozenset()])
+def test_an_empty_container_is_no_channels_without_a_complaint(channels, caplog):
+    with conf(channels):
+        assert process_notification("t.bare", str(uuid.uuid4()), {}).channels == {}
+    assert "E016" not in caplog.text
+
+
+def test_a_missing_list_is_still_named_at_send_time(caplog):
+    with conf(MISSING):
+        process_notification("t.bare", str(uuid.uuid4()), {})
+    assert "E016" in caplog.text

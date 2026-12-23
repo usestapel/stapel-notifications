@@ -30,7 +30,7 @@ from .labels import labels_for
 from .language import resolve as resolve_language
 from .raw_content import apply_policy as apply_raw_content_policy
 from .realtime import broadcast_feed_item
-from .routing import _channel_list, get_routing, unsubscribe_allowed
+from .routing import _CHANNEL_CONTAINERS, _channel_list, get_routing, unsubscribe_allowed
 from .telemetry import telemetry
 from .translation_keys import NOTIFICATION_KEYS, keys_for_type
 from .channels.registry import ChannelMessage, get_channel, registered_channels
@@ -589,7 +589,7 @@ def process_notification(
 
     group = routing.get("group", "")
     routed = _channel_list(routing)
-    if not routed and routing.get("channels") != []:
+    if not isinstance(routing.get("channels"), _CHANNEL_CONTAINERS):
         logger.error(
             "notifications: %s has no list of channels, so it is sent nowhere "
             "(notifications.E016)", notification_type,
@@ -783,11 +783,6 @@ def process_notification(
         # A refusal of the push alone (its tag, its data) goes on to the skip
         # branch below, where the recipient's own switch and ``drop`` come first.
         if refusal and refusal not in (COLLAPSE_INVALID, PUSH_DATA_TOO_LARGE):
-            if refusal == PUSH_DATA_TOO_LARGE:
-                logger.error(
-                    "notifications: %s not pushed — its push_data is over %d bytes",
-                    notification_type, PUSH_DATA_MAX_BYTES,
-                )
             _journal_skip(result, notification_type, channel, refusal, user_id, lang)
             continue
         # FEED_INCLUDE_UNDELIVERED: the one feed item this event already has
@@ -834,6 +829,11 @@ def process_notification(
                 skip_reason = QUIET_HOURS
         # The recipient's own switch, and a quiet-hours drop, outrank the refusal.
         skip_reason = skip_reason or refusal
+        if skip_reason == PUSH_DATA_TOO_LARGE:
+            logger.error(
+                "notifications: %s not pushed — its push_data is over %d bytes",
+                notification_type, PUSH_DATA_MAX_BYTES,
+            )
         if channel == "push" and decision.mode == quiet_hours.SILENT:
             msg = dataclasses.replace(msg, silent=True)
         if skip_reason:

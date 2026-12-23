@@ -392,10 +392,15 @@ def _channel_list(routing: dict | None) -> list[str]:
     """The channels of a routing entry, always as a list.
 
     A ``channels`` that is missing or no list (``checks.E016``) names nowhere
-    to send: every reader gets ``[]``.
+    to send: every reader gets ``[]``. A set is sorted, so that every process
+    reads the same order.
     """
     channels = (routing or {}).get("channels")
-    return list(channels) if isinstance(channels, _CHANNEL_CONTAINERS) else []
+    if not isinstance(channels, _CHANNEL_CONTAINERS):
+        return []
+    if isinstance(channels, (set, frozenset)):
+        return sorted(channels, key=str)
+    return list(channels)
 
 
 def get_channels(notification_type: str) -> list[str]:

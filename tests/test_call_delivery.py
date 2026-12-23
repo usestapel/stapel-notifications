@@ -417,7 +417,16 @@ def test_push_data_over_the_limit_refuses_the_push_by_name(uid, outbox, caplog):
         over = request(uid, "t.big", variables={"blob": "x" * (PUSH_DATA_MAX_BYTES - 3)})
     assert fits.delivered and len(outbox) == 1
     assert over.reason("push") == outcomes.PUSH_DATA_TOO_LARGE
-    assert "t.big" in caplog.text
+    assert oversize_lines(caplog) == ["t.big"]
+
+
+def oversize_lines(caplog):
+    """The types the services logger named as refused for their ``push_data``."""
+    return [
+        r.args[0] for r in caplog.records
+        if r.name == "stapel_notifications.services" and r.levelname == "ERROR"
+        and "over 2048 bytes" in r.getMessage()
+    ]
 
 
 # ── The end of a ring ───────────────────────────────────────────
@@ -948,7 +957,7 @@ def test_new_event_ids_under_one_dedup_key_add_one_feed_item(uid, outbox):
 
 
 @pytest.mark.parametrize("reason", [outcomes.PREFERENCE_OFF, outcomes.QUIET_HOURS])
-def test_the_recipients_own_switch_outranks_oversized_push_data(uid, outbox, reason):
+def test_the_recipients_own_switch_outranks_oversized_push_data(uid, outbox, reason, caplog):
     device(uid)
     types = {"t.big": {"channels": ["push"], "group": "system", "push_data": ["blob"],
                        "quiet_hours": "drop"}}
@@ -960,6 +969,7 @@ def test_the_recipients_own_switch_outranks_oversized_push_data(uid, outbox, rea
         result = request(uid, "t.big", NIGHT, variables={"blob": "x" * PUSH_DATA_MAX_BYTES})
         assert result.reason("push") == reason and outbox == []
         assert feed_of(uid) == [("muted", reason)]
+    assert oversize_lines(caplog) == []
 
 
 def test_oversized_push_data_claims_no_feed_item(uid, outbox):
