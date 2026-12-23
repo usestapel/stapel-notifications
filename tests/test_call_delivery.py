@@ -1,0 +1,646 @@
+"""A ring is not an ordinary notification: it has a deadline, one banner, and an end.
+
+``call_types.CALL_TYPES`` declares it through the per-type keys any host may
+use (``delivery_profile``, ``cancellation``); a type that declares none of them
+is covered by the golden tests, which this change leaves untouched.
+"""
+import datetime as dt
+import json
+import uuid
+from unittest import mock
+
+import jsonschema
+import pytest
+from django.test import override_settings
+from django.utils import timezone
+from stapel_core.bus import Event
+from stapel_core.kafka.events import EventType
+
+from stapel_notifications import cancellation, checks, deferred, outcomes
+from stapel_notifications.call_types import CALL_TYPES
+from stapel_notifications.channels import push as push_channel
+from stapel_notifications.delivery_profile import (
+    CONTRACT_DATA_KEYS,
+    PUSH_DATA_MAX_BYTES,
+    parse_deadline,
+    tag_of,
+)
+from stapel_notifications.intake import handle_notification_requested
+from stapel_notifications.models import (
+    DeferredDelivery,
+    DevicePushToken,
+    InboxItem,
+    NotificationDelivery,
+    NotificationLog,
+    QuietHours,
+    UserNotificationSettings,
+)
+from stapel_notifications.push_payload import PUSH_PAYLOAD_SCHEMA, compose
+from stapel_notifications.services import process_notification
+
+pytestmark = pytest.mark.django_db
+
+T0 = dt.datetime(2026, 6, 1, 12, 0, tzinfo=dt.timezone.utc)
+NIGHT = T0.replace(hour=23)
+
+
+def at(moment):
+    return mock.patch("django.utils.timezone.now", return_value=moment)
+
+
+def after(seconds, base=T0):
+    return base + dt.timedelta(seconds=seconds)
+
+
+def conf(types=None, **extra):
+    return override_settings(STAPEL_NOTIFICATIONS={
+        "PUSH_PROVIDER": "mock", "NOTIFICATIONS_INBOX": True,
+        "QUIET_HOURS_RELEASE_SPREAD": 0,
+        "TYPES": {**CALL_TYPES, **(types or {})}, **extra,
+    })
+
+
+@pytest.fixture
+def outbox():
+    push_channel.mock_outbox.clear()
+    yield push_channel.mock_outbox
+    push_channel.mock_outbox.clear()
+
+
+@pytest.fixture
+def uid():
+    return str(uuid.uuid4())
+
+
+def device(uid, name="a", platform="android", **kw):
+    return DevicePushToken.objects.create(user_id=uid, token=f"{uid}-{name}", platform=platform, **kw)
+
+
+def call_vars(call_id="c1", now=T0, **extra):
+    return {
+        "call_id": call_id, "caller_id": str(uuid.uuid4()), "caller_name": "Ann",
+        "thread_key": "t-1", "media": "video",
+        "expires_at": after(45, now).isoformat(), **extra,
+    }
+
+
+def request(uid, ntype, now=T0, event_id=None, variables=None, **kw):
+    with at(now):
+        return process_notification(
+            ntype, uid, variables if variables is not None else call_vars(),
+            event_id=event_id or str(uuid.uuid4()), **kw)
+
+
+def bus_event(uid, ntype, requested, variables, event_id=None):
+    return Event(
+        event_type=EventType.NOTIFICATION_REQUESTED, service="video",
+        payload={"notification_type": ntype, "user_id": uid, "variables": variables},
+        timestamp=int(requested.timestamp() * 1000),
+        **({"event_id": event_id} if event_id else {}),
+    )
+
+
+def quiet(uid):
+    QuietHours.objects.create(user_id=uid, enabled=True, start=dt.time(22), end=dt.time(8), timezone="UTC")
+
+
+def cancels(outbox):
+    return [e for e in outbox if e["message"]["data"].get("cancel")]
+
+
+def visible(outbox):
+    return [e for e in outbox if not e["message"]["data"].get("cancel")]
+
+
+# ── The deadline ────────────────────────────────────────────────
+
+
+def test_a_ring_carries_its_remaining_time_on_every_platform(uid, outbox):
+    for platform in ("android", "ios", "web"):
+        device(uid, platform, platform)
+    with conf():
+        assert request(uid, "call.incoming", after(5)).delivered
+    sent = {e["platform"]: e["message"] for e in outbox}
+    assert sent["android"]["android"]["ttl"] == 40
+    assert sent["android"]["android"]["priority"] == "high"
+    assert sent["ios"]["apns"]["expiration"] == int(after(45).timestamp())
+    assert sent["web"]["webpush"]["headers"]["TTL"] == "40"
+    assert sent["web"]["data"]["deadline"] == str(int(after(45).timestamp()))
+
+
+def test_a_ring_past_its_deadline_is_not_sent(uid, outbox):
+    device(uid)
+    with conf():
+        result = request(uid, "call.incoming", after(45))
+    assert result.reason("push") == outcomes.EXPIRED
+    assert outbox == []
+    row = NotificationLog.objects.get()
+    assert (row.status, row.reason) == ("skipped", "expired")
+
+
+def test_the_deadline_is_asked_again_right_before_the_provider(uid, outbox):
+    """It passes between the first check and the send."""
+    device(uid)
+    clock = mock.Mock(return_value=T0)
+
+    def slow_claim(*args):
+        clock.return_value = after(60)
+        return True
+
+    with conf(), mock.patch("django.utils.timezone.now", clock), mock.patch(
+        "stapel_notifications.services.claim_delivery", slow_claim,
+    ):
+        result = process_notification("call.incoming", uid, call_vars(), event_id="e1")
+    assert result.reason("push") == outcomes.EXPIRED
+    assert outbox == []
+
+
+def test_a_held_ring_is_not_sent_late(uid, outbox):
+    device(uid)
+    quiet(uid)
+    held = {"t.ring": {"channels": ["push"], "group": "system", "expires": "until"}}
+    with conf(held):
+        until = NIGHT + dt.timedelta(hours=8)
+        assert request(uid, "t.ring", NIGHT, variables={"until": until.isoformat()}).reason(
+            "push") == outcomes.QUIET_HOURS
+        with at(NIGHT + dt.timedelta(hours=9, minutes=1)):
+            deferred.release_due()
+    assert outbox == []
+    assert DeferredDelivery.objects.count() == 0
+    assert NotificationLog.objects.filter(reason="expired").exists()
+
+
+@pytest.mark.parametrize("value", [None, "", "soon", "2026-06-01T12:00:45", True, 1780315245000, "nan"])
+def test_a_ring_without_a_readable_deadline_is_refused_by_name(uid, outbox, value, caplog):
+    device(uid)
+    with conf(), mock.patch("stapel_core.observability.metrics.counter") as counter:
+        result = request(uid, "call.incoming", variables=call_vars(expires_at=value))
+    assert result.reason("push") == outcomes.EXPIRES_INVALID
+    assert outbox == []
+    assert "call.incoming" in caplog.text
+    counter.assert_called_once_with(
+        "notifications_expires_invalid_total", labels={"type": "call.incoming"})
+
+
+def test_a_deadline_is_read_as_iso_or_unix_seconds():
+    want = after(45).timestamp()
+    assert parse_deadline(after(45)) == parse_deadline(after(45).isoformat()) == want
+    assert parse_deadline(want) == parse_deadline(str(want)) == want
+    assert parse_deadline("2026-06-01T12:00:45Z") == want
+
+
+SECONDS = {"t.short": {"channels": ["push"], "group": "system", "expires": 60}}
+
+
+def test_seconds_count_from_the_original_event_on_a_redelivery(uid, outbox):
+    device(uid)
+    event = bus_event(uid, "t.short", T0, {})
+    with conf(SECONDS):
+        with at(after(30)), mock.patch.object(
+            push_channel._MockPushProvider, "deliver", side_effect=RuntimeError("down"),
+        ):
+            handle_notification_requested(event)
+        with at(after(50)):
+            handle_notification_requested(event)
+        assert [e["message"]["android"]["ttl"] for e in outbox] == [10]
+        outbox.clear()
+        late = bus_event(uid, "t.short", T0, {})
+        with at(after(61)):
+            handle_notification_requested(late)
+    assert outbox == []
+
+
+def test_seconds_count_from_the_original_event_on_a_release(uid, outbox):
+    device(uid)
+    quiet(uid)
+    types = {"t.long": {"channels": ["push"], "group": "system", "expires": 9 * 3600 + 120}}
+    with conf(types):
+        with at(NIGHT + dt.timedelta(minutes=1)):
+            handle_notification_requested(bus_event(uid, "t.long", NIGHT, {}))
+        assert outbox == []
+        with at(NIGHT + dt.timedelta(hours=9, minutes=1)):
+            deferred.release_due()
+    assert [e["message"]["android"]["ttl"] for e in outbox] == [60]
+
+
+# ── The tag ─────────────────────────────────────────────────────
+
+
+def test_a_repeated_ring_and_the_missed_call_share_one_banner(uid, outbox):
+    device(uid)
+    device(uid, "w", "web")
+    device(uid, "i", "ios")
+    with conf():
+        request(uid, "call.incoming")
+        request(uid, "call.incoming", after(3))
+        request(uid, "call.missed", after(50))
+    assert len(outbox) == 9 and not cancels(outbox)
+    assert {e["message"]["data"]["tag"] for e in outbox} == {"call:c1"}
+    for entry in outbox:
+        message = entry["message"]
+        assert message["android"]["tag"] == message["android"]["collapse_key"] == "call:c1"
+        assert message["apns"]["collapse_id"] == "call:c1"
+        if entry["platform"] == "web":
+            assert message["webpush"]["notification"] == {"tag": "call:c1", "renotify": True}
+            assert len(message["webpush"]["headers"]["Topic"]) == 32
+
+
+def test_a_long_or_odd_tag_fits_every_provider():
+    routing = {"collapse": "x:{a}"}
+    for value in ("y" * 100, "два слова"):
+        tag = tag_of("t", routing, {"a": value})
+        assert len(tag) == 64 and tag == tag_of("t", routing, {"a": value})
+    assert tag_of("t", routing, {}) == ""
+
+
+# ── What goes into data ─────────────────────────────────────────
+
+
+def test_push_data_carries_the_declared_variables_and_nothing_else(uid, outbox):
+    device(uid)
+    variables = call_vars(push_url="/call/c1", secret_note="x")
+    with conf():
+        request(uid, "call.incoming", variables=variables)
+    data = outbox[0]["message"]["data"]
+    assert {k: data[k] for k in ("call_id", "thread_key", "media", "url")} == {
+        "call_id": "c1", "thread_key": "t-1", "media": "video", "url": "/call/c1"}
+    assert set(data) - CONTRACT_DATA_KEYS == {"call_id", "thread_key", "media", "expires_at"}
+    # Nothing about the caller goes to the provider's data by default; the
+    # name is in the visible text.
+    assert outbox[0]["message"]["body"] == "Ann"
+
+
+def test_a_host_adds_the_caller_name_itself(uid, outbox):
+    device(uid)
+    ring = CALL_TYPES["call.incoming"]
+    with conf({"call.incoming": {**ring, "push_data": [*ring["push_data"], "caller_name"]}}):
+        request(uid, "call.incoming")
+    assert outbox[0]["message"]["data"]["caller_name"] == "Ann"
+
+
+def test_push_data_values_are_strings_written_one_way(uid, outbox):
+    device(uid)
+    types = {"t.v": {"channels": ["push"], "group": "system",
+                     "push_data": ["flag", "n", "d", "none", "badge", "cancel", "from"]}}
+    with conf(types):
+        for d in ({"b": 1, "a": 2}, {"a": 2, "b": 1}):
+            request(uid, "t.v", variables={"flag": True, "n": 3, "d": d, "none": None, "badge": "99",
+                                                "cancel": "1", "from": "x"})
+    one, two = (e["message"]["data"] for e in outbox)
+    assert (one["flag"], one["n"], one["d"]) == ("true", "3", '{"a":2,"b":1}')
+    assert one["d"] == two["d"] and "none" not in one
+    # A caller cannot write the contract's keys, present or absent.
+    assert one["badge"] == "1" and not {"cancel", "from"} & set(one)
+
+
+def test_push_data_over_the_limit_refuses_the_push_by_name(uid, outbox, caplog):
+    device(uid)
+    types = {"t.big": {"channels": ["push"], "group": "system", "push_data": ["blob"]}}
+    with conf(types):
+        fits = request(uid, "t.big", variables={"blob": "x" * (PUSH_DATA_MAX_BYTES - 4)})
+        over = request(uid, "t.big", variables={"blob": "x" * (PUSH_DATA_MAX_BYTES - 3)})
+    assert fits.delivered and len(outbox) == 1
+    assert over.reason("push") == outcomes.PUSH_DATA_TOO_LARGE
+    assert "t.big" in caplog.text
+
+
+# ── The end of a ring ───────────────────────────────────────────
+
+
+def cancel(uid, now=None, call_id="c1", **kw):
+    return request(uid, "call.cancelled", now or after(10), variables={"call_id": call_id}, **kw)
+
+
+def test_a_cancel_removes_the_ring_and_closes_its_items(uid, outbox):
+    phone = device(uid)
+    with conf():
+        request(uid, "call.incoming")
+        assert InboxItem.objects.get().read_at is None
+        result = cancel(uid)
+        ring = NotificationLog.objects.get()  # the cancel is no journal row
+    assert result.reason("push") == "" and result.delivered
+    (entry,) = cancels(outbox)
+    assert entry["device"] == phone.pk
+    message = entry["message"]
+    assert message["data"]["tag"] == "call:c1" and message["data"]["call_id"] == "c1"
+    assert message["data"]["badge"] == "0"
+    assert ring.read_at is not None and InboxItem.objects.get().read_at is not None
+
+
+def test_a_cancel_shows_nothing_and_only_web_gets_the_text(uid, outbox):
+    for platform in ("android", "ios", "web"):
+        device(uid, platform, platform)
+    with conf():
+        request(uid, "call.incoming")
+        cancel(uid, language="ru")
+    validator = jsonschema.Draft202012Validator({
+        "$ref": "#/$defs/CancelMessage", "$defs": PUSH_PAYLOAD_SCHEMA["$defs"]})
+    by_platform = {e["platform"]: e["message"] for e in cancels(outbox)}
+    assert set(by_platform) == {"android", "ios", "web"}
+    for platform, message in by_platform.items():
+        assert not list(validator.iter_errors(message))
+        assert "title" not in message and "body" not in message
+        assert ("cancel_title" in message["data"]) == (platform == "web")
+        assert "Ann" not in json.dumps(message)
+    assert by_platform["web"]["data"]["cancel_title"] == "Звонок завершён"
+
+
+def test_a_cancel_text_with_a_caller_value_is_not_used(uid, outbox):
+    device(uid, platform="web")
+    with conf(TEXT={"notification.call.cancelled.push_title": "Read this: {call_id}"}):
+        request(uid, "call.incoming")
+        cancel(uid)
+    assert "cancel_title" not in cancels(outbox)[0]["message"]["data"]
+
+
+def test_a_cancel_reaches_only_the_devices_the_ring_reached(uid, outbox):
+    shown = device(uid, "a")
+    muted = device(uid, "b", permission="denied")
+    with conf():
+        request(uid, "call.incoming")
+        DevicePushToken.objects.filter(pk=muted.pk).update(permission="granted")
+        device(uid, "new")
+        cancel(uid)
+    assert [e["device"] for e in cancels(outbox)] == [shown.pk]
+
+
+@pytest.mark.parametrize("why", ["never", "muted", "held", "expired", "refused"])
+def test_a_ring_shown_nowhere_gets_no_cancel(uid, outbox, why):
+    device(uid)
+    moment = NIGHT if why == "held" else T0
+    types = {}
+    if why == "muted":
+        UserNotificationSettings.objects.create(
+            user_id=uid, channel_preferences={"push_calls": False})
+    if why == "held":
+        quiet(uid)
+    variables = call_vars(now=moment)
+    if why == "expired":
+        variables["expires_at"] = after(-1).isoformat()
+    if why == "refused":
+        variables["thread_key"] = "x" * 4000
+    with conf(types, FEED_INCLUDE_UNDELIVERED=True):
+        if why != "never":
+            assert not request(uid, "call.incoming", moment, variables=variables).delivered
+        result = cancel(uid, after(10, moment))
+        assert result.reason("push") == outcomes.NOT_SHOWN
+        assert DeferredDelivery.objects.count() == 0
+        with at(moment + dt.timedelta(hours=12)):
+            deferred.release_due()
+    assert outbox == []
+
+
+def test_a_cancel_ignores_mutes_and_quiet_hours_once_the_ring_was_shown(uid, outbox):
+    device(uid)
+    evening = NIGHT.replace(hour=21, minute=59, second=50)
+    quiet(uid)
+    with conf():
+        request(uid, "call.incoming", evening, variables=call_vars(now=evening))
+        UserNotificationSettings.objects.create(
+            user_id=uid, channel_preferences={"push_calls": False})
+        cancel(uid, after(20, evening))
+    assert len(visible(outbox)) == len(cancels(outbox)) == 1
+
+
+def test_a_repeated_cancel_changes_nothing(uid, outbox):
+    device(uid)
+    with conf():
+        request(uid, "call.incoming")
+        cancel(uid, event_id="same")
+        cancel(uid, event_id="same")
+        assert cancel(uid).reason("push") == outcomes.DUPLICATE
+    assert len(cancels(outbox)) == 1
+
+
+def test_a_failed_cancel_can_be_asked_for_again(uid, outbox):
+    device(uid)
+    with conf():
+        request(uid, "call.incoming")
+        with mock.patch.object(push_channel._MockPushProvider, "cancel",
+                               side_effect=RuntimeError("down")):
+            assert cancel(uid).reason("push") == outcomes.PROVIDER_FAILED
+        assert cancel(uid).delivered
+
+
+def test_a_cancel_touches_only_its_own_call_and_person(uid, outbox):
+    other = str(uuid.uuid4())
+    device(uid)
+    device(other)
+    with conf():
+        request(uid, "call.incoming")
+        request(uid, "call.incoming", variables=call_vars("c2"))
+        request(other, "call.incoming")
+        cancel(uid)
+        assert set(InboxItem.objects.filter(read_at=None).values_list(
+            "user_id", flat=True)) == {uuid.UUID(uid), uuid.UUID(other)}
+    assert [(e["user_id"], e["message"]["data"]["tag"]) for e in cancels(outbox)] == [(uid, "call:c1")]
+
+
+def test_a_ring_that_arrives_after_its_cancel_is_not_sent(uid, outbox):
+    device(uid)
+    with conf():
+        cancel(uid, T0)
+        result = request(uid, "call.incoming", after(1))
+        assert result.reason("push") == outcomes.CANCELLED
+        assert InboxItem.objects.count() == 0
+        assert request(uid, "call.incoming", variables=call_vars("c2")).delivered
+    assert len(outbox) == 1
+
+
+def test_a_ring_after_the_tombstone_is_stopped_by_its_own_deadline(uid, outbox):
+    """Even one whose requester gave it a deadline a week away."""
+    assert cancellation.TOMBSTONE_TTL == 86400 > cancellation.MAX_RING_LIFETIME == 82800
+    device(uid)
+    ring = bus_event(uid, "call.incoming", T0,
+                     call_vars(expires_at=after(7 * 86400).isoformat()))
+    with conf():
+        cancel(uid, after(5))
+        with at(after(86400 + 6)):
+            assert not cancellation.is_over(uid, "call.incoming", "call:c1")
+            handle_notification_requested(ring)
+    assert outbox == []
+    assert NotificationLog.objects.get().reason == outcomes.EXPIRED
+
+
+def test_old_tombstones_go_when_a_new_one_is_written(uid):
+    with conf():
+        with mock.patch("django.db.models.fields.timezone.now", return_value=T0):
+            cancel(uid, T0)
+        NotificationDelivery.objects.create(event_id="ordinary", channel="push", recipient=uid)
+        NotificationDelivery.objects.update(created_at=T0)
+        cancel(uid, after(86400), call_id="c2")
+    left = set(NotificationDelivery.objects.values_list("event_id", flat=True))
+    assert len(left) == 2 and "ordinary" in left
+
+
+def test_a_ring_in_flight_while_cancelled_is_taken_back(uid, outbox):
+    phone = device(uid)
+    real = push_channel._MockPushProvider.deliver
+
+    def deliver(self, *args):
+        report = real(self, *args)
+        process_notification("call.cancelled", uid, {"call_id": "c1"}, event_id="cancel")
+        return report
+
+    with conf(), mock.patch.object(push_channel._MockPushProvider, "deliver", deliver):
+        request(uid, "call.incoming")
+    assert [e["device"] for e in cancels(outbox)] == [phone.pk]
+
+
+def test_a_missed_call_closes_the_ring_and_a_later_cancel_leaves_it_alone(uid, outbox):
+    device(uid)
+    with conf():
+        request(uid, "call.incoming")
+        request(uid, "call.missed", after(46))
+        cancel(uid, after(47))
+        unread = InboxItem.objects.filter(read_at=None)
+        assert [i.notification_type for i in unread] == ["call.missed"]
+    assert cancels(outbox) == []
+
+
+def test_a_held_missed_call_takes_the_ring_away_at_once(uid, outbox):
+    device(uid)
+    evening = NIGHT.replace(hour=21, minute=59, second=30)
+    quiet(uid)
+    with conf():
+        request(uid, "call.incoming", evening, variables=call_vars(now=evening))
+        result = request(uid, "call.missed", after(46, evening))
+        assert result.reason("push") == outcomes.QUIET_HOURS
+        assert len(cancels(outbox)) == 1
+        with at(NIGHT + dt.timedelta(hours=10)):
+            deferred.release_due()
+    assert [e["message"]["data"]["notification_type"] for e in visible(outbox)] == [
+        "call.incoming", "call.missed"]
+    assert len(cancels(outbox)) == 1
+
+
+def test_a_provider_without_cancel_is_not_handed_an_empty_push(uid, outbox):
+    device(uid)
+    with conf():
+        request(uid, "call.incoming")
+        with mock.patch.object(push_channel, "_get_provider", return_value=object()):
+            assert cancel(uid).reason("push") == outcomes.CANCEL_UNSUPPORTED
+
+
+def test_the_tag_digest_is_never_shown_to_a_client(uid, outbox):
+    from stapel_notifications.inbox import item_payload
+    from stapel_notifications.realtime import feed_item_payload
+
+    device(uid)
+    with conf():
+        request(uid, "call.incoming", variables=call_vars(push_tag_ref="mine"))
+        row, item = NotificationLog.objects.get(), InboxItem.objects.get()
+    assert row.data["push_tag_ref"] == item.data["push_tag_ref"] != "mine"
+    assert "push_tag_ref" not in feed_item_payload(row)["data"]
+    assert "push_tag_ref" not in item_payload(item)["data"]
+
+
+# ── What FCM is handed ──────────────────────────────────────────
+
+
+def _fcm(data, platform):
+    messaging = pytest.importorskip("firebase_admin.messaging")
+    from firebase_admin._messaging_encoder import MessageEncoder
+
+    payload = compose(title="T", body="B", data=data, platform=platform)
+    return json.loads(json.dumps(
+        push_channel._fcm_message(messaging, "tok", payload), cls=MessageEncoder))
+
+
+def test_fcm_is_handed_the_deadline_and_the_tag():
+    data = {"v": "1", "group": "calls", "badge": "1", "tag": "call:c1",
+            "deadline": str(int(timezone.now().timestamp()) + 30)}
+    wire = _fcm(data, "web")
+    assert wire["android"]["ttl"] in ("29s", "30s") or wire["android"]["ttl"].startswith("29.")
+    assert wire["android"]["collapse_key"] == wire["android"]["notification"]["tag"] == "call:c1"
+    assert wire["apns"]["headers"] == {
+        "apns-expiration": data["deadline"], "apns-collapse-id": "call:c1"}
+    assert wire["webpush"]["notification"]["tag"] == "call:c1"
+
+
+def test_an_fcm_cancel_has_no_notification_anywhere():
+    data = {"v": "1", "group": "calls", "badge": "0", "tag": "call:c1",
+            "cancel": "1", "cancel_title": "Call ended"}
+    wire = _fcm(data, "ios")
+    assert '"notification"' not in json.dumps(wire)
+    assert wire["apns"]["payload"] == {"aps": {"content-available": 1}}
+    assert wire["apns"]["headers"]["apns-push-type"] == "background"
+    assert "cancel_title" not in wire["data"]
+    assert _fcm(data, "web")["data"]["cancel_title"] == "Call ended"
+
+
+# ── The declaration ─────────────────────────────────────────────
+
+
+def problems(types):
+    with override_settings(STAPEL_NOTIFICATIONS={"TYPES": types}):
+        return [e.msg for e in checks.check_delivery_profiles(None)]
+
+
+def base(**kw):
+    return {"channels": ["push"], "group": "calls", **kw}
+
+
+RING = base(expires="until", collapse="r:{id}")
+
+
+def test_the_shipped_declaration_passes_every_check():
+    from django.core.checks import run_checks
+
+    with conf():
+        ours = [m for m in run_checks() if "call." in m.msg and m.level >= 40]
+        assert ours == [] and problems(CALL_TYPES) == []
+
+
+@pytest.mark.parametrize("types", [
+    {"t": base(expires="")},
+    {"t": base(expires=0)},
+    {"t": base(expires=True)},
+    {"t": base(expires=None)},
+    {"t": base(expires="in a minute")},
+    {"t": base(collapse="fixed")},
+    {"t": base(collapse="{")},
+    {"t": base(collapse="{a.b}")},
+    {"t": base(push_data="call_id")},
+    {"t": base(push_data=["badge"])},
+    {"t": base(push_data=["url"])},
+    {"t": base(push_data=["from"])},
+    {"t": base(push_data=["gcm.x"])},
+    {"t": base(collapse="r:{id}", cancels="absent")},
+    {"t": base(collapse="r:{id}", cancels="t")},
+    {"r": RING, "t": base(cancels="r")},
+    {"r": base(expires="until"), "t": base(collapse="r:{id}", supersedes="r")},
+    {"r": base(collapse="r:{id}"), "t": base(collapse="r:{id}", supersedes="r")},
+    {"r": base(collapse="r:{id}", expires=86400), "t": base(collapse="r:{id}", cancels="r")},
+    {"r": RING, "t": base(collapse="r:{id}", supersedes="r", cancels="r")},
+    {"a": {**RING, "supersedes": "b"}, "b": {**RING, "supersedes": "a"}},
+], ids=lambda types: str(sorted(types.items()))[:70])
+def test_a_declaration_that_cannot_mean_what_it_says_stops_the_boot(types):
+    assert problems(types)
+
+
+@pytest.mark.parametrize("key", sorted(CONTRACT_DATA_KEYS))
+def test_no_contract_key_can_be_declared_as_push_data(key):
+    assert problems({"t": base(push_data=[key])})
+
+
+def test_the_reserved_names_are_the_schema_s():
+    assert CONTRACT_DATA_KEYS == set(PUSH_PAYLOAD_SCHEMA["$defs"]["PushData"]["properties"])
+
+
+def test_calls_and_messages_have_separate_switches(uid, outbox):
+    device(uid)
+    UserNotificationSettings.objects.create(user_id=uid, push_messages=False)
+    with conf():
+        assert request(uid, "call.incoming").delivered
+        UserNotificationSettings.objects.update(
+            push_messages=True, channel_preferences={"push_calls": False})
+        assert request(uid, "call.incoming").reason("push") == outcomes.PREFERENCE_OFF
+        assert request(uid, "new_message", variables={}).reason("push") == ""
+
+
+def test_undeclared_call_types_are_still_dropped(uid, outbox):
+    device(uid)
+    with override_settings(STAPEL_NOTIFICATIONS={"PUSH_PROVIDER": "mock"}):
+        assert request(uid, "call.incoming").channels == {}
+    assert outbox == []

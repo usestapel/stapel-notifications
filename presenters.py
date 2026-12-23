@@ -18,6 +18,7 @@ from .dto import (
     PreferencesResponse,
     QuietHoursSetting,
 )
+from .telemetry import client_data
 
 INBOX_PRESENTER_KEY = "STAPEL_NOTIFICATIONS_INBOX_PRESENTER"
 PREFERENCES_PRESENTER_KEY = "STAPEL_NOTIFICATIONS_PREFERENCES_PRESENTER"
@@ -44,7 +45,7 @@ class InboxPresenter:
             scope_key=item.scope_key or None,
             object_type=item.object_type or None,
             object_id=item.object_id or None,
-            data=dict(item.data or {}),
+            data=client_data(item.data),
             read_at=item.read_at.isoformat() if item.read_at else None,
         )
 

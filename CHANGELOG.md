@@ -1,5 +1,33 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Per-type delivery keys, none declared by any built-in type (`MODULE.md`,
+  "Call delivery"): `expires` (a notification past its deadline is not sent),
+  `collapse` (a later push replaces the earlier banner), `push_data` (variables
+  added to the push `data`), `cancels` and `supersedes` (take a notification
+  back from the devices it was sent to).
+- `call_types.CALL_TYPES`: a ready declaration of `call.incoming`,
+  `call.missed` and `call.cancelled`, with copy in nine languages. Not built in.
+- Group `calls`, with its own switch per channel (`push_calls`).
+- Skip reasons `expired`, `expires_invalid`, `cancelled`,
+  `push_data_too_large`, `not_shown`, `cancel_unsupported`; counter
+  `notifications_expires_invalid_total`.
+- `checks.E014`: a delivery key that cannot mean what it says.
+- A push provider may have `cancel(user_id, data, devices)`.
+
+### Upgrade
+
+- No type that declares none of the new keys is delivered differently.
+- `docs/push.json`: `group` gains the value `calls`, and `PushData` and the
+  platform blocks gain optional keys. A cancel is a new message shape,
+  `CancelMessage`, sent only for a type that something `cancels` or `supersedes`.
+- `profile.changed` fields `<channel>_calls` are now stored as switches.
+- A host that already declares its own `call.incoming` / `call.missed` without
+  copy now gets the shipped text for the slots it left empty; `TEXT` overrides it.
+
 ## [0.36.1] — 2026-12-23
 
 ### Fixed

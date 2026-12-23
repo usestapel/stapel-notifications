@@ -13,6 +13,7 @@ client needs as numbers (``badge``) are repeated in the platform blocks.
 """
 from __future__ import annotations
 
+from .delivery_profile import remaining_seconds, tag_ref
 from .routing import VALID_GROUPS
 
 #: Version of the payload contract, emitted as ``data.v``. A client that
@@ -62,6 +63,19 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                         "or critical; absent otherwise (the provider default)."
                     ),
                 },
+                "ttl": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Seconds left before data.deadline; absent without one.",
+                },
+                "collapse_key": {
+                    "type": "string",
+                    "description": "Equal to data.tag: replaces a message still queued for the device.",
+                },
+                "tag": {
+                    "type": "string",
+                    "description": "Equal to data.tag: replaces the notification already shown.",
+                },
             },
         },
         "apns": {
@@ -87,6 +101,15 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                         "iOS interruption level (`aps.interruption-level`): "
                         "`time-sensitive` for data.priority critical; absent otherwise."
                     ),
+                },
+                "expiration": {
+                    "type": "integer",
+                    "description": "Header `apns-expiration`: data.deadline in whole Unix seconds.",
+                },
+                "collapse_id": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "Header `apns-collapse-id`: equal to data.tag.",
                 },
             },
         },
@@ -117,20 +140,35 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                             "pattern": "^[0-9]+$",
                             "description": (
                                 "Seconds the push service keeps an undelivered "
-                                "message (PUSH_WEB_TTL); absent: the provider default."
+                                "message: PUSH_WEB_TTL or the time left before "
+                                "data.deadline, whichever is less; absent: the "
+                                "provider default."
                             ),
+                        },
+                        "Topic": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{32}$",
+                            "description": "Digest of data.tag: replaces a message still queued.",
                         },
                     },
                 },
                 "notification": {
                     "type": "object",
                     "additionalProperties": False,
-                    "description": "Present when an icon or a badge is configured.",
+                    "description": "Present when an icon or a badge is configured, or data.tag is set.",
                     "properties": {
                         "icon": {"type": "string", "description": "Notification icon URL (PUSH_WEB_ICON)."},
                         "badge": {
                             "type": "string",
                             "description": "Monochrome status-bar badge URL (PUSH_WEB_BADGE).",
+                        },
+                        "tag": {
+                            "type": "string",
+                            "description": "Equal to data.tag: replaces the notification already shown.",
+                        },
+                        "renotify": {
+                            "type": "boolean",
+                            "description": "True with a tag: the replacement alerts again.",
                         },
                     },
                 },
@@ -156,6 +194,52 @@ PUSH_PAYLOAD_SCHEMA: dict = {
         },
     },
     "$defs": {
+        "CancelMessage": {
+            "type": "object",
+            "description": (
+                "Sent instead of a PushMessage to a device that was sent a "
+                "notification which is over: data only, nothing to display."
+            ),
+            "required": ["data", "android", "apns"],
+            "additionalProperties": False,
+            "properties": {
+                "data": {
+                    "allOf": [
+                        {"$ref": "#/$defs/PushData"},
+                        {"type": "object", "required": ["tag", "cancel"]},
+                    ],
+                },
+                "android": {
+                    "type": "object",
+                    "required": ["priority", "collapse_key"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "priority": {"type": "string", "const": "high"},
+                        "collapse_key": {"type": "string"},
+                    },
+                },
+                "apns": {
+                    "type": "object",
+                    "required": ["content_available", "collapse_id"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "content_available": {"type": "boolean", "const": True},
+                        "collapse_id": {"type": "string", "maxLength": 64},
+                    },
+                },
+                "webpush": {
+                    "type": "object",
+                    "required": ["headers"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "headers": {
+                            "type": "object",
+                            "additionalProperties": {"type": "string"},
+                        },
+                    },
+                },
+            },
+        },
         "PushData": {
             "type": "object",
             "description": "The app's payload. Every value is a string.",
@@ -219,6 +303,36 @@ PUSH_PAYLOAD_SCHEMA: dict = {
                     "type": "string",
                     "enum": ["normal", "important", "critical"],
                     "description": "Delivery priority; absent for a type that declares none.",
+                },
+                "tag": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": (
+                        "Identifies what this push is about, for a type that declares "
+                        "`collapse`: a later push with the same tag replaces it, and "
+                        "one with `cancel` removes it."
+                    ),
+                },
+                "deadline": {
+                    "type": "string",
+                    "pattern": "^[0-9]+$",
+                    "description": (
+                        "Unix seconds after which the notification is worthless; do not "
+                        "show it later. Absent for a type that declares no `expires`."
+                    ),
+                },
+                "cancel": {
+                    "type": "string",
+                    "const": "1",
+                    "description": "Remove the notification shown under `tag`; show nothing.",
+                },
+                "cancel_title": {
+                    "type": "string",
+                    "description": (
+                        "With `cancel`, platform `web` only: text for a service worker "
+                        "whose push engine requires a visible notification. Show it "
+                        "under `tag`, silent, and close it at once."
+                    ),
                 },
                 **{
                     key: {"type": "string", "deprecated": True, "description": "Legacy deep-link key; read `url`."}
@@ -289,16 +403,20 @@ def web_link(url: str | None) -> str | None:
     return url if origin in allowed else None
 
 
-def _webpush(data: dict, priority: str | None) -> dict:
+def _webpush(data: dict, priority: str | None, ttl: int | None = None,
+             tag: str | None = None) -> dict:
     from .conf import notifications_settings
 
     headers = {"Urgency": "high" if priority in ("important", "critical") else "normal"}
     try:
-        ttl = int(notifications_settings.PUSH_WEB_TTL or 0)
+        configured = int(notifications_settings.PUSH_WEB_TTL or 0)
     except (TypeError, ValueError):
-        ttl = 0
-    if ttl > 0:
-        headers["TTL"] = str(ttl)
+        configured = 0
+    limits = [n for n in (configured, ttl or 0) if n > 0]
+    if limits:
+        headers["TTL"] = str(min(limits))
+    if tag:
+        headers["Topic"] = tag_ref(tag)
     webpush: dict = {"headers": headers}
     notification = {
         key: str(value) for key, value in (
@@ -306,6 +424,9 @@ def _webpush(data: dict, priority: str | None) -> dict:
             ("badge", notifications_settings.PUSH_WEB_BADGE),
         ) if value
     }
+    if tag:
+        # Without `renotify` a replacement arrives in silence.
+        notification.update(tag=tag, renotify=True)
     if notification:
         webpush["notification"] = notification
     link = web_link(data.get("url"))
@@ -331,6 +452,18 @@ def compose(*, title: str, body: str, data: dict, platform: str | None = None) -
         android["priority"] = "high"
     if priority == "critical":
         apns["interruption_level"] = "time-sensitive"
+    tag = data.get("tag")
+    ttl = remaining_seconds(float(data["deadline"])) if data.get("deadline") else None
+    if data.get("cancel"):
+        return _cancel_message(data, tag, platform)
+    if ttl:
+        android["ttl"] = ttl
+        apns["expiration"] = int(float(data["deadline"]))
+    if tag:
+        # `collapse_key` replaces a message still queued for the device, `tag`
+        # the banner already on it.
+        android["collapse_key"] = android["tag"] = tag
+        apns["collapse_id"] = tag
     message = {
         "title": title or "",
         "body": body or "",
@@ -339,5 +472,25 @@ def compose(*, title: str, body: str, data: dict, platform: str | None = None) -
         "apns": apns,
     }
     if platform == "web":
-        message["webpush"] = _webpush(message["data"], priority)
+        message["webpush"] = _webpush(message["data"], priority, ttl=ttl, tag=tag)
+    return message
+
+
+def _cancel_message(data: dict, tag, platform) -> dict:
+    """Remove the notification shown under ``tag``: data only, no title, body,
+    sound or badge anywhere. ``cancel_title`` is for a web service worker, which
+    some engines oblige to show something; no other platform receives it."""
+    web = platform == "web"
+    message = {
+        "data": {k: str(v) for k, v in data.items() if web or k != "cancel_title"},
+        "android": {"priority": "high"},
+        "apns": {"content_available": True},
+    }
+    if tag:
+        message["android"]["collapse_key"] = tag
+        message["apns"]["collapse_id"] = tag
+    if web:
+        message["webpush"] = {"headers": {
+            "Urgency": "high", **({"Topic": tag_ref(tag)} if tag else {}),
+        }}
     return message

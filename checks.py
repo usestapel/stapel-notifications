@@ -25,6 +25,7 @@ from .language import PROFILES_LANGUAGE
 from .routing import (
     NOTIFICATION_ROUTING,
     SECURITY_GROUPS,
+    SWITCHABLE_GROUPS,
     UNSUBSCRIBABLE_GROUPS,
     VALID_GROUPS,
     unsubscribe_allowed,
@@ -135,7 +136,8 @@ def check_notification_groups_are_known(app_configs, **kwargs):
             "is mail nobody can switch off.",
             hint=(
                 "Use 'auth' for mandatory security/authentication mail, "
-                "'messages' for user-to-user, 'system' for everything else. "
+                "'messages' for user-to-user, 'calls' for calls, 'system' for "
+                "everything else. "
                 "The set is closed on purpose (routing.VALID_GROUPS)."
             ),
             id="stapel_notifications.E001",
@@ -281,7 +283,7 @@ def check_notification_channels_have_a_preference(app_configs, **kwargs):
         group = routing.get("group")
         # An unknown group is E001's story, not this one — do not report the
         # same registration twice under two ids.
-        if group not in UNSUBSCRIBABLE_GROUPS:
+        if group not in SWITCHABLE_GROUPS:
             continue
         for channel in routing.get("channels") or []:
             if f"{channel}_{group}" in valid:
@@ -1190,3 +1192,94 @@ def check_summary_digest_is_pushed(app_configs, **kwargs):
         hint=f"Route {DIGEST_TYPE!r} to push, or set QUIET_HOURS_RELEASE to 'each'.",
         id="stapel_notifications.W016",
     )]
+
+
+@checks.register(checks.Tags.compatibility)
+def check_delivery_profiles(app_configs, **kwargs):
+    """E014 — a delivery key of a type that cannot mean what it says.
+
+    ``expires``, ``collapse``, ``push_data``, ``cancels``, ``supersedes``
+    (``delivery_profile.py``, ``cancellation.py``).
+    """
+    from .cancellation import MAX_RING_LIFETIME
+    from .delivery_profile import (
+        CANCELS, COLLAPSE, EXPIRES, PUSH_DATA, SUPERSEDES,
+        is_reserved_data_key, is_seconds,
+    )
+
+    types = {name: routing or {} for name, routing in _effective_types().items()}
+    errors = []
+
+    def refuse(name, key, problem, hint=None):
+        errors.append(checks.Error(
+            f"STAPEL_NOTIFICATIONS['TYPES'][{name!r}][{key!r}]={types[name].get(key)!r} {problem}",
+            hint=hint, id="stapel_notifications.E014",
+        ))
+
+    ends = {}
+    for name, routing in sorted(types.items()):
+        if EXPIRES in routing:
+            value = routing[EXPIRES]
+            if not (is_seconds(value) or (isinstance(value, str) and value.isidentifier())):
+                refuse(name, EXPIRES, "is neither a variable name nor a positive number of seconds.")
+        if COLLAPSE in routing and not _valid_tag_template(routing[COLLAPSE]):
+            refuse(name, COLLAPSE, "is not a template naming at least one variable.",
+                   hint="For example 'call:{call_id}': a tag names one occurrence.")
+        if PUSH_DATA in routing:
+            names = routing[PUSH_DATA]
+            if not isinstance(names, (list, tuple)) or not all(
+                isinstance(n, str) and n for n in names
+            ):
+                refuse(name, PUSH_DATA, "is not a list of variable names.")
+            else:
+                reserved = sorted(n for n in names if is_reserved_data_key(n))
+                if reserved:
+                    refuse(name, PUSH_DATA, f"names {reserved}, which the payload contract or the "
+                                            "push provider owns.",
+                           hint="Pass the value under another variable name. The link is "
+                                "always sent as `url`.")
+        if CANCELS in routing and SUPERSEDES in routing:
+            refuse(name, CANCELS, f"together with {SUPERSEDES!r}: a type removes or replaces, not both.")
+        for key in (CANCELS, SUPERSEDES):
+            if key not in routing:
+                continue
+            target = routing[key]
+            if target == name:
+                refuse(name, key, "names the type itself.")
+                continue
+            if not isinstance(target, str) or target not in types:
+                refuse(name, key, "is not a registered type.")
+                continue
+            ends.setdefault(name, []).append((key, target))
+            if COLLAPSE not in routing:
+                refuse(name, key, f"needs this type to declare {COLLAPSE!r}: the tag says which one ends.")
+            if COLLAPSE not in types[target]:
+                refuse(name, key, f"names a type that declares no {COLLAPSE!r}.")
+            limit = types[target].get(EXPIRES)
+            if EXPIRES not in types[target] or (is_seconds(limit) and limit > MAX_RING_LIFETIME):
+                refuse(name, key, f"names a type that must declare {EXPIRES!r} of at most "
+                                  f"{MAX_RING_LIFETIME} s: a late one is stopped by its deadline.")
+
+    for name in sorted(ends):
+        seen, queue = set(), [target for _key, target in ends[name]]
+        while queue:
+            current = queue.pop()
+            if current == name:
+                refuse(name, ends[name][0][0], "is part of a cycle.")
+                break
+            if current not in seen:
+                seen.add(current)
+                queue.extend(target for _key, target in ends.get(current, ()))
+    return errors
+
+
+def _valid_tag_template(value) -> bool:
+    import string
+
+    if not isinstance(value, str):
+        return False
+    try:
+        fields = [f for _t, f, _s, _c in string.Formatter().parse(value) if f is not None]
+    except ValueError:
+        return False
+    return bool(fields) and all(f.isidentifier() for f in fields)

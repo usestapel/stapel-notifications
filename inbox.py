@@ -186,6 +186,8 @@ def prune(older_than_days: int, *, now: dt.datetime | None = None, commit: bool 
 
 def item_payload(item) -> dict:
     """The row as both the REST page and the socket carry it."""
+    from .telemetry import client_data
+
     return {
         "id": str(item.id),
         "notification_type": item.notification_type,
@@ -197,7 +199,7 @@ def item_payload(item) -> dict:
         "scope_key": item.scope_key or None,
         "object_type": item.object_type or None,
         "object_id": item.object_id or None,
-        "data": dict(item.data or {}),
+        "data": client_data(item.data),
         "created_at": item.created_at.isoformat(),
         "read_at": item.read_at.isoformat() if item.read_at else None,
     }

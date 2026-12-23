@@ -25,6 +25,7 @@ Groups:
     billing  — mandatory record of money that moved (no unsubscribe)
     messages — user-to-user messages (can disable per channel)
     system   — platform notifications (can disable per channel)
+    calls    — ringing and missed calls (can disable per channel)
 
 The group set is CLOSED (``VALID_GROUPS``): an UNSUBSCRIBABLE group is also
 the name of the per-channel preference field (``email_system``,
@@ -96,10 +97,18 @@ MANDATORY_GROUPS = SECURITY_GROUPS | BILLING_GROUPS
 #: that is not auth".
 UNSUBSCRIBABLE_GROUPS = frozenset({"messages", "system"})
 
+#: Calls (``call_types.py``): their own switch, so message pushes and calls are
+#: silenced separately. No e-mail unsubscribe: that is for mailed lists.
+CALL_GROUPS = frozenset({"calls"})
+
 #: The closed group vocabulary. Every UNSUBSCRIBABLE one of these has matching
 #: preference fields in ``services.valid_pref_fields()``; the mandatory ones
 #: deliberately have none, because there is nothing to ask the recipient.
-VALID_GROUPS = MANDATORY_GROUPS | UNSUBSCRIBABLE_GROUPS
+VALID_GROUPS = MANDATORY_GROUPS | UNSUBSCRIBABLE_GROUPS | CALL_GROUPS
+
+#: Groups with a per-channel switch (``push_messages``, ``push_calls``). A
+#: ``calls`` switch has no column: it is a ``channel_preferences`` entry.
+SWITCHABLE_GROUPS = UNSUBSCRIBABLE_GROUPS | CALL_GROUPS
 
 NOTIFICATION_ROUTING = {
     # Group A: Auth/Security (mandatory, no unsubscribe)

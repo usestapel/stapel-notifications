@@ -160,6 +160,7 @@ class TestPreferenceVocabulary:
             "push_messages", "push_system",
             "sms_messages", "sms_system",
             "telegram_messages", "telegram_system",
+            "email_calls", "push_calls", "sms_calls", "telegram_calls",
         }
 
     def test_a_registered_channel_gains_its_pairs(self):

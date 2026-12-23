@@ -1131,3 +1131,15 @@ msgstr "Ваш номер телефона или адрес эл. почты у
 #: notification.auth_contact_released.sms
 msgid "{company_name}: Your phone number or email address was removed from this account. Add it again to confirm it."
 msgstr "{company_name}: Ваш номер телефона или адрес эл. почты удалён из этой учётной записи. Добавьте его снова, чтобы подтвердить."
+
+#: notification.call.incoming.push_title
+msgid "Incoming call"
+msgstr "Входящий звонок"
+
+#: notification.call.missed.push_title
+msgid "Missed call"
+msgstr "Пропущенный звонок"
+
+#: notification.call.cancelled.push_title
+msgid "Call ended"
+msgstr "Звонок завершён"

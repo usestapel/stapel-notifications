@@ -965,6 +965,85 @@ A host type points `url` at its link with `"link": "<variable>"` in its
 `TYPES` entry. A custom `PUSH_PROVIDER` receives the same `data` map and can
 build the same message with `push_payload.compose`.
 
+## Call delivery — deadline, tag, cancel (`delivery_profile.py`, `cancellation.py`)
+
+Per-type keys in the routing entry; a type that declares none is delivered as
+before. `checks.E014` refuses a malformed declaration at startup.
+
+| Key | Value | Effect |
+|---|---|---|
+| `expires` | variable name, or seconds | Past the deadline: `skipped`/`expired`, asked at intake, at a quiet-hours release and right before the provider. Seconds count from the original bus event, whatever redelivery or release this is. A request with no readable deadline (missing, no offset, milliseconds) is `skipped`/`expires_invalid`, with a warning and the counter `notifications_expires_invalid_total{type}`. The inbox item is written either way |
+| `collapse` | `"call:{call_id}"` | `data.tag`: a later push with the tag replaces this one. It names one occurrence |
+| `push_data` | list of variables | Added to the push `data` as strings. None is added without it. Contract keys (`docs/push.json`) and FCM/APNs names are refused. Over 2048 bytes the push is refused: `skipped`/`push_data_too_large` |
+| `cancels` | a type | Remove that type's notification without a replacement |
+| `supersedes` | a type | Replace that type's notification under the same tag |
+
+Everything in `push_data` goes to the device **and to the push provider**: put
+no personal data there by default. An id is fine; a caller's name or phone is
+the host's decision.
+
+What each path carries: Android `ttl`, `collapse_key` (a message still queued)
+and notification `tag` (the banner shown); APNs `apns-expiration` and
+`apns-collapse-id`; web `TTL`, `Topic` and notification `tag`. A custom
+provider gets `data.tag` and `data.deadline`; `push_payload.compose` turns them
+into the above.
+
+**The end of a ring.** Both `cancels` and `supersedes` delete a held delivery
+of the target, mark its feed and inbox items read and stop one that arrives
+later. The target must be another registered type, declare `collapse` and
+`expires`, and form no cycle.
+
+- A cancel goes to exactly the devices the target was sent to
+  (`NotificationLog.device_outcomes`), each at most once. A target that was
+  held, muted, expired or never sent gets none (`not_shown`). It has no journal
+  row, feed or inbox item, and passes mutes, quiet hours and budgets.
+- A cancel type cannot carry visible content past a mute: natively the push is
+  data only. Only platform `web`, and only a device that was sent the ring,
+  gets `data.cancel_title`, the type's `push_title` (`TEXT` overrides it). It
+  exists for push engines that require a visible notification. A text with a
+  `{placeholder}` is not used, so no caller value travels in it.
+- `supersedes`: a device the replacement does not reach (held, muted) gets the
+  bare cancel. Where it did arrive, a later cancel is not sent.
+- A late target is stopped by a tombstone for 86400 s. The rule: longer than
+  any target lives, so a target's deadline is capped at 82800 s after its
+  original event. One that arrives after the tombstone is gone is past its own
+  deadline. Expired tombstones are deleted whenever a new one is written.
+- A custom push provider takes part by adding
+  `cancel(user_id, data, devices) -> PushReport` and reporting per-device
+  outcomes from `deliver`. Without `cancel` nothing is sent
+  (`cancel_unsupported`).
+
+**Client contract** (not verified on devices here). `data.cancel == "1"`:
+remove the notification shown under `data.tag` and display nothing. On web the
+service worker shows `cancel_title` under the same tag, silent, and closes it
+at once. A client that draws its own ring drops it after `data.deadline`.
+
+### Call types — `call_types.CALL_TYPES`
+
+`"TYPES": {**CALL_TYPES}` declares `call.incoming`, `call.missed` and
+`call.cancelled` with channels, copy (nine languages) and the keys above. Not
+built in: without it these types stay unregistered. Their group is `calls`, so
+its switch (`push_calls`, synced from `profile.changed`) is separate from
+`push_messages`; a `CATEGORIES` entry is the other way to offer one. The
+Android app must create the `calls` notification channel. `caller_name` is in
+the visible text and not in `push_data`; add it there if a client draws its
+own ring screen.
+
+The requester ends a ring (answered elsewhere, declined, given up) with:
+
+```python
+request_notification(
+    "call.cancelled",
+    # The ring's recipient. Also the bus partition key, as for the ring, so
+    # the cancel follows it in order.
+    user_id=str(call.callee_id),
+    variables={"call_id": str(call.id)},
+    dedup_key=str(call.id),
+)
+```
+
+`call.missed` needs no cancel of its own.
+
 ## Live feed — the stream, and what to do without it
 
 **A notification feed is the one surface where a stale read is the whole

@@ -36,6 +36,7 @@
           "enum": [
             "auth",
             "billing",
+            "calls",
             "messages",
             "system"
           ],
@@ -47,6 +48,19 @@
             "high"
           ],
           "description": "FCM message priority. `high` for data.priority important or critical; absent otherwise (the provider default)."
+        },
+        "ttl": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Seconds left before data.deadline; absent without one."
+        },
+        "collapse_key": {
+          "type": "string",
+          "description": "Equal to data.tag: replaces a message still queued for the device."
+        },
+        "tag": {
+          "type": "string",
+          "description": "Equal to data.tag: replaces the notification already shown."
         }
       }
     },
@@ -75,6 +89,7 @@
           "enum": [
             "auth",
             "billing",
+            "calls",
             "messages",
             "system"
           ],
@@ -86,6 +101,15 @@
             "time-sensitive"
           ],
           "description": "iOS interruption level (`aps.interruption-level`): `time-sensitive` for data.priority critical; absent otherwise."
+        },
+        "expiration": {
+          "type": "integer",
+          "description": "Header `apns-expiration`: data.deadline in whole Unix seconds."
+        },
+        "collapse_id": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Header `apns-collapse-id`: equal to data.tag."
         }
       }
     },
@@ -115,14 +139,19 @@
             "TTL": {
               "type": "string",
               "pattern": "^[0-9]+$",
-              "description": "Seconds the push service keeps an undelivered message (PUSH_WEB_TTL); absent: the provider default."
+              "description": "Seconds the push service keeps an undelivered message: PUSH_WEB_TTL or the time left before data.deadline, whichever is less; absent: the provider default."
+            },
+            "Topic": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "description": "Digest of data.tag: replaces a message still queued."
             }
           }
         },
         "notification": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Present when an icon or a badge is configured.",
+          "description": "Present when an icon or a badge is configured, or data.tag is set.",
           "properties": {
             "icon": {
               "type": "string",
@@ -131,6 +160,14 @@
             "badge": {
               "type": "string",
               "description": "Monochrome status-bar badge URL (PUSH_WEB_BADGE)."
+            },
+            "tag": {
+              "type": "string",
+              "description": "Equal to data.tag: replaces the notification already shown."
+            },
+            "renotify": {
+              "type": "boolean",
+              "description": "True with a tag: the replacement alerts again."
             }
           }
         },
@@ -152,6 +189,82 @@
     }
   },
   "$defs": {
+    "CancelMessage": {
+      "type": "object",
+      "description": "Sent instead of a PushMessage to a device that was sent a notification which is over: data only, nothing to display.",
+      "required": [
+        "data",
+        "android",
+        "apns"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/PushData"
+            },
+            {
+              "type": "object",
+              "required": [
+                "tag",
+                "cancel"
+              ]
+            }
+          ]
+        },
+        "android": {
+          "type": "object",
+          "required": [
+            "priority",
+            "collapse_key"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "priority": {
+              "type": "string",
+              "const": "high"
+            },
+            "collapse_key": {
+              "type": "string"
+            }
+          }
+        },
+        "apns": {
+          "type": "object",
+          "required": [
+            "content_available",
+            "collapse_id"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "content_available": {
+              "type": "boolean",
+              "const": true
+            },
+            "collapse_id": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        },
+        "webpush": {
+          "type": "object",
+          "required": [
+            "headers"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
     "PushData": {
       "type": "object",
       "description": "The app's payload. Every value is a string.",
@@ -185,6 +298,7 @@
           "enum": [
             "auth",
             "billing",
+            "calls",
             "messages",
             "system"
           ],
@@ -216,6 +330,25 @@
             "critical"
           ],
           "description": "Delivery priority; absent for a type that declares none."
+        },
+        "tag": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Identifies what this push is about, for a type that declares `collapse`: a later push with the same tag replaces it, and one with `cancel` removes it."
+        },
+        "deadline": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "description": "Unix seconds after which the notification is worthless; do not show it later. Absent for a type that declares no `expires`."
+        },
+        "cancel": {
+          "type": "string",
+          "const": "1",
+          "description": "Remove the notification shown under `tag`; show nothing."
+        },
+        "cancel_title": {
+          "type": "string",
+          "description": "With `cancel`, platform `web` only: text for a service worker whose push engine requires a visible notification. Show it under `tag`, silent, and close it at once."
         },
         "chat_url": {
           "type": "string",
