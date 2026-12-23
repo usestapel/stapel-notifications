@@ -362,8 +362,10 @@ DEFAULTS = {
     # Empty: settings.TIME_ZONE.
     "QUIET_HOURS_DEFAULT_TIMEZONE": "",
     # What a recipient gets when their window ends with several pushes held:
-    # "digest" (one push naming the count; every item is in the inbox) or
-    # "each" (every held push, in order).
+    # "digest" (one push naming the count for the held pushes that are in the
+    # inbox; the rest go out one by one), "summary" (0.36.0: ONE push naming
+    # the count for every held push, inbox or not, linking INBOX_URL; a lone
+    # held push goes out as itself) or "each" (every held push, in order).
     "QUIET_HOURS_RELEASE": "digest",
     # Seconds over which releases are spread after the window ends, per
     # recipient and deterministic — 08:00 is not one burst for everybody.
@@ -377,8 +379,15 @@ DEFAULTS = {
     # Inbox rows older than this many days are removed by
     # `manage.py prune_notification_inbox`. 0 keeps them.
     "INBOX_RETENTION_DAYS": 0,
-    # Deep link a digest push opens (the app's inbox screen). Empty: none.
+    # Deep link a digest push opens (the app's notification centre: its
+    # inbox or feed screen). Empty: none.
     "INBOX_URL": "",
+    # ── Undelivered pushes in the feed (0.36.0) ─────────────────────────
+    # Off: the feed is the sent push rows, as before. On: it also lists the
+    # pushes the person switched off (muted), held by quiet hours (held) or
+    # summarised by a digest, each item with `delivery_state`; muted items do
+    # not count toward the badge. See feed.py.
+    "FEED_INCLUDE_UNDELIVERED": False,
     # ── Route axes: which blocks of the HTTP surface exist ──────────────
     # A block whose axis is off is not mounted: 404, absent from the OpenAPI
     # schema, reported false by GET capabilities/. Existing surfaces stay

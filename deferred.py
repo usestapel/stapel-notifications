@@ -25,6 +25,21 @@ fine; it is a no-op with nothing due):
   does not hold it would be the only trace of it. ``"each"`` sends them all.
   With ``NOTIFICATIONS_INBOX`` off there is no digest: each push is itself.
   Other channels are always released one by one;
+* ``QUIET_HOURS_RELEASE = "summary"`` (0.36.0) replaces that rule for push:
+  when a window ends with more than one push held for a recipient, ONE
+  digest goes out for all of them, inbox or not, and each held push is
+  marked as covered by it (journal ``skipped``/``digested``; the feed item
+  reads ``summarized``). A single held push goes out as itself. The digest
+  is keyed on the recipient and the window's release instant
+  (``quiet-digest:<user>:<release_at>``) in the delivery-claim table, so a
+  re-run, a releaser that died half-way or two releasers holding different
+  rows of the same window send it once — and a releaser that finds the
+  window's digest claimed treats its rows as covered rather than sending
+  them one by one. Critical pushes are never held, so never digested;
+* with ``FEED_INCLUDE_UNDELIVERED`` the held push row is the feed item: the
+  release turns it into the sent row in place, a switch moved since marks
+  it muted, a delivery dropped past expiry marks it failed (out of the
+  feed);
 * a release that fails keeps its claim, so it is retried once the claim goes
   stale (``DELIVERY_CLAIM_TTL``) rather than on every run, and is dropped
   24 hours past due;
@@ -40,12 +55,16 @@ import logging
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from .capabilities import inbox_on
+from .capabilities import inbox_on, release_mode
 from .conf import notifications_settings
+from .outcomes import DIGESTED, DUPLICATE, FAILED, PROVIDER_FAILED, SKIPPED
 
 logger = logging.getLogger(__name__)
 
 DIGEST_TYPE = "notifications.digest"
+
+#: Event-id prefix of the one digest per recipient and window end.
+WINDOW_DIGEST_PREFIX = "quiet-digest:"
 
 
 def defer(*, user_id, notification_type: str, channel: str, key: str, priority: str,
@@ -95,38 +114,61 @@ def _claim(row, now) -> bool:
 def _replay(row) -> bool:
     """Send one held delivery on its own channel. True when it went out (or
     the recipient no longer has anything to send it to)."""
-    from .outcomes import FAILED
     from .services import process_notification
 
     request = dict(row.request or {})
+    feed_item_id = request.pop("feed_item_id", None)
     result = process_notification(
         notification_type=row.notification_type,
         user_id=str(row.user_id),
         only_channels=[row.channel],
         release=True,
+        feed_item_id=feed_item_id,
         **request,
     )
     outcome = result.channels.get(row.channel) if result else None
     return not (outcome and outcome.status == FAILED)
 
 
-def _muted_since(row) -> bool:
-    """Did the recipient switch this delivery off while it was held?"""
+def _mute_reason(row) -> str:
+    """The switch the recipient moved while this delivery was held, or ""."""
     from .services import _preference_skip_for
 
     request = row.request or {}
-    return bool(_preference_skip_for(
+    return _preference_skip_for(
         row.notification_type, str(row.user_id), row.channel, request.get("variables"),
-    ))
+    ) or ""
+
+
+def _settle_feed_rows(rows, status: str, reason: str) -> None:
+    """Move the held feed rows of ``rows`` to their outcome (no-op for rows
+    held without ``FEED_INCLUDE_UNDELIVERED``: they name no feed row)."""
+    from .models import NotificationLog
+    from .outcomes import DEFERRED
+
+    ids = [(r.request or {}).get("feed_item_id") for r in rows]
+    ids = [i for i in ids if i]
+    if ids:
+        NotificationLog.objects.filter(id__in=ids, status=DEFERRED).update(
+            status=status, reason=reason,
+        )
 
 
 def _digest(user_id, rows) -> bool:
-    from .outcomes import FAILED
+    outcome = _send_digest(user_id, rows, len(rows), _row_set_event_id(rows))
+    return not (outcome and outcome.status == FAILED)
+
+
+def _row_set_event_id(rows) -> str:
+    ids = sorted(str(r.pk) for r in rows)
+    return "digest:" + hashlib.sha256("|".join(ids).encode()).hexdigest()[:32]
+
+
+def _send_digest(user_id, rows, count: int, event_id: str):
+    """Send one digest push; the push channel's outcome (None: no push)."""
     from .services import process_notification
 
-    ids = sorted(str(r.pk) for r in rows)
-    event_id = "digest:" + hashlib.sha256("|".join(ids).encode()).hexdigest()[:32]
-    variables = {"count": len(rows)}
+    variables = {"count": count}
     if notifications_settings.INBOX_URL:
         variables["push_url"] = notifications_settings.INBOX_URL
     language = next(
@@ -141,8 +183,73 @@ def _digest(user_id, rows) -> bool:
         event_id=event_id,
         release=True,
     )
-    outcome = result.channels.get("push") if result else None
-    return not (outcome and outcome.status == FAILED)
+    return result.channels.get("push") if result else None
+
+
+def window_digest_event_id(user_id, release_at: dt.datetime) -> str:
+    """The one digest of one recipient's window end."""
+    instant = release_at.astimezone(dt.timezone.utc).isoformat()
+    return f"{WINDOW_DIGEST_PREFIX}{user_id}:{instant}"
+
+
+def _window_digest_claimed(event_id: str, delivered_only: bool = False) -> bool:
+    from .models import NotificationDelivery
+
+    rows = NotificationDelivery.objects.filter(event_id=event_id, channel="push")
+    if delivered_only:
+        rows = rows.filter(state=NotificationDelivery.DELIVERED)
+    return rows.exists()
+
+
+def _release_window(user_id, release_at, rows, now, counts) -> list:
+    """``QUIET_HOURS_RELEASE = "summary"``: one digest for this recipient's
+    window end.
+
+    ``rows`` are the held pushes of the window THIS releaser claimed; another
+    releaser may hold the rest. Returns the rows to release one by one —
+    only ever a window holding a single push and no digest.
+    """
+    from .models import DeferredDelivery
+
+    event_id = window_digest_event_id(user_id, release_at)
+    # Counted before the claim is asked: a digest deletes its rows only after
+    # its claim exists, so "one row left" with no claim really is one push.
+    held = DeferredDelivery.objects.filter(
+        user_id=user_id, channel="push", release_at=release_at,
+    ).count()
+    if max(held, len(rows)) <= 1 and not _window_digest_claimed(event_id):
+        return rows
+    try:
+        outcome = _send_digest(user_id, rows, max(held, len(rows)), event_id)
+    except Exception:
+        logger.exception("notifications: digest release failed for %s", user_id)
+        outcome = None
+        failed = True
+    else:
+        failed = outcome is not None and outcome.status == FAILED
+    if outcome is not None and outcome.status == SKIPPED and outcome.reason == DUPLICATE:
+        if _window_digest_claimed(event_id, delivered_only=True):
+            # Another releaser sent this window's digest: these are covered.
+            _settle_feed_rows(rows, SKIPPED, DIGESTED)
+            _delete(rows)
+            counts["raced"] += len(rows)
+        else:
+            # Its digest is in flight elsewhere. Hand the rows back for the
+            # next run: by then it is delivered (covered) or released (this
+            # run's successor sends it).
+            DeferredDelivery.objects.filter(
+                pk__in=[r.pk for r in rows], claimed_at=now,
+            ).update(claimed_at=None)
+            counts["raced"] += len(rows)
+        return []
+    if failed:
+        _give_up_or_retry(rows, now, counts)
+        return []
+    _settle_feed_rows(rows, SKIPPED, DIGESTED)
+    _delete(rows)
+    counts["digests"] += 1
+    counts["released"] += len(rows)
+    return []
 
 
 def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, int]:
@@ -168,18 +275,34 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
             continue
         mine = [r for r in rows if _claim(r, now)]
         counts["raced"] += len(rows) - len(mine)
-        muted = [r for r in mine if _muted_since(r)]
+        muted = []
+        for row in mine:
+            reason = _mute_reason(row)
+            if reason:
+                _settle_feed_rows([row], SKIPPED, reason)
+                muted.append(row)
         if muted:
             _delete(muted)
             counts["muted"] += len(muted)
         mine = [r for r in mine if r not in muted]
         pushes = [r for r in mine if r.channel == "push"]
         others = [r for r in mine if r.channel != "push"]
+        summary = release_mode() == "summary"
+        if summary:
+            windows: dict = {}
+            for row in pushes:
+                windows.setdefault(row.release_at, []).append(row)
+            pushes = [
+                single
+                for release_at, held in windows.items()
+                for single in _release_window(user_id, release_at, held, now, counts)
+            ]
         # The digest points at the inbox: none while the inbox axis is off.
         inboxed = [r for r in pushes if r.inbox_item_id] if inbox_on() else []
         if (
-            len(inboxed) > 1
-            and (notifications_settings.QUIET_HOURS_RELEASE or "digest") == "digest"
+            not summary
+            and len(inboxed) > 1
+            and release_mode() == "digest"
         ):
             try:
                 ok = _digest(user_id, inboxed)
@@ -187,6 +310,7 @@ def release_due(now: dt.datetime | None = None, limit: int = 1000) -> dict[str, 
                 logger.exception("notifications: digest release failed for %s", user_id)
                 ok = False
             if ok:
+                _settle_feed_rows(inboxed, SKIPPED, DIGESTED)
                 _delete(inboxed)
                 counts["digests"] += 1
                 counts["released"] += len(inboxed)
@@ -217,6 +341,7 @@ def _give_up_or_retry(rows, now, counts) -> None:
     fresh = [r for r in rows if r not in stale]
     if stale:
         logger.warning("notifications: dropping %d held deliveries failing past expiry", len(stale))
+        _settle_feed_rows(stale, FAILED, PROVIDER_FAILED)
         _delete(stale)
         counts["expired"] += len(stale)
     if fresh:
@@ -233,4 +358,4 @@ def _delete(rows) -> None:
     DeferredDelivery.objects.filter(pk__in=[r.pk for r in rows]).delete()
 
 
-__all__ = ["DIGEST_TYPE", "defer", "release_due"]
+__all__ = ["DIGEST_TYPE", "defer", "release_due", "window_digest_event_id"]

@@ -3,7 +3,10 @@
 The answer and the URLconf read the same flag tuples (``urls_v1.*_FLAGS``).
 The routes are fixed when the URLconf is imported; the answer is read per
 request. A block forced on with ``get_*_urls(enabled=True)`` is mounted but
-reported by its axis. Every key is always present.
+reported by its axis. Every key is always present. Two keys report
+behaviour a client renders by rather than a route: ``feed_undelivered``
+(``FEED_INCLUDE_UNDELIVERED``, while the feed is mounted) and
+``quiet_hours_release`` (the effective ``QUIET_HOURS_RELEASE`` mode).
 """
 from __future__ import annotations
 
@@ -24,7 +27,22 @@ class NotificationCapabilitiesService:
             feed=flags_on(s, gates.FEED_FLAGS),
             inbox=flags_on(s, gates.INBOX_FLAGS),
             preferences=flags_on(s, gates.PREFERENCES_FLAGS),
+            # Behaviour switches, not route axes: no route depends on them.
+            feed_undelivered=bool(s.FEED_INCLUDE_UNDELIVERED) and flags_on(s, gates.FEED_FLAGS),
+            quiet_hours_release=release_mode(),
         )
+
+
+#: The ``QUIET_HOURS_RELEASE`` modes; anything else reads as ``"digest"`` (W008).
+RELEASE_MODES = ("digest", "summary", "each")
+
+
+def release_mode() -> str:
+    """The effective ``QUIET_HOURS_RELEASE``."""
+    from .conf import notifications_settings
+
+    mode = notifications_settings.QUIET_HOURS_RELEASE
+    return mode if mode in RELEASE_MODES else "digest"
 
 
 def _on(name: str) -> bool:
@@ -52,4 +70,11 @@ def socket_on() -> bool:
     return feed_on() or inbox_on()
 
 
-__all__ = ["NotificationCapabilitiesService", "feed_on", "inbox_on", "socket_on"]
+__all__ = [
+    "RELEASE_MODES",
+    "NotificationCapabilitiesService",
+    "feed_on",
+    "inbox_on",
+    "release_mode",
+    "socket_on",
+]

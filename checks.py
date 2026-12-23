@@ -820,11 +820,26 @@ def check_quiet_hours_settings(app_configs, **kwargs):
     from .quiet_hours import valid_timezone
 
     warnings = []
+    from .capabilities import RELEASE_MODES, inbox_on
+
     mode = notifications_settings.QUIET_HOURS_RELEASE
-    if mode not in ("digest", "each"):
+    if mode not in RELEASE_MODES:
         warnings.append(checks.Warning(
-            f"STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']={mode!r} is neither "
-            "'digest' nor 'each'; held pushes are released as 'digest'.",
+            f"STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']={mode!r} is not one "
+            f"of {list(RELEASE_MODES)}; held pushes are released as 'digest'.",
+            id="stapel_notifications.W008",
+        ))
+    if (
+        mode == "summary"
+        and not notifications_settings.FEED_INCLUDE_UNDELIVERED
+        and not inbox_on()
+    ):
+        warnings.append(checks.Warning(
+            "STAPEL_NOTIFICATIONS['QUIET_HOURS_RELEASE']='summary' with "
+            "FEED_INCLUDE_UNDELIVERED and NOTIFICATIONS_INBOX off: the pushes a "
+            "summary stands for are listed nowhere — the summary links to a "
+            "centre that does not hold them.",
+            hint="Turn FEED_INCLUDE_UNDELIVERED on (or the inbox).",
             id="stapel_notifications.W008",
         ))
     zone = notifications_settings.QUIET_HOURS_DEFAULT_TIMEZONE
@@ -856,7 +871,8 @@ def check_inbox_axis(app_configs, **kwargs):
 
     With ``NOTIFICATIONS_INBOX`` off no inbox row is written and the inbox
     routes are not mounted, so an ``INBOX_URL`` deep link opens an empty
-    screen and an inbox-enabled type keeps no history.
+    screen (unless ``QUIET_HOURS_RELEASE = "summary"`` links it as the feed
+    screen) and an inbox-enabled type keeps no history.
     """
     from .capabilities import inbox_on
     from .categories import declares_inbox
@@ -871,7 +887,11 @@ def check_inbox_axis(app_configs, **kwargs):
         "above."
     )
     warnings = []
-    if notifications_settings.INBOX_URL:
+    # A "summary" release links INBOX_URL as the notification centre, which
+    # with the inbox off is the feed: the setting is in use.
+    from .capabilities import release_mode
+
+    if notifications_settings.INBOX_URL and release_mode() != "summary":
         warnings.append(checks.Warning(
             "STAPEL_NOTIFICATIONS['INBOX_URL'] is set but "
             "STAPEL_NOTIFICATIONS['NOTIFICATIONS_INBOX'] is off: no inbox "

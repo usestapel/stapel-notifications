@@ -29,7 +29,9 @@
                       "push_devices": true,
                       "feed": true,
                       "inbox": false,
-                      "preferences": false
+                      "preferences": false,
+                      "feed_undelivered": false,
+                      "quiet_hours_release": "digest"
                     }
                   }
                 }
@@ -360,7 +362,7 @@
     "/notifications/api/v1/feed/": {
       "get": {
         "operationId": "get_notification_feed",
-        "description": "Returns push notification log entries for the authenticated user, ordered by created_at desc. Each row carries `read_at` — null while unread — and the page envelope carries `unread_count`, the number of unread rows in the WHOLE feed, so a bell badge is answered by the same request that fills the list.\n\n**Permissions:** `IsAuthenticated`",
+        "description": "Returns push notification log entries for the authenticated user, ordered by created_at desc. Each row carries `read_at` — null while unread — and the page envelope carries `unread_count`, the number of unread rows in the WHOLE feed, so a bell badge is answered by the same request that fills the list. With FEED_INCLUDE_UNDELIVERED on the feed also lists pushes that were muted, held by quiet hours or summarized by a digest, each with `delivery_state`; muted rows are not counted in `unread_count`.\n\n**Permissions:** `IsAuthenticated`",
         "summary": "Get notification feed",
         "parameters": [
           {
@@ -419,7 +421,8 @@
                             "listing_id": "8f14e45f-ceea-467f-a0e6-0f2b4c1d9a3e"
                           },
                           "created_at": "2026-03-17T10:30:00Z",
-                          "read_at": "2026-03-17T11:04:52Z"
+                          "read_at": "2026-03-17T11:04:52Z",
+                          "delivery_state": "delivered"
                         }
                       ],
                       "next_anchor": null,
@@ -1233,6 +1236,12 @@
             "nullable": true,
             "description": "ISO 8601 timestamp the recipient marked this read, or null while it is unread",
             "example": "2026-03-17T11:04:52Z"
+          },
+          "delivery_state": {
+            "type": "string",
+            "nullable": true,
+            "description": "What became of the push, present only while FEED_INCLUDE_UNDELIVERED is on — delivered (a device got it), no_device (no device could show it), muted (the recipient switched it off; not counted in unread_count), held (quiet hours; sent when they end), summarized (sent as part of one digest push after quiet hours)",
+            "example": "delivered"
           }
         },
         "required": [
@@ -1447,13 +1456,25 @@
             "type": "boolean",
             "description": "preferences/ — category switches and quiet hours (NOTIFICATIONS_PREFERENCES)",
             "example": false
+          },
+          "feed_undelivered": {
+            "type": "boolean",
+            "description": "feed/ also lists muted, held and summarized pushes, each item with delivery_state (FEED_INCLUDE_UNDELIVERED)",
+            "example": false
+          },
+          "quiet_hours_release": {
+            "type": "string",
+            "description": "How pushes held by quiet hours go out when the window ends (QUIET_HOURS_RELEASE) — digest (one push for the held inbox items, the rest one by one), summary (one push for all of them; each feed item reads summarized), each (one by one)",
+            "example": "digest"
           }
         },
         "required": [
           "feed",
+          "feed_undelivered",
           "inbox",
           "preferences",
-          "push_devices"
+          "push_devices",
+          "quiet_hours_release"
         ]
       },
       "NullEnum": {

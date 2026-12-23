@@ -1030,6 +1030,36 @@ feed is empty, so the write matches nothing and answers
 `{"marked": 0, "unread_count": 0}` — a bell rendered for every session marks
 read without a special case.
 
+## Undelivered pushes in the feed — `FEED_INCLUDE_UNDELIVERED` (0.36.0)
+
+Off by default: the feed is the sent push rows, and every response is the
+0.35 one key for key (`tests/test_feed_default_off_golden.py`, recorded on
+0.35.2). On, the feed is every push a person was sent a notification for,
+whatever the switches, quiet hours or devices said — muting a category
+mutes the push, not the record. One definition (`feed.py`) feeds the page,
+`unread_count`, `POST feed/read/` and the push badge. Each item gains
+`delivery_state`:
+
+| `delivery_state` | journal row | in `unread_count` |
+|---|---|---|
+| `delivered` | `sent`, a device was reached | yes |
+| `no_device` | `sent` with `device_count=0` or `devices_denied` | yes |
+| `muted` | `skipped` / `category_muted` or `preference_off` | **no** |
+| `held` | `deferred` / `quiet_hours` | yes |
+| `summarized` | `skipped` / `digested` (a `summary` digest stood for it) | yes |
+
+Not in the feed: technical failures (`failed`, a held push dropped 24 h past
+due), `rate_limited`, and the digest push itself. One item per notification
+per person: a redelivered muted request takes a delivery-claim slot
+(`template_version="feed-record"`) and writes no second item; a redelivered
+held one is held once. **A held push released later is the same item**: the
+release turns the held row into the sent one in place (same `id`,
+`created_at`, `read_at`), the push's `data.notification_id` names it, and no
+second `notification.new` frame is sent. A switch moved while held makes it
+`muted`. Rows written while the switch was off carry no feed copy and stay
+journal-only after it is turned on. The socket frame carries `delivery_state`
+exactly when the page does. `GET capabilities/` reports `feed_undelivered`.
+
 ## Route axes — which blocks are mounted (0.34.0)
 
 `include("stapel_notifications.urls")` mounts what the configuration
@@ -1093,10 +1123,14 @@ Public (`AllowAny`, no authentication classes), always mounted, at
 `/notifications/api/v1/capabilities/`. The body is exactly
 
 ```json
-{"push_devices": true, "feed": true, "inbox": false, "preferences": false}
+{"push_devices": true, "feed": true, "inbox": false, "preferences": false,
+ "feed_undelivered": false, "quiet_hours_release": "digest"}
 ```
 
-Every key is always present; `false` means the axis is off. Built by
+Every key is always present; `false` means the axis is off. The last two
+(0.36.0) are behaviour a client renders by, not routes:
+`feed_undelivered` is `FEED_INCLUDE_UNDELIVERED` while the feed is mounted,
+`quiet_hours_release` the effective `QUIET_HOURS_RELEASE`. Built by
 `capabilities.NotificationCapabilitiesService`, which reads the same flag
 tuples the URLconf mounts with (`urls_v1.PUSH_DEVICES_FLAGS`, `FEED_FLAGS`,
 `INBOX_FLAGS`, `PREFERENCES_FLAGS`). The routes are fixed when the URLconf is
@@ -1167,6 +1201,28 @@ pushes of inbox items → one digest (a held push of a type without an inbox
 row is released as itself), a failure kept claimed and retried once the claim
 is `DELIVERY_CLAIM_TTL` old, until 24 h past due and then dropped (the inbox
 already has it).
+
+**`QUIET_HOURS_RELEASE = "summary"` (0.36.0).** When a window ends with more
+than one push held for a person, ONE `notifications.digest` goes out for all
+of them, inbox or not ("New notifications: N", `data.url` = `INBOX_URL` when
+set; the copy is the type's `push_title`/`push_body`, overridable in `TEXT`,
+shipped in English and Russian); each held push is journalled `skipped` /
+`digested`. A lone held push goes out as itself. Exactly once: the digest's
+event id is `quiet-digest:<user>:<release_at>`, claimed in the
+delivery-claim table, so a re-run, a releaser that died after sending, or two
+releasers holding different rows of one window send it once; a releaser
+that finds the window's digest delivered marks its rows covered, one that
+finds it in flight hands its rows back for the next run. Critical pushes are
+never held, so never summarised. Other channels are released one by one.
+
+**How quiet hours decide per type today.** `quiet_hours.applies(routing,
+priority, channel)` is the one gate: held unless the channel is outside
+`QUIET_HOURS_CHANNELS`, the type is security-class, the type declares
+`"quiet_hours": False`, or the request is `critical` while
+`CRITICAL_BYPASSES_QUIET_HOURS` holds. A per-type mode with more than two
+values (hold / deliver / silent / drop) plugs in there and at the defer
+branch of `services.process_notification`; `"summary"` only ever reads the
+rows that were held, and `delivery_state` is an open string vocabulary.
 
 **Inbox.** `InboxItem` (title/body scrubbed like the journal) with unread
 counts per category, `mark_read` by ids or all (narrowed by category/scope),

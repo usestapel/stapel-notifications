@@ -710,7 +710,9 @@ def _capabilities(call):
     with override_settings(STAPEL_NOTIFICATIONS={axis: True for axis in _AXES}):
         answer = call(_state_client())
     assert answer.json() == {"push_devices": True, "feed": True,
-                             "inbox": True, "preferences": True}, answer.json()
+                             "inbox": True, "preferences": True,
+                             "feed_undelivered": False,
+                             "quiet_hours_release": "digest"}, answer.json()
     return answer
 
 
@@ -719,7 +721,9 @@ def _capabilities_all_off(call):
     with override_settings(STAPEL_NOTIFICATIONS={axis: False for axis in _AXES}):
         answer = call(_state_client())
     assert answer.json() == {"push_devices": False, "feed": False,
-                             "inbox": False, "preferences": False}, answer.json()
+                             "inbox": False, "preferences": False,
+                             "feed_undelivered": False,
+                             "quiet_hours_release": "digest"}, answer.json()
     return answer
 
 

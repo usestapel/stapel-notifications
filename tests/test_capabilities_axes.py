@@ -19,7 +19,10 @@ REPORTED = {
     "NOTIFICATIONS_INBOX": ("inbox", "INBOX_FLAGS", "inbox"),
     "NOTIFICATIONS_PREFERENCES": ("preferences", "PREFERENCES_FLAGS", "preferences"),
 }
-KEYS = {"push_devices", "feed", "inbox", "preferences"}
+KEYS = {"push_devices", "feed", "inbox", "preferences",
+        # Behaviour a client renders by (0.36.0), not route axes.
+        "feed_undelivered", "quiet_hours_release"}
+BEHAVIOUR_DEFAULTS = {"feed_undelivered": False, "quiet_hours_release": "digest"}
 
 
 def _answer(client, config):
@@ -49,7 +52,8 @@ def test_the_answer_is_exactly_the_four_booleans(api_client):
         "NOTIFICATIONS_PUSH_DEVICES": True, "NOTIFICATIONS_FEED": False,
         "NOTIFICATIONS_INBOX": True, "NOTIFICATIONS_PREFERENCES": False,
     })
-    assert body == {"push_devices": True, "feed": False, "inbox": True, "preferences": False}
+    assert body == {"push_devices": True, "feed": False, "inbox": True, "preferences": False,
+                    **BEHAVIOUR_DEFAULTS}
 
 
 def test_the_shipped_defaults_answer(api_client):
@@ -62,7 +66,8 @@ def test_the_shipped_defaults_answer(api_client):
     finally:
         notifications_settings.defaults.update(saved)
         notifications_settings.reload()
-    assert body == {"push_devices": True, "feed": True, "inbox": False, "preferences": False}
+    assert body == {"push_devices": True, "feed": True, "inbox": False, "preferences": False,
+                    **BEHAVIOUR_DEFAULTS}
 
 
 @pytest.mark.parametrize("axis", list(REPORTED))
@@ -83,3 +88,18 @@ def test_public_without_a_session_and_ignores_credentials(api_client):
     response = api_client.get("/capabilities/")
     assert response.status_code == 200
     assert set(response.json()) == KEYS
+
+
+@pytest.mark.parametrize("config, expected", [
+    ({"FEED_INCLUDE_UNDELIVERED": True}, {"feed_undelivered": True}),
+    # The feed is not mounted: nothing lists the undelivered pushes.
+    ({"FEED_INCLUDE_UNDELIVERED": True, "NOTIFICATIONS_FEED": False}, {"feed_undelivered": False}),
+    ({"QUIET_HOURS_RELEASE": "summary"}, {"quiet_hours_release": "summary"}),
+    ({"QUIET_HOURS_RELEASE": "each"}, {"quiet_hours_release": "each"}),
+    # An unknown mode is released as "digest" (W008), and reported as such.
+    ({"QUIET_HOURS_RELEASE": "bogus"}, {"quiet_hours_release": "digest"}),
+])
+def test_the_behaviour_keys_follow_their_settings(api_client, config, expected):
+    body = _answer(api_client, config)
+    assert set(body) == KEYS
+    assert {k: body[k] for k in expected} == expected
