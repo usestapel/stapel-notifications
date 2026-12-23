@@ -320,6 +320,12 @@
       "intent": "One template serving the whole authenticator-change sequence — notification_types `auth_change_requested`, `auth_change_reminder`, `auth_change_urgent` and `auth_change_completed` (auth group; email, SMS and push). Four stages of a single flow share it, so one EMAIL_TEMPLATES remap re-skins all of them."
     },
     {
+      "name": "notifications/email/auth_contact_notice.html",
+      "kind": "template",
+      "path": "templates/notifications/email/auth_contact_notice.html",
+      "intent": "Contact notices — `auth_change_rejected` (a phone/e-mail change was not applied) and `auth_contact_released` (an unconfirmed contact was removed); auth group. Variables: `kind`; the value is never passed."
+    },
+    {
       "name": "notifications/email/billing_duplicate_subscription.html",
       "kind": "template",
       "path": "templates/notifications/email/billing_duplicate_subscription.html",

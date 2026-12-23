@@ -188,6 +188,9 @@
     "notifications/email/suspicious_login.html": {
       "intent": "The \"suspicious sign-in detected\" security notice — notification_type `suspicious_login`, auth group, email only. The sharper sibling of new_device_login, for a sign-in the risk logic actually distrusts."
     },
+    "notifications/email/auth_contact_notice.html": {
+      "intent": "Contact notices — `auth_change_rejected` (a phone/e-mail change was not applied) and `auth_contact_released` (an unconfirmed contact was removed); auth group. Variables: `kind`; the value is never passed."
+    },
     "notifications/email/all_sessions_revoked.html": {
       "intent": "The \"all sessions have been revoked\" notice — notification_type `all_sessions_revoked`, auth group, email only. Send it after a global logout so an owner who did not trigger it finds out."
     },

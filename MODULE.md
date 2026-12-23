@@ -17,7 +17,7 @@ interaction goes through `stapel_core.comm` (events + functions) and the bus.
 | Area | Details |
 |---|---|
 | Multi-channel dispatch | `services.process_notification` resolves language → contacts → translations → templates and dispatches to `email` / `sms` / `push` / `telegram` channels, with per-channel `NotificationLog` rows (`sent` / `failed` / `skipped`) and `event_id` idempotency |
-| Type → channel routing | `routing.NOTIFICATION_ROUTING` built-in catalog (35 types: `otp_code`, `auth_change_*`, `magic_link_login`, `new_device_login`, `suspicious_login`, `all_sessions_revoked`, `gdpr.*` (incl. `gdpr.dsar.received`/`gdpr.dsar.opened`), `new_message`, `report_reviewed`, `listing_expiring`, `listing_blocked`, `moderation.report_received`, `moderation.sanction_issued`, `moderation.appeal_resolved` (stapel-moderation upstream, registry-only — no producer in this package), `workspace.invitation` + `.new_user`/`.reminder`/`.decline_confirmed`/`.declined`, `workspace.provisioned_account`, `workspace.mfa_*`, `workspace.member_password_reset`, `workspace.invitation.phone` (SMS to a raw number), `notifications.digest` (quiet-hours release)) in groups `auth` (mandatory) / `messages` / `system` (user-mutable) |
+| Type → channel routing | `routing.NOTIFICATION_ROUTING` built-in catalog (56 types: `otp_code`, `auth_change_*`, `auth_contact_released`, `magic_link_login`, `new_device_login`, `suspicious_login`, `all_sessions_revoked`, `gdpr.*` (incl. `gdpr.dsar.received`/`gdpr.dsar.opened`), `new_message`, `report_reviewed`, `listing_expiring`, `listing_blocked`, `moderation.report_received`, `moderation.sanction_issued`, `moderation.appeal_resolved` (stapel-moderation upstream, registry-only — no producer in this package), `workspace.invitation` + `.new_user`/`.reminder`/`.decline_confirmed`/`.declined`, `workspace.provisioned_account`, `workspace.mfa_*`, `workspace.member_password_reset`, `workspace.invitation.phone` (SMS to a raw number), `notifications.digest` (quiet-hours release)) in groups `auth` (mandatory) / `messages` / `system` (user-mutable) |
 | User preferences | `UserNotificationSettings` (per channel×group booleans — `{email,push,sms,telegram}_{messages,system}`; **no language** — see §5), enforced in `services._should_send`; `auth` group always sends |
 | Contact projection | `UserContact` (email/phone/telegram_chat_id synced from auth via bus; `is_active` soft-off during account-closure grace period) |
 | Push tokens + feed | `DevicePushToken` model; REST API: `GET/POST devices/`, `POST devices/unregister/` (token or installation id in the body), `DELETE devices/{token}/` (deprecated: token in the URL), `DELETE devices/by-id/{id}/`, `GET feed/` (push log as feed — rows carry `read_at`, the envelope carries `unread_count`), `POST feed/read/` (mark rows or the whole feed read), `GET notification-keys/` (translation-key export for the translate collector) |
@@ -183,6 +183,17 @@ STAPEL_NOTIFICATIONS = {
   `request_notification` call sites against the effective registry, and
   follows `RAW_CONTENT`: with the hatch shut a `content_html=` call site on an
   unregistered type is an error, because it sends nothing.
+
+**Contact notices.** `auth_change_rejected` (a pending phone/e-mail change
+was not applied) and `auth_contact_released` (an unconfirmed phone/e-mail was
+removed because someone else confirmed it) are `auth`-group mail on
+email/SMS/push. The one variable is `kind` (`"phone"` | `"email"`); the copy
+is neutral and the address or number is never passed. The types carry no
+destination override: the producer chooses the recipient — the account that
+lost the contact, never the released address or number. Addresses not passed
+in the request come from the `UserContact` projection, which is synced
+separately, so update the contact before requesting the notice, or the
+projection may still hold the released one.
 
 ### 2a. `RAW_CONTENT` — who may compose branded mail (`raw_content.py`)
 
