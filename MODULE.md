@@ -258,7 +258,7 @@ event cannot both send. A claim whose process died is taken over after
 `DELIVERY_CLAIM_TTL` seconds.
 
 One event id may notify one person with several types: the claim, the inbox
-row (`event:<type>:<event_id>`), the quiet-hours hold (same key) and the feed
+row (`event+<type length>:<type>:<event_id>`), the quiet-hours hold (same key) and the feed
 item are all per type. Keys written by 0.36.0 and older, without the type, are
 still matched together with the row's `notification_type`; an untyped e-mail
 claim counts only when the journal shows that type sent.

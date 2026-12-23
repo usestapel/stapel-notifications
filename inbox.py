@@ -8,7 +8,7 @@ outage change what is delivered and never what the person can read. Read at
 ``POST inbox/read/``.
 
 Idempotent by the database: ``(user_id, idempotency_key)`` is unique, and
-the key is the type and the bus event id (``event:<type>:<id>``) — per type,
+the key is the type and the bus event id (``event+<type length>:<type>:<id>``) — per type,
 as the per-channel delivery claim is — so a redelivered request returns the row
 it already wrote and its push names that row. ``dedup_key`` is a window the intake enforces
 (``dedup_ttl``), not an identity: a request it lets through is new, and gets
@@ -37,10 +37,12 @@ def idempotency_key(notification_type: str, dedup_key, event_id) -> str:
     """The row's identity for one recipient: type and event, else dedup key.
 
     Per type, because one event may notify one person with several types.
+    ``event+`` is a prefix no typeless key (``untyped_event_key``) has, and
+    the type's length keeps a ``:`` in the event id from reading as a type.
     Also the key of a quiet-hours hold (``deferred.defer``).
     """
     if event_id:
-        return f"event:{notification_type}:{event_id}"[:320]
+        return f"event+{len(notification_type)}:{notification_type}:{event_id}"[:320]
     if isinstance(dedup_key, str) and dedup_key:
         return f"dedup:{notification_type}:{dedup_key}"[:320]
     return f"once:{uuid.uuid4()}"

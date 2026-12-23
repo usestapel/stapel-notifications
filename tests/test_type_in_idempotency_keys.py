@@ -12,11 +12,13 @@ import pytest
 
 from stapel_notifications import deferred
 from stapel_notifications.actions import handle_user_merged
+from stapel_notifications.inbox import idempotency_key
 from stapel_notifications.models import (
     DeferredDelivery,
     InboxItem,
     NotificationDelivery,
     NotificationLog,
+    UserNotificationSettings,
 )
 from stapel_notifications.services import process_notification
 
@@ -174,15 +176,16 @@ def merge(guest, survivor):
         "from_user_id": str(guest), "into_user_id": str(survivor)}))
 
 
-def _inbox_row(user_id, notification_type, key):
+def _inbox_row(user_id, notification_type, key, event_id=EVENT):
     InboxItem.objects.create(user_id=user_id, notification_type=notification_type,
-                             idempotency_key=key, event_id=EVENT)
+                             idempotency_key=key, event_id=event_id)
 
 
-def _held_row(user_id, notification_type, key):
+def _held_row(user_id, notification_type, key, event_id=EVENT):
     DeferredDelivery.objects.create(
         user_id=user_id, notification_type=notification_type, channel="push",
-        key=key, request={"event_id": EVENT}, release_at=dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc),
+        key=key, request={"event_id": event_id},
+        release_at=dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc),
     )
 
 
@@ -192,12 +195,12 @@ OLD = f"event:{EVENT}"
 @pytest.mark.parametrize("make, listed", [(_inbox_row, inboxed), (_held_row, held)])
 @pytest.mark.parametrize("survivor_rows, guest_rows, expected", [
     # one notification in two formats is one
-    ([("t.a", OLD)], [("t.a", f"event:t.a:{EVENT}")], ["t.a"]),
-    ([("t.a", f"event:t.a:{EVENT}")], [("t.a", OLD)], ["t.a"]),
+    ([("t.a", OLD)], [("t.a", idempotency_key("t.a", None, EVENT))], ["t.a"]),
+    ([("t.a", idempotency_key("t.a", None, EVENT))], [("t.a", OLD)], ["t.a"]),
     # two types behind one old key are two
     ([("t.a", OLD)], [("t.b", OLD)], ["t.a", "t.b"]),
     # both formats on the guest
-    ([], [("t.a", OLD), ("t.a", f"event:t.a:{EVENT}")], ["t.a"]),
+    ([], [("t.a", OLD), ("t.a", idempotency_key("t.a", None, EVENT))], ["t.a"]),
 ])
 def test_merge_with_mixed_key_formats(make, listed, survivor_rows, guest_rows, expected):
     survivor, guest = uuid.uuid4(), uuid.uuid4()
@@ -208,3 +211,56 @@ def test_merge_with_mixed_key_formats(make, listed, survivor_rows, guest_rows, e
     merge(guest, survivor)
     assert listed(survivor) == expected
     assert listed(guest) == []
+
+
+# ── an event id that looks like a type and an id ──────────────────────────
+
+
+def test_an_old_key_is_never_read_as_a_typed_one(uid, device, outbox, night):
+    """Stored by 0.36.0: type t.outage, id "t.news:1". Then t.news, id "1"."""
+    with conf(**EACH), _at(night):
+        send(uid, "t.outage", event_id="t.news:1")
+        DeferredDelivery.objects.update(key="event:t.news:1")
+        InboxItem.objects.update(idempotency_key="event:t.news:1")
+        send(uid, "t.news", event_id="1")
+    assert inboxed(uid) == ["t.news", "t.outage"]
+    with conf(**EACH):
+        release(night)
+    assert pushed(outbox) == ["t.news", "t.outage"]
+
+
+def test_a_typed_key_is_never_read_as_an_old_one(uid, device, outbox, night):
+    """One type, ids "1" and "t.news:1", no rows from before."""
+    with conf(**EACH), _at(night):
+        send(uid, "t.news", event_id="1")
+        send(uid, "t.news", event_id="t.news:1")
+    assert inboxed(uid) == ["t.news", "t.news"]
+    with conf(**EACH):
+        release(night)
+    assert pushed(outbox) == ["t.news", "t.news"]
+
+
+@pytest.mark.parametrize("make, listed", [(_inbox_row, inboxed), (_held_row, held)])
+def test_merge_of_an_old_and_a_typed_row_that_look_alike(make, listed):
+    survivor, guest = uuid.uuid4(), uuid.uuid4()
+    make(survivor, "t.a", "event:t.b:1", "t.b:1")
+    make(guest, "t.b", idempotency_key("t.b", None, "1"), "1")
+    merge(guest, survivor)
+    assert listed(survivor) == ["t.a", "t.b"]
+
+
+def test_a_raw_push_sent_before_the_upgrade_gets_no_second_feed_item(uid, device, outbox):
+    def raw():
+        process_notification("t.raw", str(uid), {}, content_text="Hello", event_id=EVENT)
+
+    with conf(RAW_CONTENT="text", FEED_INCLUDE_UNDELIVERED=True):
+        raw()
+        NotificationDelivery.objects.filter(channel="push").update(template_version="raw")
+        UserNotificationSettings.objects.create(user_id=uid, push_system=False)
+        raw()
+    rows = NotificationLog.objects.filter(user_id=uid, channel="push")
+    assert len(outbox) == 1
+    # A feed item carries its copy in ``data``; a plain skip row carries none.
+    assert sorted((row.status, bool(row.data)) for row in rows) == [
+        ("sent", True), ("skipped", False),
+    ]

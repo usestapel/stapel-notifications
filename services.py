@@ -762,7 +762,7 @@ def process_notification(
                 channel == "push" and user_id and feed_rows.include_undelivered()
                 and feed_rows.feed_when_undelivered(routing)
                 and not feed_row
-                and not _push_delivered(event_id, recipient, _template_version(msg))
+                and not _push_delivered(event_id, recipient, msg)
                 and _first_feed_record(event_id, channel, recipient, notification_type)
             )
             entry = NotificationLog.objects.create(
@@ -797,7 +797,7 @@ def process_notification(
                     channel == "push" and feed_rows.include_undelivered()
                     and feed_rows.feed_when_undelivered(routing)
                     and not feed_row
-                    and not _push_delivered(event_id, recipient, _template_version(msg))
+                    and not _push_delivered(event_id, recipient, msg)
                 )
                 feed_row_id = uuid.uuid4() if as_new_item else (
                     uuid.UUID(str(feed_row)) if feed_row and channel == "push" else None
@@ -1137,19 +1137,18 @@ def _existing_feed_row(user_id, event_id, notification_type):
     )
 
 
-def _push_delivered(event_id, recipient, template_version) -> bool:
+def _push_delivered(event_id, recipient, msg) -> bool:
     """Was this event already delivered on push to this recipient, as this
-    type (``template_version``: the claim's own key, ``_template_version``)?
-    Read from the delivery claim itself, the same row that makes the send
-    exactly-once."""
+    type? Read from the delivery claim itself, the same row that makes the
+    send exactly-once (in either of its formats)."""
     if not event_id:
         return False
     from .models import NotificationDelivery
 
     return NotificationDelivery.objects.filter(
         event_id=event_id, channel="push", recipient=recipient,
-        template_version=template_version, state=NotificationDelivery.DELIVERED,
-    ).exists()
+        template_version=_template_version(msg), state=NotificationDelivery.DELIVERED,
+    ).exists() or _sent_under_untyped_claim(msg, event_id, recipient)
 
 
 def _push_devices_all_denied(user_id) -> bool:

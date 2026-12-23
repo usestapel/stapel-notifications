@@ -5,21 +5,32 @@
 ### Fixed
 
 One event id can notify one person with several types. Three keys did not name
-the type, so the second type was lost:
+the type, so the second type was lost. This closes the quiet-hours hold limit
+listed under 0.36.0.
 
 - Quiet hours held only the first type; the second was never sent.
 - The inbox wrote one item; the second type got none.
 - Two types sharing an e-mail template (or both raw content) sent one mail
   to the same address.
 
-Quiet-hours holds and inbox items are now keyed `event:<type>:<event_id>`, and
-a delivery claim names the type. **No migration.** Rows written by 0.36.0 are
-still recognised: held deliveries are released as before, a redelivery writes
-no second held row or inbox item, and an account merge handles both formats.
-An e-mail claim written by 0.36.0 suppresses a redelivery when the journal
-shows that type sent to that address; otherwise the mail is sent again. While
-0.36.0 and this version run side by side, a request redelivered to the other
-version can be repeated.
+Quiet-hours holds and inbox items are now keyed
+`event+<type length>:<type>:<event_id>`, and a delivery claim names the type.
+Rows written by 0.36.0 are still recognised: held deliveries are released as
+before, a redelivery writes no second held row or inbox item, and an account
+merge handles both formats. An e-mail or raw-content claim written by 0.36.0
+suppresses a redelivery when the journal shows that type sent to that address.
+
+### Upgrade
+
+- No migration.
+- Unread counts can rise: a second type on one event now has its own inbox
+  item.
+- Rolling deploy: for an event redelivered to the other version, the inbox
+  item, a templated e-mail and raw content on any channel can repeat once.
+  Ordinary push and SMS do not.
+- An e-mail whose journal rows were deleted (`scrub_notification_logs
+  --delete-older-than-days`) is sent again on redelivery.
+- A 0.36.0 claim still in flight during the rollout does not block a send.
 
 ## [0.36.0] - 2026-12-23
 
@@ -154,7 +165,11 @@ a later partial run; a held push that keeps failing for 24 h leaves the
 feed; no socket frame announces an item's state change, a held or muted
 item sent in place included (`notification.new` means a row at the top of
 the feed; the next page read shows it). `delivery_state` and
-`quiet_hours_release` are strings in the schema, not enums.
+`quiet_hours_release` are strings in the schema, not enums. The quiet-hours
+hold key is the event id without the type: when two holdable types with one
+event id reach the same person on the same channel during quiet hours, only
+the first is held and the second is not sent (a fix follows in a patch;
+security-class types are never held).
 
 ## 0.35.2 - 2026-12-22
 
