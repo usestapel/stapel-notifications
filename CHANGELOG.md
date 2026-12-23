@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.36.0] - 2026-12-23
 
 Two additive behaviours for a host app with categories and quiet hours, both
 off by default: a host that sets neither sees the 0.35.2 feed, badge, push
